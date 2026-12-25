@@ -1,5 +1,8 @@
 # سجل التغييرات — Arabic Video Studio
 
+## 4.1.3
+- إصلاح أخطاء صياغة: تعريف `postCompletionNotification` في MainActivity كان مشوّهًا (`private fun runCatching { ... }`) فأعيد لصورته الصحيحة، وقوس ناقص في Studio33 كان يجعل `.onFailure` على نتيجة `execute` بدل `runCatching` فأُغلق القوس. تدقيق أنماط مشابهة في كل الملفات: لا مواضع أخرى.
+
 ## 4.1.2
 - إصلاح واردات Compose الناقصة: إضافة كل رموز `androidx.compose.runtime` المستخدمة صراحة في MainActivity (منها mutableIntStateOf/mutableLongStateOf/mutableStateListOf وrememberSaveable من runtime.saveable) وإضافة remember/mutableStateOf إلى Studio35، بعد تدقيق كل ملفات Kotlin مقابل وارداتها.
 

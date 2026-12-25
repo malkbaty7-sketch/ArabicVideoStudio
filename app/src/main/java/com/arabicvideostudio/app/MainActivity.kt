@@ -7886,7 +7886,7 @@ class ExportService : Service() {
     }
 
     /** Completion notification; tapping it opens the preview section. */
-    private fun runCatching { postCompletionNotification() } {
+    private fun postCompletionNotification() {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager?.createNotificationChannel(NotificationChannel(

@@ -106,7 +106,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-const val APP_VERSION = "4.1.2"
+const val APP_VERSION = "4.1.3"
 
 // --- Themes -----------------------------------------------------------------
 

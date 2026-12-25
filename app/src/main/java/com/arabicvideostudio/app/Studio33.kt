@@ -648,7 +648,7 @@ fun VoiceStudio33Card(
                     } else onMessage("أُلغي توليد الصوت")
                 })
         }.onFailure { generating = false
-            onMessage("تعذّر توليد الصوت على هذا الهاتف") } }
+            onMessage("تعذّر توليد الصوت على هذا الهاتف") } } }
             .onFailure { generating = false
                 onMessage("تعذّر بدء توليد الصوت") } }
     }
