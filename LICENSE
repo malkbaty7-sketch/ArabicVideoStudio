@@ -1,0 +1,36 @@
+Arabic Video Studio
+Copyright (c) 2026 محمد (Muhammad). All rights reserved.
+
+جميع الحقوق محفوظة لمحمد.
+
+This software, including its source code, documentation, and assets, is
+proprietary and confidential. No open-source license is granted.
+
+Except with the prior written permission of the copyright holder, you may
+not use, copy, modify, merge, publish, distribute, sublicense, sell, or
+create derivative works from this software or any part of it, in whole or
+in part.
+
+لا يجوز استخدام هذا البرنامج أو نسخه أو تعديله أو نشره أو توزيعه أو
+بيعه أو إنشاء أعمال مشتقة منه، كليًا أو جزئيًا، إلا بإذن كتابي مسبق من
+صاحب الحقوق.
+
+Third-party libraries
+---------------------
+
+This software uses third-party libraries that remain under their own
+licenses. Nothing in this file changes those licenses. In particular:
+
+- AndroidX Media3 (including Transformer) — Apache License 2.0
+- Jetpack Compose and other AndroidX libraries — Apache License 2.0
+- Kotlin standard library — Apache License 2.0
+
+المكتبات الخارجية المستخدمة في هذا البرنامج (مثل AndroidX Media3
+وJetpack Compose) تبقى خاضعة لتراخيصها الخاصة، ومنها Apache-2.0،
+ولا يغيّر هذا الملف شيئًا في تلك التراخيص.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES,
+OR OTHER LIABILITY ARISING FROM THE USE OF THIS SOFTWARE.
