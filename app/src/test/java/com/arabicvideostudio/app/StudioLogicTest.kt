@@ -1377,4 +1377,168 @@ class StudioLogicTest {
         assertTrue(a.all { it in 0.06f..1f })
         assertEquals(10, goldenBarHeights(60, bars = 10).size)
     }
+
+    // ---------- 3.1 themes & settings control centre ----------
+
+    @Test
+    fun themesSixCompleteAndUnique() {
+        assertEquals(6, studioThemes.size)
+        assertEquals(6, studioThemes.map { it.id }.distinct().size)
+        assertEquals("yemeni_gold", themeById("unknown").id)
+        studioThemes.forEach { theme ->
+            assertTrue(theme.label.isNotBlank())
+            // Dark and light surfaces must actually differ.
+            assertTrue(theme.ink != theme.lightBackground)
+            assertTrue(theme.surfaceDark != theme.lightSurface)
+        }
+    }
+
+    @Test
+    fun hueToRgbKnownValues() {
+        assertEquals(Triple(255, 0, 0), hueToRgb255(0f, 1f, 1f))
+        assertEquals(Triple(0, 255, 0), hueToRgb255(120f, 1f, 1f))
+        assertEquals(Triple(0, 0, 255), hueToRgb255(240f, 1f, 1f))
+        assertEquals(Triple(255, 0, 0), hueToRgb255(360f, 1f, 1f))
+        assertEquals(Triple(128, 128, 128), hueToRgb255(200f, 0f, 0.5f))
+    }
+
+    @Test
+    fun accentFamilyAndTokensFollowHue() {
+        val family = accentFamilyForHue(210f)
+        assertEquals(4, family.size)
+        val themed = tokensFor(themeById("night_blue"), true, -1f)
+        assertEquals(themeById("night_blue").accent, themed.accent)
+        val custom = tokensFor(themeById("night_blue"), true, 0f)
+        assertTrue(custom.accent != themed.accent)
+        val light = tokensFor(themeById("emerald"), false, -1f)
+        assertEquals(themeById("emerald").lightBackground, light.ink)
+    }
+
+    @Test
+    fun settingsDefaultsMatchPre31Behaviour() {
+        val d = AppSettings()
+        assertEquals("yemeni_gold", d.themeId)
+        assertEquals(-1f, d.accentHue, 0.001f)
+        assertEquals("1080", d.defaultResolution)
+        assertEquals(30, d.defaultFps)
+        assertEquals(8, d.defaultSceneDurationSec)
+        assertEquals(7, d.backupIntervalDays)
+        assertEquals(50, d.exportHistoryLimit)
+        assertTrue(d.haptics)
+        assertTrue(d.animations)
+    }
+
+    @Test
+    fun settingsSerializeParseRoundTrip() {
+        val custom = AppSettings(themeId = "emerald", accentHue = 160f,
+            fontScale = 1.15f, density = "large", animations = false,
+            defaultPlatform = "Shorts 9:16", defaultResolution = "720",
+            defaultFps = 24, defaultBitrateMbps = 8,
+            defaultRenderMode = "max", defaultMusicVolume = 0.4f,
+            defaultDucking = true, defaultAudioBitrateKbps = 192,
+            defaultSubtitleStyle = "hormozi",
+            defaultSubtitlePosition = "top", defaultSubtitleBurnIn = true,
+            defaultSceneDurationSec = 5, defaultSceneMotion = "ken_burns",
+            defaultSceneTransition = "fade", backupIntervalDays = 3,
+            exportHistoryLimit = 25, haptics = false,
+            largerTouch = true, reduceMotion = true)
+        assertEquals(custom, parseSettings(serializeSettings(custom)))
+        assertNull(parseSettings("not json"))
+        assertNull(parseSettings(""))
+        assertNull(parseSettings(null))
+        // Missing fields fall back to defaults (forward compatibility).
+        val partial = parseSettings("{\"themeId\":\"soft_rose\"}")!!
+        assertEquals("soft_rose", partial.themeId)
+        assertEquals(30, partial.defaultFps)
+    }
+
+    @Test
+    fun normalizeSettingsClampsAndValidates() {
+        val n = normalizeSettings(AppSettings(themeId = "bogus",
+            accentHue = 400f, fontScale = 3f, density = "huge",
+            defaultFps = 99, defaultSceneMotion = "spin",
+            defaultAudioBitrateKbps = 200, backupIntervalDays = 0,
+            exportHistoryLimit = 9999))
+        assertEquals("yemeni_gold", n.themeId)
+        assertEquals(40f, n.accentHue, 0.001f)
+        assertEquals(1.3f, n.fontScale, 0.001f)
+        assertEquals("comfortable", n.density)
+        assertEquals(30, n.defaultFps)
+        assertEquals("none", n.defaultSceneMotion)
+        assertEquals(192, n.defaultAudioBitrateKbps)
+        assertEquals(1, n.backupIntervalDays)
+        assertEquals(200, n.exportHistoryLimit)
+    }
+
+    @Test
+    fun resetSettingsSectionKeepsOthers() {
+        val custom = AppSettings(themeId = "night_blue",
+            defaultFps = 24, haptics = false)
+        val resetAppearance = resetSettingsSection(custom, "appearance")
+        assertEquals("yemeni_gold", resetAppearance.themeId)
+        assertEquals(24, resetAppearance.defaultFps)
+        assertFalse(resetAppearance.haptics)
+        assertEquals(AppSettings(), resetSettingsSection(custom, "all"))
+        assertEquals(custom, resetSettingsSection(custom, "unknown"))
+    }
+
+    @Test
+    fun settingsSearchMatchesSections() {
+        assertTrue(settingsSectionMatches("appearance", ""))
+        assertTrue(settingsSectionMatches("appearance", "ثيم"))
+        assertTrue(settingsSectionMatches("audio", "موسيقى"))
+        assertTrue(settingsSectionMatches("storage", "نسخ احتياطي"))
+        assertFalse(settingsSectionMatches("audio", "ثيم"))
+        assertEquals(8, settingsSections.size)
+    }
+
+    @Test
+    fun applyAppSettingsToNewProject() {
+        val s = AppSettings(defaultResolution = "720", defaultFps = 24,
+            defaultBitrateMbps = 8, defaultRenderMode = "fast",
+            defaultNarrationVolume = 1.2f, defaultMusicVolume = 0.3f,
+            defaultDucking = true, defaultDuckingLevelPercent = 20,
+            defaultAudioBitrateKbps = 256,
+            defaultSubtitleStyle = "hormozi",
+            defaultSubtitlePosition = "top",
+            defaultSubtitleScale = 1.4f,
+            defaultSubtitleColor = "cyan",
+            defaultSubtitleBurnIn = true)
+        val p = applyAppSettingsToProject(
+            VideoProject(title = "جديد"), s)
+        assertEquals("720", p.resolution)
+        assertEquals(24, p.fps)
+        assertEquals(8, p.bitrateMbps)
+        assertEquals("fast", p.renderMode)
+        assertEquals(0.3f, p.musicVolume, 0.001f)
+        assertTrue(p.ducking)
+        assertEquals(20, p.duckingLevelPercent)
+        assertEquals(256, p.audioBitrateKbps)
+        assertEquals("top", p.subtitlePosition)
+        assertEquals(1.4f, p.subtitleScale, 0.001f)
+        assertEquals("cyan", p.subtitleColor)
+        assertTrue(p.subtitleBurnIn)
+    }
+
+    @Test
+    fun defaultSceneUsesUserDefaults() {
+        val scene = defaultScene(AppSettings(
+            defaultSceneDurationSec = 5,
+            defaultSceneMotion = "zoom_in",
+            defaultSceneTransition = "fade"), "مشهد 1")
+        assertEquals(5, scene.duration)
+        assertEquals("zoom_in", scene.motion)
+        assertEquals("fade", scene.transition)
+        assertEquals("مشهد 1", scene.title)
+    }
+
+    @Test
+    fun backupReminderIntervalRespected() {
+        val now = 100L * 24 * 60 * 60 * 1000
+        val threeDaysAgo = now - 3L * 24 * 60 * 60 * 1000
+        assertFalse(backupReminderDue(true, threeDaysAgo, now, 7))
+        assertTrue(backupReminderDue(true, threeDaysAgo, now, 3))
+        assertFalse(backupReminderDue(false, 0L, now, 1))
+        assertTrue(backupReminderDue(true, 0L, now, 30))
+    }
 }

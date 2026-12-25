@@ -1,0 +1,1259 @@
+package com.arabicvideostudio.app
+
+// ---------------------------------------------------------------------------
+// 3.1 — themes, colours and a settings control centre.
+//
+// Six complete themes (dark + light each), an accent colour picker
+// (swatches + custom hue), and one AppSettings model that the user fully
+// owns: every value is persisted locally, applied instantly app-wide via
+// the live StudioPalette tokens, exportable/importable as JSON, and wired
+// to real behaviour (new-project defaults, scene defaults, backup
+// interval, history limit, haptics, density, animations...).
+// Fully local: no network, no new dependencies, no project-format change.
+// ---------------------------------------------------------------------------
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+// --- Themes -----------------------------------------------------------------
+
+/** One complete theme: accent family + dark/light surfaces. */
+data class StudioThemeDef(
+    val id: String, val label: String, val description: String,
+    val accent: Color, val accentBright: Color, val accentDeep: Color,
+    val ink: Color, val surfaceDark: Color, val surfaceVariantDark: Color,
+    val ivory: Color, val sand: Color, val bronze: Color,
+    val lightBackground: Color, val lightSurface: Color,
+    val lightSurfaceVariant: Color, val tertiary: Color
+)
+
+val studioThemes: List<StudioThemeDef> = listOf(
+    StudioThemeDef(
+        "yemeni_gold", "سينمائي يمني ذهبي", "هوية الاستوديو الأصلية: فحمي وذهبي عتيق",
+        Color(0xFFD9A441), Color(0xFFF2C14E), Color(0xFF8A5A12),
+        Color(0xFF0D0B08), Color(0xFF1E1A13), Color(0xFF2A251D),
+        Color(0xFFF7EEDC), Color(0xFFE8DCC3), Color(0xFF6B4A16),
+        Color(0xFFFAF3E3), Color(0xFFFFFDF6), Color(0xFFEEE2CB),
+        Color(0xFFB7A6E8)),
+    StudioThemeDef(
+        "night_blue", "ليلي أزرق", "أزرق ليلي عميق بلمسة سماوية هادئة",
+        Color(0xFF4A90D9), Color(0xFF7AB8F5), Color(0xFF1D4E7E),
+        Color(0xFF070D16), Color(0xFF101A28), Color(0xFF1A2838),
+        Color(0xFFEAF2FC), Color(0xFFC9DCEF), Color(0xFF274B6B),
+        Color(0xFFEEF4FB), Color(0xFFF8FBFF), Color(0xFFDCE9F5),
+        Color(0xFF8FE3D4)),
+    StudioThemeDef(
+        "emerald", "زمردي", "أخضر زمردي غني يليق بالطبيعة والوثائقي",
+        Color(0xFF1FA37A), Color(0xFF3ED6A4), Color(0xFF0B5C43),
+        Color(0xFF06120D), Color(0xFF0F2018), Color(0xFF183024),
+        Color(0xFFEAF7F0), Color(0xFFCDE8D8), Color(0xFF14503A),
+        Color(0xFFEDF7F1), Color(0xFFF8FFFB), Color(0xFFD8EEE1),
+        Color(0xFFF2C14E)),
+    StudioThemeDef(
+        "warm_amber", "عنبري دافئ", "عنبر وبرتقالي دافئ لأجواء حماسية",
+        Color(0xFFE07B2A), Color(0xFFF5A54E), Color(0xFF8A4210),
+        Color(0xFF140B05), Color(0xFF241610), Color(0xFF332016),
+        Color(0xFFFBF0E4), Color(0xFFF0DCC4), Color(0xFF6B3410),
+        Color(0xFFFBF2E7), Color(0xFFFFFCF7), Color(0xFFF3E2CC),
+        Color(0xFFE86A8A)),
+    StudioThemeDef(
+        "soft_rose", "وردي ناعم", "وردي رقيق أنيق للمحتوى الخفيف",
+        Color(0xFFD96A92), Color(0xFFF29BBB), Color(0xFF8A2F52),
+        Color(0xFF140A10), Color(0xFF24141C), Color(0xFF33202A),
+        Color(0xFFFBEEF3), Color(0xFFF0D4DE), Color(0xFF6B2440),
+        Color(0xFFFBF0F4), Color(0xFFFFF9FB), Color(0xFFF5DEE7),
+        Color(0xFFB7A6E8)),
+    StudioThemeDef(
+        "silver_mono", "أحادي فضي", "فضي ورمادي هادئ بتركيز كامل على المحتوى",
+        Color(0xFF9AA3AD), Color(0xFFC9D1D9), Color(0xFF525A63),
+        Color(0xFF0B0C0E), Color(0xFF191B1E), Color(0xFF24272B),
+        Color(0xFFF2F4F6), Color(0xFFD8DDE2), Color(0xFF3E454D),
+        Color(0xFFF2F3F5), Color(0xFFFFFFFF), Color(0xFFE3E6EA),
+        Color(0xFF7AB8F5))
+)
+
+fun themeById(id: String): StudioThemeDef =
+    studioThemes.firstOrNull { it.id == id } ?: studioThemes.first()
+
+/** Pure HSV -> RGB (0..255), unit-tested; hue wraps 0..360. */
+fun hueToRgb255(hue: Float, saturation: Float, value: Float): Triple<Int, Int, Int> {
+    val h = ((hue % 360f) + 360f) % 360f
+    val s = saturation.coerceIn(0f, 1f)
+    val v = value.coerceIn(0f, 1f)
+    val c = v * s
+    val x = c * (1f - abs((h / 60f) % 2f - 1f))
+    val m = v - c
+    val (r, g, b) = when {
+        h < 60f -> Triple(c, x, 0f)
+        h < 120f -> Triple(x, c, 0f)
+        h < 180f -> Triple(0f, c, x)
+        h < 240f -> Triple(0f, x, c)
+        h < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    return Triple(((r + m) * 255f).roundToInt().coerceIn(0, 255),
+        ((g + m) * 255f).roundToInt().coerceIn(0, 255),
+        ((b + m) * 255f).roundToInt().coerceIn(0, 255))
+}
+
+fun hueToColor(hue: Float, saturation: Float, value: Float): Color {
+    val (r, g, b) = hueToRgb255(hue, saturation, value)
+    return Color(r, g, b)
+}
+
+/** Accent family for a custom hue (accent/bright/deep/pale). */
+fun accentFamilyForHue(hue: Float): List<Color> = listOf(
+    hueToColor(hue, 0.72f, 0.85f),   // accent
+    hueToColor(hue, 0.62f, 0.97f),   // bright
+    hueToColor(hue, 0.80f, 0.52f),   // deep
+    hueToColor(hue, 0.35f, 1.00f))   // pale
+
+/** Live design tokens read by every screen through the StudioGold*
+ *  getters; changing them recomposes the whole app instantly. */
+data class StudioTokens(
+    val accent: Color, val accentBright: Color, val accentDeep: Color,
+    val accentPale: Color, val ink: Color, val ivory: Color,
+    val sand: Color, val bronze: Color, val charcoal: Color)
+
+fun tokensFor(theme: StudioThemeDef, dark: Boolean, accentHue: Float): StudioTokens {
+    val family = if (accentHue >= 0f) accentFamilyForHue(accentHue)
+        else listOf(theme.accent, theme.accentBright, theme.accentDeep,
+            hueToColor(42f, 0.35f, 1f).let {
+                if (theme.id == "yemeni_gold") Color(0xFFFFE3A3)
+                else theme.accentBright.copy(alpha = 0.85f) })
+    return StudioTokens(
+        accent = family[0], accentBright = family[1],
+        accentDeep = family[2], accentPale = family[3],
+        ink = if (dark) theme.ink else theme.lightBackground,
+        ivory = if (dark) theme.ivory else Color(0xFF211A10),
+        sand = theme.sand, bronze = theme.bronze,
+        charcoal = Color(0xFF12100D))
+}
+
+/** Global live palette + UX switches read during composition. */
+object StudioPalette {
+    var tokens by mutableStateOf(tokensFor(studioThemes.first(), true, -1f))
+    var animationsEnabled by mutableStateOf(true)
+    var largerTouch by mutableStateOf(false)
+    var density by mutableStateOf("comfortable") // compact|comfortable|large
+    fun apply(settings: AppSettings, dark: Boolean) {
+        tokens = tokensFor(themeById(settings.themeId), dark, settings.accentHue)
+        animationsEnabled = settings.animations && !settings.reduceMotion
+        largerTouch = settings.largerTouch
+        density = settings.density
+    }
+}
+
+/** Minimum touch target honouring the user's larger-touch setting. */
+fun studioTouchDp(): Int = if (StudioPalette.largerTouch) 56 else 48
+
+fun HapticFeedback.performIf(enabled: Boolean, type: HapticFeedbackType) {
+    if (enabled) performHapticFeedback(type)
+}
+
+fun studioColorScheme(settings: AppSettings, dark: Boolean): ColorScheme {
+    val theme = themeById(settings.themeId)
+    val t = tokensFor(theme, dark, settings.accentHue)
+    return if (dark) darkColorScheme(
+        primary = t.accentBright, onPrimary = t.charcoal,
+        primaryContainer = t.accentDeep.copy(alpha = 0.55f),
+        onPrimaryContainer = t.accentPale,
+        secondary = theme.sand, onSecondary = t.charcoal,
+        secondaryContainer = theme.surfaceVariantDark,
+        onSecondaryContainer = theme.ivory,
+        tertiary = theme.tertiary, onTertiary = t.charcoal,
+        background = theme.ink, onBackground = theme.ivory,
+        surface = theme.surfaceDark, onSurface = theme.ivory,
+        surfaceVariant = theme.surfaceVariantDark,
+        onSurfaceVariant = theme.sand.copy(alpha = 0.88f),
+        outline = theme.bronze.copy(alpha = 0.9f),
+        error = Color(0xFFFFB4A2), errorContainer = Color(0xFF5C2018),
+        onErrorContainer = Color(0xFFFFDAD2)
+    ) else lightColorScheme(
+        primary = t.accentDeep, onPrimary = Color.White,
+        primaryContainer = t.accentBright.copy(alpha = 0.45f),
+        onPrimaryContainer = t.charcoal,
+        secondary = theme.bronze, onSecondary = Color.White,
+        secondaryContainer = theme.lightSurfaceVariant,
+        onSecondaryContainer = t.charcoal,
+        tertiary = theme.accentDeep, onTertiary = Color.White,
+        background = theme.lightBackground, onBackground = Color(0xFF211A10),
+        surface = theme.lightSurface, onSurface = Color(0xFF211A10),
+        surfaceVariant = theme.lightSurfaceVariant,
+        onSurfaceVariant = Color(0xFF55483A),
+        outline = theme.accentDeep.copy(alpha = 0.65f),
+        error = Color(0xFFB3261E), errorContainer = Color(0xFFF9DEDC),
+        onErrorContainer = Color(0xFF410E0B))
+}
+
+/** Typography scaled by the user's font-size setting. */
+fun studioTypography(fontScale: Float): Typography {
+    val s = fontScale.coerceIn(0.85f, 1.3f)
+    return Typography(
+        headlineSmall = TextStyle(fontSize = (26f * s).sp,
+            lineHeight = (34f * s).sp, fontWeight = FontWeight.Bold),
+        titleLarge = TextStyle(fontSize = (22f * s).sp,
+            lineHeight = (29f * s).sp, fontWeight = FontWeight.Bold),
+        titleMedium = TextStyle(fontSize = (17f * s).sp,
+            lineHeight = (24f * s).sp, fontWeight = FontWeight.SemiBold),
+        bodyMedium = TextStyle(fontSize = (15f * s).sp,
+            lineHeight = (23f * s).sp),
+        bodySmall = TextStyle(fontSize = (13f * s).sp,
+            lineHeight = (19f * s).sp),
+        labelSmall = TextStyle(fontSize = (11f * s).sp,
+            lineHeight = (15f * s).sp, fontWeight = FontWeight.SemiBold))
+}
+
+// --- App settings model -----------------------------------------------------
+
+/**
+ * Every user-owned setting. Defaults reproduce the pre-3.1 behaviour, so
+ * upgrading changes nothing until the user chooses. Persisted as JSON in
+ * UxPrefs; exportable/importable; each field is wired to real behaviour.
+ */
+data class AppSettings(
+    // Appearance
+    val themeId: String = "yemeni_gold",
+    val accentHue: Float = -1f,          // -1 = theme accent
+    val fontScale: Float = 1f,
+    val density: String = "comfortable", // compact|comfortable|large
+    val animations: Boolean = true,
+    // Production defaults (new projects)
+    val defaultPlatform: String = "YouTube 16:9",
+    val defaultResolution: String = "1080",
+    val defaultFps: Int = 30,
+    val defaultBitrateMbps: Int = 0,
+    val defaultRenderMode: String = "balanced",
+    // Audio defaults (new projects)
+    val defaultNarrationVolume: Float = 1f,
+    val defaultMusicVolume: Float = 1f,
+    val defaultMusicFadeOutSec: Float = 2f,
+    val defaultDucking: Boolean = false,
+    val defaultDuckingLevelPercent: Int = 35,
+    val defaultAudioBitrateKbps: Int = 128,
+    // Subtitle defaults (new projects)
+    val defaultSubtitleStyle: String = "custom", // custom|hormozi|documentary|cinematic
+    val defaultSubtitlePosition: String = "bottom",
+    val defaultSubtitleScale: Float = 1f,
+    val defaultSubtitleColor: String = "white",
+    val defaultSubtitleBurnIn: Boolean = false,
+    // Scene defaults (new scenes)
+    val defaultSceneDurationSec: Int = 8,
+    val defaultSceneMotion: String = "none",
+    val defaultSceneTransition: String = "cut",
+    // Storage & backup
+    val backupReminder: Boolean = true,
+    val backupIntervalDays: Int = 7,
+    val exportHistoryLimit: Int = 50,
+    // Accessibility
+    val haptics: Boolean = true,
+    val largerTouch: Boolean = false,
+    val reduceMotion: Boolean = false
+)
+
+fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
+    themeId = themeById(s.themeId).id,
+    accentHue = if (s.accentHue < 0f) -1f else s.accentHue % 360f,
+    fontScale = s.fontScale.coerceIn(0.85f, 1.3f),
+    density = if (s.density in listOf("compact", "comfortable", "large"))
+        s.density else "comfortable",
+    defaultResolution = if (s.defaultResolution == "720") "720" else "1080",
+    defaultFps = if (s.defaultFps == 24) 24 else 30,
+    defaultBitrateMbps = s.defaultBitrateMbps.coerceIn(0, 50),
+    defaultRenderMode = if (s.defaultRenderMode in
+        listOf("fast", "balanced", "max")) s.defaultRenderMode else "balanced",
+    defaultNarrationVolume = s.defaultNarrationVolume.coerceIn(0f, 1.5f),
+    defaultMusicVolume = s.defaultMusicVolume.coerceIn(0f, 1.5f),
+    defaultMusicFadeOutSec = s.defaultMusicFadeOutSec.coerceIn(0f, 10f),
+    defaultDuckingLevelPercent = s.defaultDuckingLevelPercent.coerceIn(0, 100),
+    defaultAudioBitrateKbps = listOf(96, 128, 192, 256)
+        .minByOrNull { abs(it - s.defaultAudioBitrateKbps) } ?: 128,
+    defaultSubtitleStyle = if (s.defaultSubtitleStyle in
+        listOf("custom", "hormozi", "documentary", "cinematic"))
+        s.defaultSubtitleStyle else "custom",
+    defaultSubtitlePosition = if (s.defaultSubtitlePosition in
+        listOf("bottom", "center", "top")) s.defaultSubtitlePosition else "bottom",
+    defaultSubtitleScale = s.defaultSubtitleScale.coerceIn(0.5f, 2f),
+    defaultSubtitleColor = if (s.defaultSubtitleColor in
+        listOf("white", "yellow", "cyan")) s.defaultSubtitleColor else "white",
+    defaultSceneDurationSec = s.defaultSceneDurationSec.coerceIn(1, 60),
+    defaultSceneMotion = if (s.defaultSceneMotion in listOf("none",
+        "zoom_in", "zoom_out", "pan_left", "pan_right", "ken_burns"))
+        s.defaultSceneMotion else "none",
+    defaultSceneTransition = if (s.defaultSceneTransition == "fade")
+        "fade" else "cut",
+    backupIntervalDays = s.backupIntervalDays.coerceIn(1, 90),
+    exportHistoryLimit = s.exportHistoryLimit.coerceIn(5, 200))
+
+fun serializeSettings(s: AppSettings): String {
+    val n = normalizeSettings(s)
+    return JSONObject()
+        .put("app", "arabic-video-studio-settings").put("version", 31)
+        .put("themeId", n.themeId).put("accentHue", n.accentHue.toDouble())
+        .put("fontScale", n.fontScale.toDouble()).put("density", n.density)
+        .put("animations", n.animations)
+        .put("defaultPlatform", n.defaultPlatform)
+        .put("defaultResolution", n.defaultResolution)
+        .put("defaultFps", n.defaultFps)
+        .put("defaultBitrateMbps", n.defaultBitrateMbps)
+        .put("defaultRenderMode", n.defaultRenderMode)
+        .put("defaultNarrationVolume", n.defaultNarrationVolume.toDouble())
+        .put("defaultMusicVolume", n.defaultMusicVolume.toDouble())
+        .put("defaultMusicFadeOutSec", n.defaultMusicFadeOutSec.toDouble())
+        .put("defaultDucking", n.defaultDucking)
+        .put("defaultDuckingLevelPercent", n.defaultDuckingLevelPercent)
+        .put("defaultAudioBitrateKbps", n.defaultAudioBitrateKbps)
+        .put("defaultSubtitleStyle", n.defaultSubtitleStyle)
+        .put("defaultSubtitlePosition", n.defaultSubtitlePosition)
+        .put("defaultSubtitleScale", n.defaultSubtitleScale.toDouble())
+        .put("defaultSubtitleColor", n.defaultSubtitleColor)
+        .put("defaultSubtitleBurnIn", n.defaultSubtitleBurnIn)
+        .put("defaultSceneDurationSec", n.defaultSceneDurationSec)
+        .put("defaultSceneMotion", n.defaultSceneMotion)
+        .put("defaultSceneTransition", n.defaultSceneTransition)
+        .put("backupReminder", n.backupReminder)
+        .put("backupIntervalDays", n.backupIntervalDays)
+        .put("exportHistoryLimit", n.exportHistoryLimit)
+        .put("haptics", n.haptics).put("largerTouch", n.largerTouch)
+        .put("reduceMotion", n.reduceMotion)
+        .toString()
+}
+
+/** Parse settings JSON; unknown/missing fields fall back to defaults.
+ *  Returns null only when the text is not a JSON object at all. */
+fun parseSettings(json: String?): AppSettings? {
+    if (json.isNullOrBlank()) return null
+    val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
+    val d = AppSettings()
+    return normalizeSettings(AppSettings(
+        themeId = o.optString("themeId", d.themeId),
+        accentHue = o.optDouble("accentHue", -1.0).toFloat(),
+        fontScale = o.optDouble("fontScale", 1.0).toFloat(),
+        density = o.optString("density", d.density),
+        animations = o.optBoolean("animations", d.animations),
+        defaultPlatform = o.optString("defaultPlatform", d.defaultPlatform),
+        defaultResolution = o.optString("defaultResolution", d.defaultResolution),
+        defaultFps = o.optInt("defaultFps", d.defaultFps),
+        defaultBitrateMbps = o.optInt("defaultBitrateMbps", d.defaultBitrateMbps),
+        defaultRenderMode = o.optString("defaultRenderMode", d.defaultRenderMode),
+        defaultNarrationVolume = o.optDouble(
+            "defaultNarrationVolume", 1.0).toFloat(),
+        defaultMusicVolume = o.optDouble("defaultMusicVolume", 1.0).toFloat(),
+        defaultMusicFadeOutSec = o.optDouble(
+            "defaultMusicFadeOutSec", 2.0).toFloat(),
+        defaultDucking = o.optBoolean("defaultDucking", d.defaultDucking),
+        defaultDuckingLevelPercent = o.optInt(
+            "defaultDuckingLevelPercent", d.defaultDuckingLevelPercent),
+        defaultAudioBitrateKbps = o.optInt(
+            "defaultAudioBitrateKbps", d.defaultAudioBitrateKbps),
+        defaultSubtitleStyle = o.optString(
+            "defaultSubtitleStyle", d.defaultSubtitleStyle),
+        defaultSubtitlePosition = o.optString(
+            "defaultSubtitlePosition", d.defaultSubtitlePosition),
+        defaultSubtitleScale = o.optDouble(
+            "defaultSubtitleScale", 1.0).toFloat(),
+        defaultSubtitleColor = o.optString(
+            "defaultSubtitleColor", d.defaultSubtitleColor),
+        defaultSubtitleBurnIn = o.optBoolean(
+            "defaultSubtitleBurnIn", d.defaultSubtitleBurnIn),
+        defaultSceneDurationSec = o.optInt(
+            "defaultSceneDurationSec", d.defaultSceneDurationSec),
+        defaultSceneMotion = o.optString(
+            "defaultSceneMotion", d.defaultSceneMotion),
+        defaultSceneTransition = o.optString(
+            "defaultSceneTransition", d.defaultSceneTransition),
+        backupReminder = o.optBoolean("backupReminder", d.backupReminder),
+        backupIntervalDays = o.optInt(
+            "backupIntervalDays", d.backupIntervalDays),
+        exportHistoryLimit = o.optInt(
+            "exportHistoryLimit", d.exportHistoryLimit),
+        haptics = o.optBoolean("haptics", d.haptics),
+        largerTouch = o.optBoolean("largerTouch", d.largerTouch),
+        reduceMotion = o.optBoolean("reduceMotion", d.reduceMotion)))
+}
+
+/** Settings sections for the control centre + search + per-section reset. */
+val settingsSections: List<Pair<String, String>> = listOf(
+    "appearance" to "المظهر والثيمات والألوان",
+    "production" to "الإنتاج الافتراضي",
+    "audio" to "الصوت الافتراضي",
+    "subtitles" to "الترجمة الافتراضية",
+    "scenes" to "المشاهد الافتراضية",
+    "storage" to "التخزين والنسخ الاحتياطي",
+    "accessibility" to "إمكانية الوصول",
+    "about" to "حول ودليل ونقل الإعدادات")
+
+private val settingsKeywords: Map<String, String> = mapOf(
+    "appearance" to "ثيم لون ألوان خط كثافة حركة مظهر داكن فاتح",
+    "production" to "منصة دقة إطارات معدل بت وضع إنتاج يوتيوب شورتس",
+    "audio" to "صوت راوٍ موسيقى تلاشي خفض aac مستوى",
+    "subtitles" to "ترجمة حرق موضع حجم لون أسلوب هورموزي",
+    "scenes" to "مشهد مدة حركة انتقال زوم تلاشي",
+    "storage" to "نسخ احتياطي تذكير سجل تصدير ذاكرة تنظيف تخزين",
+    "accessibility" to "اهتزاز لمس حركة خط وصول",
+    "about" to "حول دليل إصدار تصدير استيراد إعدادات إعادة ضبط")
+
+fun settingsSectionMatches(sectionId: String, query: String): Boolean {
+    val q = query.trim()
+    if (q.isBlank()) return true
+    val label = settingsSections.firstOrNull { it.first == sectionId }
+        ?.second ?: ""
+    val keywords = settingsKeywords[sectionId] ?: ""
+    return q.split(Regex("\\s+")).all { word ->
+        label.contains(word) || keywords.contains(word) }
+}
+
+/** Reset one section (or "all") to defaults, keeping the rest. */
+fun resetSettingsSection(s: AppSettings, sectionId: String): AppSettings {
+    val d = AppSettings()
+    return when (sectionId) {
+        "appearance" -> s.copy(themeId = d.themeId, accentHue = d.accentHue,
+            fontScale = d.fontScale, density = d.density,
+            animations = d.animations)
+        "production" -> s.copy(defaultPlatform = d.defaultPlatform,
+            defaultResolution = d.defaultResolution, defaultFps = d.defaultFps,
+            defaultBitrateMbps = d.defaultBitrateMbps,
+            defaultRenderMode = d.defaultRenderMode)
+        "audio" -> s.copy(defaultNarrationVolume = d.defaultNarrationVolume,
+            defaultMusicVolume = d.defaultMusicVolume,
+            defaultMusicFadeOutSec = d.defaultMusicFadeOutSec,
+            defaultDucking = d.defaultDucking,
+            defaultDuckingLevelPercent = d.defaultDuckingLevelPercent,
+            defaultAudioBitrateKbps = d.defaultAudioBitrateKbps)
+        "subtitles" -> s.copy(defaultSubtitleStyle = d.defaultSubtitleStyle,
+            defaultSubtitlePosition = d.defaultSubtitlePosition,
+            defaultSubtitleScale = d.defaultSubtitleScale,
+            defaultSubtitleColor = d.defaultSubtitleColor,
+            defaultSubtitleBurnIn = d.defaultSubtitleBurnIn)
+        "scenes" -> s.copy(
+            defaultSceneDurationSec = d.defaultSceneDurationSec,
+            defaultSceneMotion = d.defaultSceneMotion,
+            defaultSceneTransition = d.defaultSceneTransition)
+        "storage" -> s.copy(backupReminder = d.backupReminder,
+            backupIntervalDays = d.backupIntervalDays,
+            exportHistoryLimit = d.exportHistoryLimit)
+        "accessibility" -> s.copy(haptics = d.haptics,
+            largerTouch = d.largerTouch, reduceMotion = d.reduceMotion)
+        "all" -> d
+        else -> s
+    }
+}
+
+/** Apply the user's defaults to a newly created project. Template scenes
+ *  keep their designed motion/durations; production/audio/subtitle
+ *  defaults apply to every new project. */
+fun applyAppSettingsToProject(project: VideoProject,
+                              s: AppSettings): VideoProject {
+    var p = project.copy(
+        resolution = s.defaultResolution, fps = s.defaultFps,
+        bitrateMbps = s.defaultBitrateMbps,
+        renderMode = s.defaultRenderMode,
+        narrationVolume = s.defaultNarrationVolume,
+        musicVolume = s.defaultMusicVolume,
+        musicFadeOutSec = s.defaultMusicFadeOutSec,
+        ducking = s.defaultDucking,
+        duckingLevelPercent = s.defaultDuckingLevelPercent,
+        audioBitrateKbps = s.defaultAudioBitrateKbps)
+    if (s.defaultSubtitleStyle != "custom")
+        p = applySubtitleStylePreset(p, s.defaultSubtitleStyle)
+    // The user's explicit subtitle choices sit on top of the preset base.
+    return p.copy(
+        subtitlePosition = s.defaultSubtitlePosition,
+        subtitleScale = s.defaultSubtitleScale,
+        subtitleColor = s.defaultSubtitleColor,
+        subtitleBurnIn = s.defaultSubtitleBurnIn)
+}
+
+/** A fresh scene honouring the user's scene defaults. */
+fun defaultScene(s: AppSettings, title: String): Scene = Scene(
+    title = title, duration = s.defaultSceneDurationSec,
+    motion = s.defaultSceneMotion,
+    transition = s.defaultSceneTransition)
+
+// --- Settings control centre UI ---------------------------------------------
+
+@Composable
+private fun SettingsSectionCard(
+    id: String, icon: ImageVector, title: String,
+    expanded: Boolean, onToggle: () -> Unit, onReset: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.35f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(min = studioTouchDp().dp)
+                    .clickable { onToggle() }) {
+                GoldMedallion(icon, title, size = 38.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(title, Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = onReset,
+                    modifier = Modifier.size(studioTouchDp().dp)) {
+                    Icon(Icons.Default.RestartAlt,
+                        contentDescription = "إعادة ضبط قسم $title")
+                }
+                Icon(if (expanded) Icons.Default.ExpandLess
+                    else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded)
+                        "طي قسم $title" else "فتح قسم $title")
+            }
+            if (expanded) {
+                content()
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(label: String, description: String,
+                              checked: Boolean,
+                              onCheckedChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+            .heightIn(min = studioTouchDp().dp)
+            .clickable { onCheckedChange(!checked) }) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodySmall)
+            Text(description, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsSliderRow(label: String, valueText: String,
+                              value: Float,
+                              range: ClosedFloatingPointRange<Float>,
+                              onValueChange: (Float) -> Unit) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            Text(valueText, style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary)
+        }
+        GoldSlider(value = value, onValueChange = onValueChange,
+            valueRange = range, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Live preview: a miniature studio screen in the chosen theme/accent. */
+@Composable
+private fun ThemePreviewCard(settings: AppSettings, dark: Boolean) {
+    val theme = themeById(settings.themeId)
+    val t = tokensFor(theme, dark, settings.accentHue)
+    val bg = if (dark) theme.ink else theme.lightBackground
+    val surface = if (dark) theme.surfaceDark else theme.lightSurface
+    val onBg = if (dark) theme.ivory else Color(0xFF211A10)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        .background(bg)
+        .border(1.5.dp, t.accent.copy(alpha = 0.7f),
+            RoundedCornerShape(24.dp))
+        .padding(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                    .background(Brush.linearGradient(
+                        listOf(t.accentPale, t.accentBright,
+                            t.accent, t.accentDeep))),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Movie,
+                        contentDescription = "معاينة الثيم",
+                        tint = t.charcoal, modifier = Modifier.size(24.dp))
+                }
+                Column {
+                    Text(theme.label, color = onBg,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(if (dark) "الوضع الداكن" else "الوضع الفاتح",
+                        color = t.accentBright,
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("مشهد ١", "صوت", "ترجمة").forEach { label ->
+                    Surface(shape = RoundedCornerShape(50), color = surface,
+                        border = BorderStroke(1.dp,
+                            t.accent.copy(alpha = 0.55f))) {
+                        Text(label, color = onBg,
+                            modifier = Modifier.padding(
+                                horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.linearGradient(
+                    listOf(t.accentPale, t.accentBright,
+                        t.accent, t.accentDeep))),
+                contentAlignment = Alignment.Center) {
+                Text("⬆ إنتاج MP4", color = t.charcoal,
+                    fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(surface)
+                .border(1.dp, t.accent.copy(alpha = 0.5f),
+                    RoundedCornerShape(26.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceAround) {
+                listOf("المشاهد", "الصوت", "الترجمة", "التصدير", "المعاينة")
+                    .forEachIndexed { i, label ->
+                        Text(label, maxLines = 1,
+                            color = if (i == 3) t.charcoal else onBg,
+                            fontWeight = if (i == 3) FontWeight.Bold
+                                else FontWeight.Normal,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (i == 3) t.accentBright
+                                    else Color.Transparent)
+                                .padding(horizontal = 7.dp, vertical = 4.dp))
+                    }
+            }
+        }
+    }
+}
+
+/**
+ * The 3.1 settings control centre: search, collapsible sections, themes
+ * with live preview, accent picker, every default wired to behaviour,
+ * per-section/all reset with confirmation, settings JSON export/import.
+ */
+@Composable
+fun SettingsControlCenter(
+    ux: UxPrefs, settings: AppSettings, dark: Boolean,
+    themeMode: String,
+    onSettingsChange: (AppSettings) -> Unit,
+    onThemeMode: (String) -> Unit,
+    onResetHints: () -> Unit, onDismiss: () -> Unit,
+    onOpenGuide: () -> Unit
+) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    var expanded by remember {
+        mutableStateOf(setOf("appearance")) }
+    var pendingReset by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf("") }
+    var cacheBytes by remember {
+        mutableStateOf(directorySizeBytes(context.cacheDir)) }
+    var historyCount by remember {
+        mutableStateOf(ExportHistoryStore(context).load().size) }
+    fun update(next: AppSettings) =
+        onSettingsChange(normalizeSettings(next))
+    val exportSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(serializeSettings(settings)
+                        .toByteArray(Charsets.UTF_8))
+                } ?: error("no stream")
+            }.isSuccess
+            message = if (ok) "حُفظت إعداداتك في ملف JSON"
+                else "تعذر حفظ ملف الإعدادات"
+        }
+    }
+    val importSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use {
+                    it.readBytes().toString(Charsets.UTF_8)
+                }
+            }.getOrNull()
+            val imported = parseSettings(text)
+            if (imported != null) {
+                update(imported)
+                message = "استُوردت الإعدادات وطُبّقت فورًا"
+            } else message = "تعذر الاستيراد: الملف غير صالح"
+        }
+    }
+    fun sectionVisible(id: String) = settingsSectionMatches(id, query)
+    fun isOpen(id: String) = query.isNotBlank() || id in expanded
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.Settings,
+            contentDescription = "مركز الإعدادات") },
+        title = { StudioDialogTitle(Icons.Default.Tune,
+            "مركز التحكم والإعدادات") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("أنت صاحب القرار: كل خيار هنا يُحفظ على هاتفك " +
+                    "ويُطبَّق فورًا، وكل افتراضي يظهر في مشاريعك " +
+                    "ومشاهدك الجديدة.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(query, { query = it },
+                    label = { Text("ابحث في الإعدادات") },
+                    leadingIcon = { Icon(Icons.Default.Search,
+                        contentDescription = "بحث الإعدادات") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
+                if (message.isNotBlank()) Text(message,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary)
+
+                if (sectionVisible("appearance")) SettingsSectionCard(
+                    "appearance", Icons.Default.Palette,
+                    "المظهر والثيمات والألوان",
+                    isOpen("appearance"),
+                    onToggle = { expanded = if ("appearance" in expanded)
+                        expanded - "appearance" else expanded + "appearance" },
+                    onReset = { pendingReset = "appearance" }) {
+                    ThemePreviewCard(settings, dark)
+                    Text("اختر ثيمك", fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodySmall)
+                    studioThemes.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { theme ->
+                                val selected = settings.themeId == theme.id
+                                Card(onClick = {
+                                    update(settings.copy(
+                                        themeId = theme.id)) },
+                                    modifier = Modifier.weight(1f)
+                                        .heightIn(min = 76.dp),
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = BorderStroke(
+                                        if (selected) 2.dp else 1.dp,
+                                        if (selected) theme.accentBright
+                                        else theme.accent.copy(alpha = 0.4f)),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (dark)
+                                            theme.surfaceDark
+                                        else theme.lightSurface)) {
+                                    Column(Modifier.padding(10.dp),
+                                        verticalArrangement =
+                                            Arrangement.spacedBy(5.dp)) {
+                                        Row(horizontalArrangement =
+                                            Arrangement.spacedBy(4.dp)) {
+                                            listOf(theme.accentBright,
+                                                theme.accent,
+                                                theme.accentDeep).forEach { c ->
+                                                Box(Modifier.size(18.dp)
+                                                    .clip(CircleShape)
+                                                    .background(c))
+                                            }
+                                            if (selected) Icon(
+                                                Icons.Default.CheckCircle,
+                                                contentDescription =
+                                                    "الثيم المختار",
+                                                tint = theme.accentBright,
+                                                modifier = Modifier.size(18.dp))
+                                        }
+                                        Text(theme.label,
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme
+                                                .typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis)
+                                        Text(theme.description,
+                                            style = MaterialTheme
+                                                .typography.labelSmall,
+                                            color = MaterialTheme.colorScheme
+                                                .onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    ChoiceRow("الوضع", listOf("system" to "حسب النظام",
+                        "dark" to "داكن", "light" to "فاتح"), themeMode) {
+                        onThemeMode(it) }
+                    Text("لون التمييز", fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(selected = settings.accentHue < 0f,
+                            onClick = { update(settings.copy(
+                                accentHue = -1f)) },
+                            label = { Text("لون الثيم") },
+                            modifier = Modifier.heightIn(
+                                min = studioTouchDp().dp))
+                        listOf(42f, 210f, 160f, 24f, 335f, 265f, 0f, 120f)
+                            .forEach { hue ->
+                                val c = hueToColor(hue, 0.72f, 0.88f)
+                                Box(Modifier.size(studioTouchDp().dp)
+                                    .clip(CircleShape).background(c)
+                                    .border(
+                                        if (settings.accentHue == hue)
+                                            3.dp else 1.dp,
+                                        if (settings.accentHue == hue)
+                                            MaterialTheme.colorScheme.onSurface
+                                        else c.copy(alpha = 0.5f),
+                                        CircleShape)
+                                    .clickable { update(settings.copy(
+                                        accentHue = hue)) })
+                            }
+                    }
+                    SettingsSliderRow("درجة لون مخصصة",
+                        if (settings.accentHue < 0f) "لون الثيم"
+                        else "${settings.accentHue.roundToInt()}°",
+                        if (settings.accentHue < 0f) 42f
+                        else settings.accentHue, 0f..360f) {
+                        update(settings.copy(accentHue = it)) }
+                    SettingsSliderRow("حجم الخط",
+                        "${(settings.fontScale * 100).roundToInt()}٪",
+                        settings.fontScale, 0.85f..1.3f) {
+                        update(settings.copy(fontScale = it)) }
+                    ChoiceRow("كثافة العرض", listOf(
+                        "compact" to "مدمجة", "comfortable" to "مريحة",
+                        "large" to "واسعة"), settings.density) {
+                        update(settings.copy(density = it)) }
+                    SettingsSwitchRow("الحركات والانتقالات",
+                        "حركات التنقل والضغط في الواجهة",
+                        settings.animations) {
+                        update(settings.copy(animations = it)) }
+                }
+
+                if (sectionVisible("production")) SettingsSectionCard(
+                    "production", Icons.Default.Movie,
+                    "الإنتاج الافتراضي",
+                    isOpen("production"),
+                    onToggle = { expanded = if ("production" in expanded)
+                        expanded - "production" else expanded + "production" },
+                    onReset = { pendingReset = "production" }) {
+                    Text("تُطبَّق على كل مشروع جديد تنشئه.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ChoiceRow("المنصة الافتراضية", listOf(
+                        "YouTube 16:9" to "YouTube 16:9",
+                        "Shorts 9:16" to "Shorts 9:16"),
+                        settings.defaultPlatform) {
+                        update(settings.copy(defaultPlatform = it)) }
+                    ChoiceRow("الدقة الافتراضية", listOf(
+                        "1080" to "1080p", "720" to "720p"),
+                        settings.defaultResolution) {
+                        update(settings.copy(defaultResolution = it)) }
+                    ChoiceRow("الإطارات الافتراضية", listOf(
+                        "24" to "24", "30" to "30"),
+                        settings.defaultFps.toString()) {
+                        update(settings.copy(
+                            defaultFps = it.toIntOrNull() ?: 30)) }
+                    ChoiceRow("معدل البت الافتراضي", listOf(
+                        "0" to "تلقائي", "4" to "4Mbps",
+                        "8" to "8Mbps", "16" to "16Mbps"),
+                        settings.defaultBitrateMbps.toString()) {
+                        update(settings.copy(
+                            defaultBitrateMbps = it.toIntOrNull() ?: 0)) }
+                    ChoiceRow("وضع الإنتاج الافتراضي", listOf(
+                        "fast" to "سريع", "balanced" to "متوازن",
+                        "max" to "أقصى جودة"),
+                        settings.defaultRenderMode) {
+                        update(settings.copy(defaultRenderMode = it)) }
+                }
+
+                if (sectionVisible("audio")) SettingsSectionCard(
+                    "audio", Icons.Default.GraphicEq,
+                    "الصوت الافتراضي",
+                    isOpen("audio"),
+                    onToggle = { expanded = if ("audio" in expanded)
+                        expanded - "audio" else expanded + "audio" },
+                    onReset = { pendingReset = "audio" }) {
+                    SettingsSliderRow("مستوى الراوي",
+                        "${(settings.defaultNarrationVolume * 100).roundToInt()}٪",
+                        settings.defaultNarrationVolume, 0f..1.5f) {
+                        update(settings.copy(defaultNarrationVolume = it)) }
+                    SettingsSliderRow("مستوى الموسيقى",
+                        "${(settings.defaultMusicVolume * 100).roundToInt()}٪",
+                        settings.defaultMusicVolume, 0f..1.5f) {
+                        update(settings.copy(defaultMusicVolume = it)) }
+                    SettingsSliderRow("تلاشي خروج الموسيقى",
+                        "${"%.1f".format(settings.defaultMusicFadeOutSec)} ث",
+                        settings.defaultMusicFadeOutSec, 0f..5f) {
+                        update(settings.copy(defaultMusicFadeOutSec = it)) }
+                    SettingsSwitchRow("خفض الموسيقى عند كلام الراوي",
+                        "Ducking تلقائي في المشاريع الجديدة",
+                        settings.defaultDucking) {
+                        update(settings.copy(defaultDucking = it)) }
+                    SettingsSliderRow("مستوى الخفض",
+                        "${settings.defaultDuckingLevelPercent}٪",
+                        settings.defaultDuckingLevelPercent.toFloat(),
+                        0f..100f) {
+                        update(settings.copy(
+                            defaultDuckingLevelPercent = it.roundToInt())) }
+                    ChoiceRow("معدل بت الصوت AAC", listOf(
+                        "96" to "96k", "128" to "128k",
+                        "192" to "192k", "256" to "256k"),
+                        settings.defaultAudioBitrateKbps.toString()) {
+                        update(settings.copy(defaultAudioBitrateKbps =
+                            it.toIntOrNull() ?: 128)) }
+                }
+
+                if (sectionVisible("subtitles")) SettingsSectionCard(
+                    "subtitles", Icons.Default.Subtitles,
+                    "الترجمة الافتراضية",
+                    isOpen("subtitles"),
+                    onToggle = { expanded = if ("subtitles" in expanded)
+                        expanded - "subtitles" else expanded + "subtitles" },
+                    onReset = { pendingReset = "subtitles" }) {
+                    ChoiceRow("أسلوب الترجمة الأساسي", listOf(
+                        "custom" to "مخصص", "hormozi" to "هورموزي",
+                        "documentary" to "وثائقي",
+                        "cinematic" to "سينمائي"),
+                        settings.defaultSubtitleStyle) {
+                        update(settings.copy(defaultSubtitleStyle = it)) }
+                    Text("الأسلوب أساس، وخياراتك التالية تُبنى فوقه.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ChoiceRow("الموضع", listOf("bottom" to "أسفل",
+                        "center" to "وسط", "top" to "أعلى"),
+                        settings.defaultSubtitlePosition) {
+                        update(settings.copy(defaultSubtitlePosition = it)) }
+                    SettingsSliderRow("حجم الترجمة",
+                        "${(settings.defaultSubtitleScale * 100).roundToInt()}٪",
+                        settings.defaultSubtitleScale, 0.5f..2f) {
+                        update(settings.copy(defaultSubtitleScale = it)) }
+                    ChoiceRow("اللون", listOf("white" to "أبيض",
+                        "yellow" to "أصفر", "cyan" to "سماوي"),
+                        settings.defaultSubtitleColor) {
+                        update(settings.copy(defaultSubtitleColor = it)) }
+                    SettingsSwitchRow("حرق الترجمة داخل الفيديو",
+                        "تظهر الترجمة مدمجة في MP4 افتراضيًا",
+                        settings.defaultSubtitleBurnIn) {
+                        update(settings.copy(defaultSubtitleBurnIn = it)) }
+                }
+
+                if (sectionVisible("scenes")) SettingsSectionCard(
+                    "scenes", Icons.Default.Timeline,
+                    "المشاهد الافتراضية",
+                    isOpen("scenes"),
+                    onToggle = { expanded = if ("scenes" in expanded)
+                        expanded - "scenes" else expanded + "scenes" },
+                    onReset = { pendingReset = "scenes" }) {
+                    Text("تُطبَّق على كل مشهد جديد تضيفه.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SettingsSliderRow("مدة المشهد الافتراضية",
+                        "${settings.defaultSceneDurationSec} ثوانٍ",
+                        settings.defaultSceneDurationSec.toFloat(),
+                        1f..30f) {
+                        update(settings.copy(
+                            defaultSceneDurationSec = it.roundToInt())) }
+                    ChoiceRow("حركة المشهد الافتراضية", listOf(
+                        "none" to "بلا حركة", "zoom_in" to "زوم دخول",
+                        "zoom_out" to "زوم خروج", "pan_left" to "بان يسار",
+                        "pan_right" to "بان يمين",
+                        "ken_burns" to "Ken Burns"),
+                        settings.defaultSceneMotion) {
+                        update(settings.copy(defaultSceneMotion = it)) }
+                    ChoiceRow("انتقال المشهد الافتراضي", listOf(
+                        "cut" to "قطع", "fade" to "تلاشٍ للأسود"),
+                        settings.defaultSceneTransition) {
+                        update(settings.copy(defaultSceneTransition = it)) }
+                }
+
+                if (sectionVisible("storage")) SettingsSectionCard(
+                    "storage", Icons.Default.Storage,
+                    "التخزين والنسخ الاحتياطي",
+                    isOpen("storage"),
+                    onToggle = { expanded = if ("storage" in expanded)
+                        expanded - "storage" else expanded + "storage" },
+                    onReset = { pendingReset = "storage" }) {
+                    SettingsSwitchRow("تذكير النسخ الاحتياطي",
+                        "آخر نسخة: " + if (ux.lastBackupMs > 0)
+                            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                                .format(Date(ux.lastBackupMs))
+                        else "لا توجد بعد",
+                        settings.backupReminder) {
+                        update(settings.copy(backupReminder = it)) }
+                    ChoiceRow("فترة التذكير", listOf("1" to "يوم",
+                        "3" to "3 أيام", "7" to "أسبوع",
+                        "14" to "أسبوعان", "30" to "شهر"),
+                        settings.backupIntervalDays.toString()) {
+                        update(settings.copy(backupIntervalDays =
+                            it.toIntOrNull() ?: 7)) }
+                    ChoiceRow("حد سجل التصدير", listOf("10" to "10",
+                        "25" to "25", "50" to "50", "100" to "100"),
+                        settings.exportHistoryLimit.toString()) {
+                        update(settings.copy(exportHistoryLimit =
+                            it.toIntOrNull() ?: 50)) }
+                    HorizontalDivider()
+                    Text("الذاكرة المؤقتة: ${formatBytes(cacheBytes)} " +
+                        "(نسخ المعرض لا تُمس)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            val removed =
+                                clearDirectoryContents(context.cacheDir)
+                            cacheBytes = directorySizeBytes(context.cacheDir)
+                            message = "نُظّفت الذاكرة المؤقتة " +
+                                "($removed عنصرًا)"
+                        }, modifier = Modifier.weight(1f)
+                            .heightIn(min = studioTouchDp().dp)) {
+                            Icon(Icons.Default.Delete,
+                                contentDescription = "تنظيف المؤقتة")
+                            Spacer(Modifier.width(6.dp))
+                            Text("تنظيف المؤقتة")
+                        }
+                        OutlinedButton(onClick = {
+                            ExportHistoryStore(context).clear()
+                            historyCount = 0
+                            message = "مُسح سجل التصدير " +
+                                "(الملفات نفسها لم تُحذف)"
+                        }, enabled = historyCount > 0,
+                            modifier = Modifier.weight(1f)
+                                .heightIn(min = studioTouchDp().dp)) {
+                            Icon(Icons.Default.History,
+                                contentDescription = "مسح سجل التصدير")
+                            Spacer(Modifier.width(6.dp))
+                            Text("مسح السجل ($historyCount)")
+                        }
+                    }
+                }
+
+                if (sectionVisible("accessibility")) SettingsSectionCard(
+                    "accessibility", Icons.Default.Accessibility,
+                    "إمكانية الوصول",
+                    isOpen("accessibility"),
+                    onToggle = { expanded =
+                        if ("accessibility" in expanded)
+                            expanded - "accessibility"
+                        else expanded + "accessibility" },
+                    onReset = { pendingReset = "accessibility" }) {
+                    SettingsSwitchRow("الاهتزاز اللمسي",
+                        "اهتزاز خفيف عند الترتيب والحذف والإنجاز",
+                        settings.haptics) {
+                        update(settings.copy(haptics = it)) }
+                    SettingsSwitchRow("أهداف لمس أكبر",
+                        "أزرار وصفوف أطول لراحة الإصبع",
+                        settings.largerTouch) {
+                        update(settings.copy(largerTouch = it)) }
+                    SettingsSwitchRow("تقليل الحركة",
+                        "إيقاف حركات الواجهة والانتقالات",
+                        settings.reduceMotion) {
+                        update(settings.copy(reduceMotion = it)) }
+                    Text("حجم الخط في قسم المظهر يكبّر كل نصوص التطبيق.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                if (sectionVisible("about")) SettingsSectionCard(
+                    "about", Icons.Default.Info,
+                    "حول ودليل ونقل الإعدادات",
+                    isOpen("about"),
+                    onToggle = { expanded = if ("about" in expanded)
+                        expanded - "about" else expanded + "about" },
+                    onReset = { pendingReset = "all" }) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.CloudOff,
+                            contentDescription = "محلي بالكامل",
+                            tint = MaterialTheme.colorScheme.primary)
+                        Column {
+                            Text("استوديو الفيديو العربي 3.1.0 — محلي ١٠٠٪",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("لا إنترنت ولا خوادم ولا حسابات؛ " +
+                                "إعداداتك ومشاريعك على هاتفك فقط.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant)
+                        }
+                    }
+                    CrossLinkButton(Icons.Default.Help,
+                        "دليل الاستخدام (التعريف من جديد)",
+                        onClick = onOpenGuide,
+                        modifier = Modifier.fillMaxWidth())
+                    OutlinedButton(onClick = {
+                        onResetHints()
+                        message = "ستظهر النصائح الإرشادية من جديد"
+                    }, modifier = Modifier.fillMaxWidth()
+                        .heightIn(min = studioTouchDp().dp)) {
+                        Icon(Icons.Default.Lightbulb,
+                            contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("إعادة إظهار النصائح الإرشادية")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            exportSettingsLauncher.launch(
+                                "arabic-video-studio-settings.json")
+                        }, modifier = Modifier.weight(1f)
+                            .heightIn(min = studioTouchDp().dp)) {
+                            Icon(Icons.Default.FileDownload,
+                                contentDescription = "تصدير الإعدادات")
+                            Spacer(Modifier.width(6.dp))
+                            Text("تصدير إعداداتي")
+                        }
+                        OutlinedButton(onClick = {
+                            importSettingsLauncher.launch(
+                                arrayOf("application/json", "text/*"))
+                        }, modifier = Modifier.weight(1f)
+                            .heightIn(min = studioTouchDp().dp)) {
+                            Icon(Icons.Default.FileUpload,
+                                contentDescription = "استيراد الإعدادات")
+                            Spacer(Modifier.width(6.dp))
+                            Text("استيراد إعدادات")
+                        }
+                    }
+                    OutlinedButton(onClick = { pendingReset = "all" },
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(min = studioTouchDp().dp)) {
+                        Icon(Icons.Default.RestartAlt,
+                            contentDescription = "إعادة ضبط كل الإعدادات")
+                        Spacer(Modifier.width(6.dp))
+                        Text("إعادة ضبط كل الإعدادات للافتراضي")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (dark) Icons.Default.DarkMode
+                            else Icons.Default.LightMode,
+                            contentDescription = "الوضع الحالي",
+                            tint = MaterialTheme.colorScheme.primary)
+                        Text("الوضع الحالي: " +
+                            if (dark) "داكن" else "فاتح",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (settingsSections.none { sectionVisible(it.first) })
+                    Text("لا إعدادات تطابق بحثك؛ جرّب كلمة أخرى.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { Button(onClick = onDismiss,
+            modifier = Modifier.heightIn(min = studioTouchDp().dp)) {
+            Text("تم") } })
+
+    val resetId = pendingReset
+    if (resetId != null) {
+        val label = if (resetId == "all") "كل الإعدادات"
+            else settingsSections.firstOrNull { it.first == resetId }
+                ?.second ?: resetId
+        AlertDialog(
+            onDismissRequest = { pendingReset = null },
+            icon = { Icon(Icons.Default.RestartAlt,
+                contentDescription = "إعادة الضبط") },
+            title = { Text("إعادة ضبط $label؟") },
+            text = { Text("ستعود قيم هذا القسم إلى الافتراضية فورًا. " +
+                "مشاريعك وفيديوهاتك لا تُمس.") },
+            confirmButton = {
+                Button(onClick = {
+                    update(resetSettingsSection(settings, resetId))
+                    pendingReset = null
+                    message = "أُعيد ضبط $label للافتراضي"
+                }, modifier = Modifier.heightIn(
+                    min = studioTouchDp().dp)) { Text("إعادة الضبط") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReset = null },
+                    modifier = Modifier.heightIn(
+                        min = studioTouchDp().dp)) { Text("إلغاء") }
+            })
+    }
+}

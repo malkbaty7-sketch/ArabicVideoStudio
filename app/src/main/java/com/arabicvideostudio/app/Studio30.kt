@@ -72,11 +72,12 @@ import kotlin.math.max
 import kotlin.math.min
 
 // --- 3.0 design tokens -----------------------------------------------------
-val StudioInk = Color(0xFF0D0B08)          // deepest charcoal ink
-val StudioIvory = Color(0xFFF7EEDC)        // warm ivory text on ink
-val StudioSand = Color(0xFFE8DCC3)         // sand secondary text
-val StudioGoldPale = Color(0xFFFFE3A3)     // pale gold highlights
-val StudioBronze = Color(0xFF6B4A16)       // antique bronze shadows
+// 3.1: live tokens over StudioPalette (theme/accent chosen by the user).
+val StudioInk: Color get() = StudioPalette.tokens.ink
+val StudioIvory: Color get() = StudioPalette.tokens.ivory
+val StudioSand: Color get() = StudioPalette.tokens.sand
+val StudioGoldPale: Color get() = StudioPalette.tokens.accentPale
+val StudioBronze: Color get() = StudioPalette.tokens.bronze
 
 /** Arch shape echoing Sanaa tower-house windows: fully rounded top. */
 val StudioArchShape = RoundedCornerShape(
@@ -103,7 +104,10 @@ fun premiereBrush(): Brush = Brush.linearGradient(
 
 /** Cinematic backdrop gradient for hero / cinema surfaces. */
 fun cinemaBrush(): Brush = Brush.verticalGradient(
-    listOf(Color(0xFF2A1E0E), Color(0xFF171208), StudioInk))
+    // Hero/cinema surfaces stay deep in both modes (ivory text on them),
+    // tinted by the chosen theme's bronze/accent family.
+    listOf(StudioBronze.copy(alpha = 0.75f), StudioCharcoal,
+        StudioCharcoal))
 
 // --- Yemeni lattice (mashrabiya diamonds) ----------------------------------
 
@@ -162,7 +166,7 @@ fun LatticeStrip(modifier: Modifier = Modifier, heightDp: Int = 14) {
  */
 @Composable
 fun SanaaSkyline(modifier: Modifier = Modifier,
-                 silhouette: Color = Color(0xFF241A0D),
+                 silhouette: Color = StudioBronze.copy(alpha = 0.72f),
                  window: Color = StudioGoldBright) {
     Canvas(modifier) {
         val w = size.width
@@ -235,7 +239,7 @@ fun GoldMedallion(icon: ImageVector, contentDescription: String,
 /** One row of film sprocket holes. */
 @Composable
 fun SprocketRow(modifier: Modifier = Modifier,
-                holeColor: Color = StudioIvory.copy(alpha = 0.75f)) {
+                holeColor: Color = Color(0xFFF7EEDC).copy(alpha = 0.75f)) {
     Canvas(modifier.fillMaxWidth().height(12.dp)) {
         val count = sprocketCountForWidth((size.width / density).toInt())
         val step = size.width / count
@@ -314,10 +318,13 @@ fun PremiereButton(label: String, icon: ImageVector, enabled: Boolean,
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        if (pressed && enabled) 0.97f else 1f,
-        animationSpec = tween(120), label = "premierePress")
+        if (pressed && enabled && StudioPalette.animationsEnabled)
+            0.97f else 1f,
+        animationSpec = tween(
+            if (StudioPalette.animationsEnabled) 120 else 0),
+        label = "premierePress")
     val shape = RoundedCornerShape(20.dp)
-    Box(modifier.fillMaxWidth().heightIn(min = 62.dp)
+    Box(modifier.fillMaxWidth().heightIn(min = if (StudioPalette.largerTouch) 70.dp else 62.dp)
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(shape)
         .background(if (enabled) premiereBrush()
@@ -374,12 +381,12 @@ fun FloatingSectionNav(section: EditorSection,
                     val pillColor by animateColorAsState(
                         if (isSelected) StudioGoldBright
                         else Color.Transparent,
-                        animationSpec = tween(220), label = "navPill")
+                        animationSpec = tween(if (StudioPalette.animationsEnabled) 220 else 0), label = "navPill")
                     val contentColor by animateColorAsState(
                         if (isSelected) StudioCharcoal
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(220), label = "navContent")
-                    Column(Modifier.weight(1f).heightIn(min = 56.dp)
+                        animationSpec = tween(if (StudioPalette.animationsEnabled) 220 else 0), label = "navContent")
+                    Column(Modifier.weight(1f).heightIn(min = if (StudioPalette.largerTouch) 64.dp else 56.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(pillColor)
                         .clickable(role = Role.Tab) { onNavigate(item) }

@@ -127,6 +127,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1160,10 +1161,13 @@ val sectionHints = mapOf(
 
 /** Bulk add: one scene per picked image, numbered after existing scenes. */
 fun scenesFromImageUris(uris: List<String>, startIndex: Int,
-                        durationSec: Int = 8): List<Scene> =
+                        durationSec: Int = 8,
+                        motion: String = "ken_burns",
+                        transition: String = "cut"): List<Scene> =
     uris.filter { it.isNotBlank() }.mapIndexed { i, uri ->
         Scene(title = "مشهد ${startIndex + i + 1}", duration = durationSec,
-            imageUri = uri, preferredMedia = "image", motion = "ken_burns")
+            imageUri = uri, preferredMedia = "image", motion = motion,
+            transition = transition)
     }
 
 fun applyMotionToAll(scenes: List<Scene>, motion: String): List<Scene> =
@@ -1220,6 +1224,24 @@ class UxPrefs(context: Context) {
     var lastProjectId: String
         get() = prefs.getString("last_project_id", "") ?: ""
         set(value) { prefs.edit().putString("last_project_id", value).apply() }
+    // 3.1: full user settings JSON; first read migrates pre-3.1 keys.
+    var appSettings: AppSettings
+        get() = parseSettings(prefs.getString("app_settings_v31", null))
+            ?: AppSettings(
+                defaultPlatform = defaultPlatform,
+                defaultResolution = defaultResolution,
+                defaultFps = defaultFps,
+                backupReminder = autoBackupReminder)
+        set(value) {
+            val n = normalizeSettings(value)
+            prefs.edit()
+                .putString("app_settings_v31", serializeSettings(n))
+                .putString("default_platform", n.defaultPlatform)
+                .putString("default_resolution", n.defaultResolution)
+                .putInt("default_fps", n.defaultFps)
+                .putBoolean("auto_backup_reminder", n.backupReminder)
+                .apply()
+        }
 }
 
 
@@ -1228,10 +1250,12 @@ class UxPrefs(context: Context) {
 // surfaces, warm Yemeni gold accent, generous rounded cards. Pure Compose
 // Material3, no new dependencies; functionality and buttons unchanged.
 // ---------------------------------------------------------------------------
-val StudioGold = Color(0xFFD9A441)
-val StudioGoldBright = Color(0xFFF2C14E)
-val StudioGoldDeep = Color(0xFF8A5A12)
-val StudioCharcoal = Color(0xFF12100D)
+// 3.1: live tokens — getters over StudioPalette so a theme/accent
+// change in settings recolours every screen instantly.
+val StudioGold: Color get() = StudioPalette.tokens.accent
+val StudioGoldBright: Color get() = StudioPalette.tokens.accentBright
+val StudioGoldDeep: Color get() = StudioPalette.tokens.accentDeep
+val StudioCharcoal: Color get() = StudioPalette.tokens.charcoal
 
 @Composable
 fun goldBrush(): Brush = Brush.linearGradient(
@@ -1263,11 +1287,18 @@ fun MetaChip(label: String, icon: ImageVector? = null) {
 @Composable
 fun adaptiveScreenPadding(): Dp {
     val widthDp = LocalConfiguration.current.screenWidthDp
-    return when {
-        widthDp < 360 -> 12.dp
-        widthDp > 840 -> 32.dp
-        else -> 16.dp
+    val base = when {
+        widthDp < 360 -> 12
+        widthDp > 840 -> 32
+        else -> 16
     }
+    // 3.1 user density setting scales screen padding app-wide.
+    val scaled = when (StudioPalette.density) {
+        "compact" -> (base * 0.7f).toInt()
+        "large" -> (base * 1.4f).toInt()
+        else -> base
+    }
+    return scaled.coerceAtLeast(8).dp
 }
 
 /** 2.1 grouped-editor subheader with divider. */
@@ -1599,7 +1630,7 @@ fun distributeDurations(scenes: List<Scene>,
 
 /** Insert a fresh scene right after [index] (clamped; -1 = at the start). */
 fun insertSceneAfter(scenes: List<Scene>, index: Int,
-                     newScene: Scene = Scene(title = "مشهد جديد")):
+                     newScene: Scene = defaultScene(appSettings, "مشهد جديد")):
         List<Scene> {
     val at = (index + 1).coerceIn(0, scenes.size)
     return scenes.toMutableList().apply { add(at, newScene) }
@@ -1913,9 +1944,10 @@ fun characterSheetText(project: VideoProject): String {
 /** Backup reminder is due when enabled and the last backup is >7 days
  *  old (or never happened). */
 fun backupReminderDue(enabled: Boolean, lastBackupMs: Long,
-                      nowMs: Long): Boolean =
+                      nowMs: Long, intervalDays: Int = 7): Boolean =
     enabled && (lastBackupMs <= 0L ||
-        nowMs - lastBackupMs > 7L * 24 * 60 * 60 * 1000)
+        nowMs - lastBackupMs >
+            intervalDays.coerceAtLeast(1).toLong() * 24 * 60 * 60 * 1000)
 
 /** Recursive size of a directory (0 when missing). */
 fun directorySizeBytes(dir: File): Long {
@@ -2208,6 +2240,8 @@ fun StudioApp() {
     // 1.4: theme + onboarding + hints persisted (fixes 1.3 theme limit)
     val ux = remember { UxPrefs(context) }
     var themeMode by remember { mutableStateOf(ux.themeMode) }
+    // 3.1: user-owned settings (themes, defaults, accessibility...).
+    var appSettings by remember { mutableStateOf(ux.appSettings) }
     var showOnboarding by remember { mutableStateOf(!ux.onboardingDone) }
     var onboardingReopened by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -2318,59 +2352,23 @@ fun StudioApp() {
     }
 
     val useDark = when (themeMode) { "dark" -> true; "light" -> false; else -> systemDark }
-    // 1.5: system bars match the cinematic theme.
+    // 3.1: apply the user's theme/accent/density/animations instantly.
+    SideEffect { StudioPalette.apply(appSettings, useDark) }
+    val activeTheme = themeById(appSettings.themeId)
     SideEffect {
         val window = (context as? Activity)?.window ?: return@SideEffect
         @Suppress("DEPRECATION")
         window.statusBarColor =
-            if (useDark) 0xFF0D0B08.toInt() else 0xFFFAF3E3.toInt()
+            (if (useDark) activeTheme.ink else activeTheme.lightBackground)
+                .toArgb()
         @Suppress("DEPRECATION")
         window.navigationBarColor =
-            if (useDark) 0xFF1A1712.toInt() else 0xFFFFFBF2.toInt()
+            (if (useDark) activeTheme.surfaceDark else activeTheme.lightSurface)
+                .toArgb()
     }
     MaterialTheme(
-        colorScheme = if (useDark) darkColorScheme(
-            primary = StudioGoldBright, onPrimary = StudioCharcoal,
-            primaryContainer = Color(0xFF4A3510),
-            onPrimaryContainer = Color(0xFFFFE3A3),
-            secondary = Color(0xFFE8DCC3), onSecondary = Color(0xFF2A2114),
-            secondaryContainer = Color(0xFF33291A),
-            onSecondaryContainer = Color(0xFFF0E4C8),
-            tertiary = Color(0xFFB7A6E8), onTertiary = Color(0xFF241A45),
-            background = StudioInk, onBackground = StudioIvory,
-            surface = Color(0xFF1E1A13), onSurface = StudioIvory,
-            surfaceVariant = Color(0xFF2A251D),
-            onSurfaceVariant = Color(0xFFCBBFA5),
-            outline = Color(0xFF6B5B3E),
-            error = Color(0xFFFFB4A2), errorContainer = Color(0xFF5C2018),
-            onErrorContainer = Color(0xFFFFDAD2)
-        ) else lightColorScheme(
-            primary = Color(0xFF8A5A12), onPrimary = Color.White,
-            primaryContainer = Color(0xFFF6DFAC),
-            onPrimaryContainer = Color(0xFF3D2A05),
-            secondary = Color(0xFF5C4A2A), onSecondary = Color.White,
-            secondaryContainer = Color(0xFFEBDFC4),
-            onSecondaryContainer = Color(0xFF2A2114),
-            tertiary = Color(0xFF5E4B9E), onTertiary = Color.White,
-            background = Color(0xFFFAF3E3), onBackground = Color(0xFF211A10),
-            surface = Color(0xFFFFFDF6), onSurface = Color(0xFF211A10),
-            surfaceVariant = Color(0xFFEEE2CB),
-            onSurfaceVariant = Color(0xFF5C4F38),
-            outline = Color(0xFFA68B5B),
-            error = Color(0xFFB3261E), errorContainer = Color(0xFFF9DEDC),
-            onErrorContainer = Color(0xFF410E0B)
-        ),
-        typography = Typography(
-            headlineSmall = TextStyle(fontSize = 26.sp, lineHeight = 34.sp,
-                fontWeight = FontWeight.Bold),
-            titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 29.sp,
-                fontWeight = FontWeight.Bold),
-            titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp,
-                fontWeight = FontWeight.SemiBold),
-            bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 23.sp),
-            bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
-            labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp,
-                fontWeight = FontWeight.SemiBold)),
+        colorScheme = studioColorScheme(appSettings, useDark),
+        typography = studioTypography(appSettings.fontScale),
         shapes = Shapes(
             small = RoundedCornerShape(14.dp),
             medium = RoundedCornerShape(22.dp),
@@ -2468,8 +2466,9 @@ fun StudioApp() {
                                 it.copy(archived = !it.archived) else it })
                     },
                     backupReminder = backupReminderDue(
-                        ux.autoBackupReminder, ux.lastBackupMs,
-                        System.currentTimeMillis()),
+                        appSettings.backupReminder, ux.lastBackupMs,
+                        System.currentTimeMillis(),
+                        appSettings.backupIntervalDays),
                     onBackup = { backupLauncher.launch("arabic-video-studio-backup.json") },
                     onRestore = { restoreLauncher.launch(arrayOf("application/json", "text/*")) },
                     onNew = { showNew = true })
@@ -2489,6 +2488,7 @@ fun StudioApp() {
                     dismissedHints = dismissedHints,
                     onDismissHint = { sec ->
                         ux.dismissHint(sec); dismissedHints = ux.dismissedHints() },
+                    appSettings = appSettings,
                     onUndoNotice = { message, undo ->
                         scope.launch {
                             val result = snackbarHost.showSnackbar(message,
@@ -2502,11 +2502,12 @@ fun StudioApp() {
         }
 
         if (showNew) NewProjectDialog(
-            defaultPlatform = ux.defaultPlatform,
+            defaultPlatform = appSettings.defaultPlatform,
             onDismiss = { showNew = false },
             onCreate = { created ->
-                val p = created.copy(resolution = ux.defaultResolution,
-                    fps = ux.defaultFps)
+                // 3.1: every production/audio/subtitle default the user
+                // chose in settings lands on the new project.
+                val p = applyAppSettingsToProject(created, appSettings)
                 persist(listOf(p) + projects)
                 selectedId = p.id
                 section = EditorSection.SCENES
@@ -2543,7 +2544,9 @@ fun StudioApp() {
                 runCatching { CrashRecovery.crashFile(context).delete() }
                 crashInfo = "" },
                 modifier = Modifier.heightIn(min = 48.dp)) { Text("حسنًا") } })
-        if (showSettings) SettingsDialog(ux,
+        if (showSettings) SettingsControlCenter(ux, appSettings, useDark,
+            themeMode,
+            onSettingsChange = { appSettings = it; ux.appSettings = it },
             onThemeMode = { themeMode = it; ux.themeMode = it },
             onResetHints = { ux.resetHints(); dismissedHints = emptySet() },
             onDismiss = { showSettings = false },
@@ -2596,147 +2599,6 @@ fun OnboardingDialog(onFinish: () -> Unit) {
             TextButton(onClick = onFinish,
                 modifier = Modifier.heightIn(min = 48.dp)) { Text("تخطي") }
         })
-}
-
-@Composable
-fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
-                   onResetHints: () -> Unit, onDismiss: () -> Unit,
-                   onOpenGuide: () -> Unit = {}) {
-    var theme by remember { mutableStateOf(ux.themeMode) }
-    var platform by remember { mutableStateOf(ux.defaultPlatform) }
-    var resolution by remember { mutableStateOf(ux.defaultResolution) }
-    var fps by remember { mutableStateOf(ux.defaultFps) }
-    val context = LocalContext.current
-    var backupReminderOn by remember { mutableStateOf(ux.autoBackupReminder) }
-    var cacheBytes by remember {
-        mutableStateOf(directorySizeBytes(context.cacheDir)) }
-    var historyCount by remember {
-        mutableStateOf(ExportHistoryStore(context).load().size) }
-    var storageMessage by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.Settings, contentDescription = "الإعدادات") },
-        title = { StudioDialogTitle(Icons.Default.Settings, "الإعدادات") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ChoiceRow("السمة", listOf("system" to "حسب النظام",
-                    "dark" to "داكنة", "light" to "فاتحة"), theme) {
-                    theme = it; onThemeMode(it) }
-                ChoiceRow("المنصة الافتراضية لمشروع جديد",
-                    listOf("YouTube 16:9" to "YouTube 16:9",
-                        "Shorts 9:16" to "Shorts 9:16"), platform) {
-                    platform = it; ux.defaultPlatform = it }
-                ChoiceRow("الدقة الافتراضية",
-                    listOf("1080" to "1080p", "720" to "720p"), resolution) {
-                    resolution = it; ux.defaultResolution = it }
-                ChoiceRow("الإطارات الافتراضية",
-                    listOf("24" to "24", "30" to "30"), fps.toString()) {
-                    fps = it.toIntOrNull() ?: 30; ux.defaultFps = fps }
-                OutlinedButton(onClick = onResetHints,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Icon(Icons.Default.Lightbulb, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("إعادة إظهار النصائح الإرشادية")
-                }
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable {
-                            backupReminderOn = !backupReminderOn
-                            ux.autoBackupReminder = backupReminderOn }) {
-                    Column(Modifier.weight(1f)) {
-                        Text("تذكير النسخ الاحتياطي الأسبوعي",
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodySmall)
-                        Text("آخر نسخة احتياطية: " +
-                            if (ux.lastBackupMs > 0)
-                                SimpleDateFormat("yyyy-MM-dd HH:mm",
-                                    Locale.US).format(Date(ux.lastBackupMs))
-                            else "لا توجد بعد",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant)
-                    }
-                    Switch(checked = backupReminderOn,
-                        onCheckedChange = {
-                            backupReminderOn = it
-                            ux.autoBackupReminder = it })
-                }
-                SubHeader(Icons.Default.Storage, "تنظيف التخزين")
-                Text("ذاكرة التطبيق المؤقتة: ${formatBytes(cacheBytes)} " +
-                    "(تشمل نسخ الفيديو المُصدَّرة داخل التطبيق؛ " +
-                    "نسخ المعرض لا تُمس)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        val removed = clearDirectoryContents(context.cacheDir)
-                        cacheBytes = directorySizeBytes(context.cacheDir)
-                        storageMessage = "نُظّفت الذاكرة المؤقتة " +
-                            "($removed عنصرًا)"
-                    }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Icon(Icons.Default.Delete,
-                            contentDescription = "تنظيف الذاكرة المؤقتة")
-                        Spacer(Modifier.width(6.dp))
-                        Text("تنظيف المؤقتة")
-                    }
-                    OutlinedButton(onClick = {
-                        ExportHistoryStore(context).clear()
-                        historyCount = 0
-                        storageMessage = "مُسح سجل التصدير " +
-                            "(الملفات نفسها لم تُحذف)"
-                    }, enabled = historyCount > 0,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Icon(Icons.Default.History,
-                            contentDescription = "مسح سجل التصدير")
-                        Spacer(Modifier.width(6.dp))
-                        Text("مسح السجل ($historyCount)")
-                    }
-                }
-                if (storageMessage.isNotBlank()) Text(storageMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary)
-                CrossLinkButton(Icons.Default.Help,
-                    "دليل الاستخدام (التعريف من جديد)",
-                    onClick = onOpenGuide,
-                    modifier = Modifier.fillMaxWidth())
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                    Row(Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.CloudOff,
-                            contentDescription = "محلي بالكامل",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Column {
-                            Text("محلي ١٠٠٪ — دون إنترنت",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            Text("لا إذن إنترنت في التطبيق أصلًا، ولا خوادم " +
-                                "ولا حسابات؛ كل الإنتاج والحفظ على هاتفك.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Info, contentDescription = "حول التطبيق")
-                    Column {
-                        Text("استوديو الفيديو العربي 3.0.0",
-                            fontWeight = FontWeight.Bold)
-                        Text("إنتاج محلي كامل على الهاتف دون خادم. " +
-                            "دليل الاستخدام الكامل في README_AR.md داخل المستودع، " +
-                            "وزر المساعدة أعلى الشاشة يعيد عرض التعريف.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        },
-        confirmButton = { Button(onClick = onDismiss,
-            modifier = Modifier.heightIn(min = 48.dp)) { Text("تم") } })
 }
 
 @Composable
@@ -3304,6 +3166,7 @@ fun ProjectEditor(
     onDismissHint: (EditorSection) -> Unit = {},
     onUndoNotice: (String, () -> Unit) -> Unit = { _, _ -> },
     onBackHome: () -> Unit = {},
+    appSettings: AppSettings = AppSettings(),
     onChange: (VideoProject) -> Unit
 ) {
     val context = LocalContext.current
@@ -3375,7 +3238,10 @@ fun ProjectEditor(
                 context.contentResolver.takePersistableUriPermission(uri,
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
             val added = scenesFromImageUris(
-                uris.map { it.toString() }, project.scenes.size)
+                uris.map { it.toString() }, project.scenes.size,
+                durationSec = appSettings.defaultSceneDurationSec,
+                motion = appSettings.defaultSceneMotion,
+                transition = appSettings.defaultSceneTransition)
             onChange(project.copy(scenes = project.scenes + added))
             exportMessage = "أُضيف ${added.size} مشهد من الصور المختارة"
         }
@@ -3548,7 +3414,7 @@ fun ProjectEditor(
                         exportProgress = null
                         completedExportPath = path
                         lastExportPath = path
-                        haptics.performHapticFeedback(
+                        haptics.performIf(appSettings.haptics, 
                             HapticFeedbackType.LongPress)
                         val outFile = File(path)
                         val displayName = exportFileName(target,
@@ -3575,7 +3441,7 @@ fun ProjectEditor(
                                 durationSec = expectedSec,
                                 width = pw, height = ph,
                                 timestampMs = System.currentTimeMillis())
-                            exportHistory = historyStore.add(record)
+                            exportHistory = historyStore.add(record, appSettings.exportHistoryLimit)
                             exportMessage = if (mediaUri != null)
                                 "اكتمل الإنتاج وحُفظ في المعرض: " +
                                     "Movies/ArabicVideoStudio/$displayName"
@@ -5013,7 +4879,7 @@ fun ProjectEditor(
                                                     currentIndex,
                                                     currentIndex + 1)) {
                                                 dragX = 0f
-                                                haptics.performHapticFeedback(
+                                                haptics.performIf(appSettings.haptics, 
                                                     HapticFeedbackType.TextHandleMove)
                                                 selectedSceneId = scene.id
                                                 updateScenes(moveScene(
@@ -5025,7 +4891,7 @@ fun ProjectEditor(
                                                     currentIndex,
                                                     currentIndex - 1)) {
                                                 dragX = 0f
-                                                haptics.performHapticFeedback(
+                                                haptics.performIf(appSettings.haptics, 
                                                     HapticFeedbackType.TextHandleMove)
                                                 selectedSceneId = scene.id
                                                 updateScenes(moveScene(
@@ -5269,7 +5135,7 @@ fun ProjectEditor(
                     val index = project.scenes.indexOfFirst {
                         it.id == selectedSceneId }
                     val inserted = insertSceneAfter(project.scenes, index,
-                        Scene(title = "مشهد جديد"))
+                        defaultScene(appSettings, "مشهد جديد"))
                     updateScenes(inserted)
                     selectedSceneId = inserted.getOrNull(index + 1)?.id
                     exportMessage = "أُدرج مشهد جديد بعد المشهد المحدد"
@@ -5307,7 +5173,7 @@ fun ProjectEditor(
             Spacer(Modifier.weight(1f))
             FilledTonalButton(onClick = {
                 updateScenes(project.scenes +
-                    Scene(title = "مشهد ${project.scenes.size + 1}"))
+                    defaultScene(appSettings, "مشهد ${project.scenes.size + 1}"))
             }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.Add, contentDescription = "إضافة مشهد")
                 Text("إضافة مشهد")
@@ -5328,7 +5194,7 @@ fun ProjectEditor(
             EmptyState(Icons.Default.VideoLibrary, "لا مشاهد بعد",
                 "أضف أول مشهد واربط به صورة أو فيديو لبدء الإنتاج.",
                 actionLabel = "إضافة مشهد",
-                onAction = { updateScenes(listOf(Scene(title = "مشهد 1"))) })
+                onAction = { updateScenes(listOf(defaultScene(appSettings, "مشهد 1"))) })
             Spacer(Modifier.height(10.dp))
         }
         val sceneStarts = remember(project.scenes) {
@@ -5342,7 +5208,7 @@ fun ProjectEditor(
                 canMoveUp = index > 0,
                 canMoveDown = index < project.scenes.lastIndex,
                 onMove = { direction ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.performIf(appSettings.haptics, HapticFeedbackType.TextHandleMove)
                     val list = project.scenes.toMutableList()
                     val to = index + direction
                     if (canMoveScene(project.scenes, index, to)) {
@@ -5384,7 +5250,7 @@ fun ProjectEditor(
                 onDelete = {
                     val before = project.scenes
                     updateScenes(project.scenes.filterNot { it.id == scene.id })
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptics.performIf(appSettings.haptics, HapticFeedbackType.LongPress)
                     onUndoNotice("حُذف ${scene.title}") {
                         onChange(project.copy(scenes = before)) }
                 },
@@ -5403,7 +5269,7 @@ fun ProjectEditor(
                 },
                 onInsertAfter = {
                     val inserted = insertSceneAfter(project.scenes, index,
-                        Scene(title = "مشهد جديد"))
+                        defaultScene(appSettings, "مشهد جديد"))
                     updateScenes(inserted)
                     selectedSceneId = inserted.getOrNull(index + 1)?.id
                 })
@@ -5575,7 +5441,7 @@ fun ProjectEditor(
     if (section == EditorSection.SCENES) FloatingActionButton(
         onClick = {
             updateScenes(project.scenes +
-                Scene(title = "مشهد ${project.scenes.size + 1}"))
+                defaultScene(appSettings, "مشهد ${project.scenes.size + 1}"))
         },
         containerColor = StudioGoldBright,
         contentColor = StudioCharcoal,
@@ -6669,8 +6535,8 @@ class ExportHistoryStore(context: Context) {
         context.getSharedPreferences("studio_exports", Context.MODE_PRIVATE)
     fun load(): List<ExportRecord> =
         parseExportHistory(prefs.getString("history", "[]"))
-    fun add(record: ExportRecord): List<ExportRecord> {
-        val next = (listOf(record) + load()).take(50)
+    fun add(record: ExportRecord, limit: Int = 50): List<ExportRecord> {
+        val next = (listOf(record) + load()).take(limit.coerceIn(5, 200))
         prefs.edit().putString("history", serializeExportHistory(next)).apply()
         return next
     }
