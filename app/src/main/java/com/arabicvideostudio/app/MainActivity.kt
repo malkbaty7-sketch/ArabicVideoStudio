@@ -223,7 +223,11 @@ data class Scene(
     val locked: Boolean = false,
     // 3.3 per-scene voice: narration text + character preset override
     val voiceText: String = "",
-    val voicePreset: String = ""
+    val voicePreset: String = "",
+    // 3.4 generation state machine (empty = migrate from legacy status)
+    val genState: String = "",
+    val genPlatform: String = "",
+    val genSentAt: Long = 0L
 )
 
 data class VideoProject(
@@ -326,7 +330,10 @@ fun serializeProjects(projects: List<VideoProject>): String {
                 .put("status", s.status).put("colorLabel", s.colorLabel)
                 .put("locked", s.locked)
                 .put("voiceText", s.voiceText)
-                .put("voicePreset", s.voicePreset))
+                .put("voicePreset", s.voicePreset)
+                .put("genState", s.genState)
+                .put("genPlatform", s.genPlatform)
+                .put("genSentAt", s.genSentAt))
         }
         arr.put(JSONObject().put("id", p.id).put("title", p.title)
             .put("platform", p.platform).put("style", p.style)
@@ -420,7 +427,10 @@ fun parseProjects(json: String?): List<VideoProject> {
                 colorLabel = x.optString("colorLabel", "none"),
                 locked = x.optBoolean("locked", false),
                 voiceText = x.optString("voiceText"),
-                voicePreset = x.optString("voicePreset")
+                voicePreset = x.optString("voicePreset"),
+                genState = x.optString("genState"),
+                genPlatform = x.optString("genPlatform"),
+                genSentAt = x.optLong("genSentAt", 0L)
             )
         }
         VideoProject(
@@ -733,7 +743,10 @@ fun projectToJson(p: VideoProject): String {
             .put("image_uri", s.imageUri).put("video_uri", s.videoUri)
             .put("preferred_media", s.preferredMedia)
             .put("motion", s.motion).put("transition", s.transition)
-            .put("status", s.status))
+            .put("status", s.status)
+            .put("gen_state", effectiveGenState(s))
+            .put("gen_platform", s.genPlatform)
+            .put("gen_sent_at", s.genSentAt))
     }
     return JSONObject().put("title", p.title).put("platform", p.platform)
         .put("visual_style", p.style).put("narration", p.narration)
@@ -823,6 +836,10 @@ fun buildPromptPack(project: VideoProject): String {
     project.scenes.forEachIndexed { index, scene ->
         sb.appendLine()
         sb.appendLine("== المشهد ${index + 1}: ${scene.title} (${scene.duration}ث) ==")
+        sb.appendLine("حالة التوليد: " +
+            genStateLabel(effectiveGenState(scene)) +
+            if (scene.genPlatform.isNotBlank())
+                " — المنصة: ${scene.genPlatform}" else "")
         sb.appendLine("الأبعاد: " +
             if (project.platform.contains("9:16")) "9:16 عمودي" else "16:9 أفقي" +
             " — المدة: ${scene.duration} ثوانٍ — الحركة: ${scene.motion}")
@@ -1674,7 +1691,7 @@ fun distributeDurations(scenes: List<Scene>,
 
 /** Insert a fresh scene right after [index] (clamped; -1 = at the start). */
 fun insertSceneAfter(scenes: List<Scene>, index: Int,
-                     newScene: Scene = defaultScene(appSettings, "مشهد جديد")):
+                     newScene: Scene = Scene(title = "مشهد جديد")):
         List<Scene> {
     val at = (index + 1).coerceIn(0, scenes.size)
     return scenes.toMutableList().apply { add(at, newScene) }
@@ -1935,7 +1952,9 @@ fun qcCheckResults(project: VideoProject): List<Pair<String, Boolean>> {
         "الموسيقى مرفقة" to project.musicAudioUri.isNotBlank(),
         "الترجمة جاهزة عند الحرق" to
             (!project.subtitleBurnIn || cues.isNotEmpty()),
-        "الوسوم مكتوبة للنشر" to parseTags(project.tags).isNotEmpty()
+        "الوسوم مكتوبة للنشر" to parseTags(project.tags).isNotEmpty(),
+        "كل المشاهد معتمدة توليديًا" to (project.scenes.isNotEmpty() &&
+            approvedSceneCount(project.scenes) == project.scenes.size)
     )
 }
 
@@ -2040,7 +2059,10 @@ fun parseImportedProjects(text: String): List<VideoProject> {
             preferredMedia = x.optString("preferred_media", "video"),
             motion = x.optString("motion", "none"),
             transition = x.optString("transition", "cut"),
-            status = x.optString("status", "قيد التخطيط"))
+            status = x.optString("status", "قيد التخطيط"),
+            genState = x.optString("gen_state"),
+            genPlatform = x.optString("gen_platform"),
+            genSentAt = x.optLong("gen_sent_at", 0L))
     }
     return listOf(VideoProject(
         title = o.optString("title").ifBlank { "مشروع مستورد" },
@@ -4805,6 +4827,9 @@ fun ProjectEditor(
                 color = MaterialTheme.colorScheme.error)
       }
       if (section == EditorSection.SCENES) {
+        GenerationBoard(project, onChange,
+            onOpenScene = { index -> openSceneAt(index) },
+            onMessage = { exportMessage = it })
         // ---- Timeline (stage 6) ----
         val (totalSeconds, readyCount) = remember(project.scenes) {
             project.scenes.sumOf { it.duration } to project.scenes.count {
@@ -5946,6 +5971,7 @@ fun SceneCard(
     onInsertAfter: () -> Unit = {}
 ) {
     var confirmDelete by remember(scene.id) { mutableStateOf(false) }
+    var panelMessage by remember(scene.id) { mutableStateOf("") }
     LaunchedEffect(selected) { if (selected) onExpandedChange(true) }
     val context = LocalContext.current
     val imagePicker = rememberLauncherForActivityResult(
@@ -5953,7 +5979,7 @@ fun SceneCard(
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(
                 uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            onChange(scene.copy(imageUri = uri.toString()))
+            onChange(sceneAfterMediaAttached(scene, "image", uri.toString()))
         }
     }
     val videoPicker = rememberLauncherForActivityResult(
@@ -5961,7 +5987,7 @@ fun SceneCard(
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(
                 uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            onChange(scene.copy(videoUri = uri.toString()))
+            onChange(sceneAfterMediaAttached(scene, "video", uri.toString()))
         }
     }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
@@ -6015,8 +6041,8 @@ fun SceneCard(
                         if (cueCount > 0)
                             MetaChip("$cueCount سطر ترجمة",
                                 Icons.Default.Subtitles)
-                        if (scene.status.isNotBlank())
-                            MetaChip(scene.status, Icons.Default.Info)
+                        MetaChip(genStateLabel(effectiveGenState(scene)),
+                            Icons.Default.AutoAwesome)
                         if (scene.locked)
                             MetaChip("مقفل", Icons.Default.Lock)
                         if (scene.notes.isNotBlank())
@@ -6344,9 +6370,11 @@ fun SceneCard(
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text("إعادة التركيز للوسط") }
                 }
-                OutlinedTextField(scene.status, { onChange(scene.copy(status = it)) },
-                    label = { Text("حالة المشهد") },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                GenerationScenePanel(scene, onChange,
+                    onMessage = { panelMessage = it })
+                if (panelMessage.isNotBlank()) Text(panelMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -6762,6 +6790,11 @@ fun validateExport(context: Context, project: VideoProject): ExportValidation {
     if (project.narrationAudioUri.isBlank() && project.musicAudioUri.isBlank()) {
         warnings += "لا يوجد تعليق صوتي ولا موسيقى؛ سيخرج الفيديو صامتًا."
     }
+    val approved = approvedSceneCount(project.scenes)
+    if (approved < project.scenes.size) {
+        warnings += "توليد: ${generationProgressLabel(project.scenes)}؛ " +
+            "مشاهد غير معتمدة في لوحة التوليد قد تحتاج مراجعة قبل الإنتاج."
+    }
     return ExportValidation(blockers, warnings)
 }
 
@@ -6780,6 +6813,10 @@ fun buildQcReport(context: Context, project: VideoProject): String {
         "${qcCheckResults(project).size} فحصًا ناجحًا)")
     sb.appendLine("المشاهد: ${project.scenes.size} — المدة الإجمالية: " +
         formatDuration(totalSec))
+    sb.appendLine("التوليد: ${generationProgressLabel(project.scenes)} — " +
+        generationCounts(project.scenes).entries
+            .filter { it.value > 0 }
+            .joinToString("، ") { "${genStateLabel(it.key)} ${it.value}" })
     sb.appendLine("الحركة: ${project.scenes.count { it.motion != "none" }} مشهد متحرك، " +
         "انتقالات تلاشي: ${project.scenes.count { it.transition == "fade" }}")
     val narrationMs = mediaDurationMs(context, project.narrationAudioUri)

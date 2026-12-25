@@ -522,14 +522,15 @@ fun VideoEngine24Card(
             val scenes = project.scenes.toMutableList()
             uris.forEachIndexed { index, uri ->
                 if (index < scenes.size) {
-                    scenes[index] = scenes[index].copy(
-                        videoUri = uri.toString(),
-                        preferredMedia = "video")
+                    scenes[index] = sceneAfterMediaAttached(
+                        scenes[index], "video", uri.toString())
                 } else {
                     scenes += Scene(
                         title = "مشهد ${scenes.size + 1}",
                         videoUri = uri.toString(),
-                        preferredMedia = "video")
+                        preferredMedia = "video",
+                        genState = "imported",
+                        status = genStateLabel("imported"))
                 }
             }
             onChange(project.copy(scenes = scenes))

@@ -1704,4 +1704,102 @@ class StudioLogicTest {
         assertTrue(parseVoiceSegments("not json").isEmpty())
         assertTrue(estimateTtsSeconds("نص عربي للتعليق", 1f) >= 1)
     }
+
+    @Test
+    fun genState_migrationFromLegacyStatusAndMedia() {
+        assertEquals("idea", effectiveGenState(Scene(status = "قيد التخطيط")))
+        assertEquals("approved", effectiveGenState(Scene(status = "معتمد")))
+        assertEquals("awaiting", effectiveGenState(Scene(status = "بانتظار توليد")))
+        assertEquals("redo", effectiveGenState(Scene(status = "يحتاج إعادة")))
+        assertEquals("imported", effectiveGenState(
+            Scene(status = "قيد التخطيط", videoUri = "file:///a.mp4")))
+        assertEquals("prompt_ready", effectiveGenState(
+            Scene(status = "", imagePrompt = "king")))
+        // explicit new field wins over legacy text
+        assertEquals("checked", effectiveGenState(
+            Scene(status = "قيد التخطيط", genState = "checked")))
+        assertEquals("idea", effectiveGenState(
+            Scene(status = "", genState = "bogus")))
+    }
+
+    @Test
+    fun genState_transitionsValidated() {
+        val idea = Scene(genState = "idea")
+        assertEquals("prompt_ready",
+            transitionSceneGen(idea, "prompt_ready")?.genState)
+        assertNull(transitionSceneGen(idea, "approved"))
+        assertNull(transitionSceneGen(idea, "imported"))
+        val awaiting = transitionSceneGen(
+            Scene(genState = "prompt_ready"), "awaiting", nowMs = 1234L)
+        assertEquals(1234L, awaiting?.genSentAt)
+        assertEquals("بانتظار توليد", awaiting?.status)
+        val approved = Scene(genState = "approved")
+        assertEquals("redo", transitionSceneGen(approved, "redo")?.genState)
+        assertNull(transitionSceneGen(approved, "checked"))
+        assertTrue(canGenTransition("checked", "approved"))
+        assertFalse(canGenTransition("checked", "awaiting"))
+    }
+
+    @Test
+    fun genBoard_countsTasksNextAndPending() {
+        val scenes = listOf(
+            Scene(id = "a", genState = "approved"),
+            Scene(id = "b", genState = "awaiting", videoPrompt = "fly"),
+            Scene(id = "c", genState = "idea"),
+            Scene(id = "d", genState = "prompt_ready"))
+        assertEquals(1, approvedSceneCount(scenes))
+        assertEquals("1/4 مشهد معتمد", generationProgressLabel(scenes))
+        assertEquals(1, nextIncompleteSceneIndex(scenes))
+        assertEquals(3, generationTasks(scenes).size)
+        assertEquals("فيديو", generationTasks(scenes)[0].kind)
+        assertEquals(listOf(2, 3), pendingPromptScenes(scenes))
+        assertEquals(1, generationCounts(scenes)["awaiting"])
+        val (sent, changed) = markPromptReadySent(scenes, nowMs = 99L)
+        assertEquals(1, changed)
+        assertEquals("awaiting", effectiveGenState(sent[3]))
+        assertEquals(99L, sent[3].genSentAt)
+        assertNull(nextIncompleteSceneIndex(
+            listOf(Scene(genState = "approved"))))
+    }
+
+    @Test
+    fun genImport_assignsToAwaitingFirstAndAppendsExtras() {
+        val scenes = listOf(
+            Scene(id = "a", genState = "approved", videoUri = "old"),
+            Scene(id = "b", genState = "awaiting"),
+            Scene(id = "c", genState = "idea"))
+        val (updated, assigned) = assignImportedClips(
+            scenes, listOf("file:///1.mp4", "file:///2.mp4",
+                "file:///3.mp4", "file:///4.mp4"))
+        assertEquals(2, assigned)
+        assertEquals("approved", effectiveGenState(updated[0]))
+        assertEquals("old", updated[0].videoUri)
+        assertEquals("file:///1.mp4", updated[1].videoUri)
+        assertEquals("imported", effectiveGenState(updated[1]))
+        assertEquals("file:///2.mp4", updated[2].videoUri)
+        assertEquals(5, updated.size)
+        assertEquals("imported", effectiveGenState(updated[4]))
+        val attached = sceneAfterMediaAttached(
+            Scene(genState = "approved"), "video", "file:///x.mp4")
+        assertEquals("imported", effectiveGenState(attached))
+    }
+
+    @Test
+    fun genState_persistsAndPendingPack() {
+        val project = VideoProject(title = "حلقة", scenes = listOf(
+            Scene(id = "a", title = "هوك", genState = "awaiting",
+                genPlatform = "Pavo", genSentAt = 42L),
+            Scene(id = "b", title = "منارة", genState = "idea",
+                imagePrompt = "tower")))
+        val parsed = parseProjects(serializeProjects(listOf(project)))[0]
+        assertEquals("awaiting", parsed.scenes[0].genState)
+        assertEquals("Pavo", parsed.scenes[0].genPlatform)
+        assertEquals(42L, parsed.scenes[0].genSentAt)
+        val pack = pendingPromptsText(project)
+        assertTrue(pack.contains("منارة"))
+        assertFalse(pack.contains("== المشهد 1"))
+        assertTrue(buildPromptPack(project).contains("حالة التوليد"))
+        assertTrue(qcCheckResults(project).any {
+            it.first.contains("معتمدة توليديًا") && !it.second })
+    }
 }
