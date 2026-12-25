@@ -135,6 +135,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -1078,8 +1081,110 @@ fun MetaChip(label: String, icon: ImageVector? = null) {
                 modifier = Modifier.size(14.dp),
                 tint = MaterialTheme.colorScheme.primary)
             Text(label, style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold)
+                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+
+/** 2.1 responsive density: tighter padding on small phones, roomier on
+ *  large screens/landscape. Layout only. */
+@Composable
+fun adaptiveScreenPadding(): Dp {
+    val widthDp = LocalConfiguration.current.screenWidthDp
+    return when {
+        widthDp < 360 -> 12.dp
+        widthDp > 840 -> 32.dp
+        else -> 16.dp
+    }
+}
+
+/** 2.1 grouped-editor subheader with divider. */
+@Composable
+fun SubHeader(icon: ImageVector, title: String) {
+    Spacer(Modifier.height(6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(icon, contentDescription = title,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+        HorizontalDivider(Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+    }
+}
+
+/** 2.1 decorative duration bars: bar count scales with the real track
+ *  duration. Explicitly NOT a waveform (no samples are analysed). */
+@Composable
+fun DurationBars(durationSec: Int?) {
+    if (durationSec == null || durationSec <= 0) {
+        Text("شريط المدة: لا ملف مرفق أو مدته غير معروفة بعد",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val bars = (durationSec / 5).coerceIn(6, 36)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.height(30.dp)) {
+            repeat(bars) { i ->
+                Box(Modifier.width(4.dp)
+                    .height((8 + (i * 7) % 20).dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(StudioGold.copy(
+                        alpha = 0.45f + (i % 4) * 0.13f)))
+            }
+        }
+        Text("شريط مدة توضيحي: ${formatDuration(durationSec)}" +
+            " (عدد الأعمدة يعبّر عن المدة، وليس موجة صوت حقيقية)",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** 2.1 label/value row for summary cards. */
+@Composable
+fun SummaryRow(label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** 2.1 QC checklist line with pass/fail icon (probe lines start ✓/✗). */
+@Composable
+fun QcLineRow(line: String) {
+    val passed = line.startsWith("✓")
+    val failed = line.startsWith("✗")
+    Row(verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(when {
+                passed -> Icons.Default.CheckCircle
+                failed -> Icons.Default.Warning
+                else -> Icons.Default.Info
+            },
+            contentDescription = when {
+                passed -> "ناجح"; failed -> "يحتاج انتباهًا"
+                else -> "معلومة" },
+            tint = when {
+                passed -> MaterialTheme.colorScheme.primary
+                failed -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.onSurfaceVariant },
+            modifier = Modifier.size(20.dp))
+        Text(line.removePrefix("✓").removePrefix("✗").trim(),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -1155,12 +1260,14 @@ fun SectionHeader(icon: ImageVector, title: String, subtitle: String = "") {
             Icon(icon, contentDescription = title,
                 tint = StudioCharcoal, modifier = Modifier.size(25.dp))
         }
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold)
+                fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) Text(subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
     Spacer(Modifier.height(14.dp))
@@ -1189,7 +1296,9 @@ fun EmptyState(icon: ImageVector, title: String, body: String,
             Text(body, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (actionLabel != null && onAction != null)
-                Button(onClick = onAction) { Text(actionLabel) }
+                Button(onClick = onAction,
+                    modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(actionLabel) }
         }
     }
 }
@@ -1433,7 +1542,8 @@ fun StudioApp() {
                         containerColor = MaterialTheme.colorScheme.background,
                         titleContentColor = MaterialTheme.colorScheme.onBackground),
                     title = { Text(if (selected == null) "استوديو الفيديو العربي" else selected.title,
-                        fontWeight = FontWeight.Bold) },
+                        fontWeight = FontWeight.Bold, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         if (selected != null) IconButton(onClick = { selectedId = null }) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "رجوع")
@@ -1560,10 +1670,11 @@ fun StudioApp() {
             icon = { Icon(Icons.Default.Warning,
                 contentDescription = "استرداد بعد عطل") },
             title = { Text("استرداد بعد إغلاق غير متوقع") },
-            text = { Text("أُغلق التطبيق فجأة في المرة الماضية. مشاريعك " +
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("أُغلق التطبيق فجأة في المرة الماضية. مشاريعك " +
                 "محفوظة محليًا بحفظ ذري مع نسخة احتياطية، ولم يُفقد شيء " +
                 "بإذن الله.\n\n" + crashInfo.lineSequence().take(2)
-                    .joinToString("\n")) },
+                    .joinToString("\n")) } },
             confirmButton = {
                 val lastId = ux.lastProjectId
                 if (projects.any { it.id == lastId }) TextButton(onClick = {
@@ -1602,7 +1713,8 @@ fun OnboardingDialog(onFinish: () -> Unit) {
         } },
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(body)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     onboardingSlides.indices.forEach { i ->
@@ -1688,7 +1800,7 @@ fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, contentDescription = "حول التطبيق")
                     Column {
-                        Text("استوديو الفيديو العربي 2.0.0",
+                        Text("استوديو الفيديو العربي 2.1.0",
                             fontWeight = FontWeight.Bold)
                         Text("إنتاج محلي كامل على الهاتف دون خادم. " +
                             "دليل الاستخدام الكامل في README_AR.md داخل المستودع، " +
@@ -1715,7 +1827,8 @@ fun Dashboard(
     var sortMode by remember { mutableStateOf("recent") }
     val visible = remember(projects, query, sortMode) {
         filterAndSortProjects(projects, query, sortMode) }
-    Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().padding(padding)
+        .padding(horizontal = adaptiveScreenPadding(), vertical = 16.dp)) {
         // 1.5 branded home header: gold gradient, app motif, live stats.
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
             .background(Brush.linearGradient(listOf(
@@ -1749,7 +1862,8 @@ fun Dashboard(
                     "من هاتفك دون خادم ودون إنفاق.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFE8DCC3))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetaChip("${projects.size} مشروع", Icons.Default.VideoLibrary)
                     MetaChip("${projects.sumOf { it.scenes.size }} مشهد",
                         Icons.Default.Timeline)
@@ -1758,16 +1872,23 @@ fun Dashboard(
             }
         }
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onBackup, enabled = projects.isNotEmpty()) {
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onBackup, enabled = projects.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.Backup, contentDescription = "نسخة احتياطية")
                 Spacer(Modifier.width(6.dp)); Text("نسخة احتياطية")
             }
-            OutlinedButton(onClick = onRestore) {
+            OutlinedButton(onClick = onRestore,
+                modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.Restore, contentDescription = "استعادة نسخة")
                 Spacer(Modifier.width(6.dp)); Text("استعادة نسخة")
             }
-            Button(onClick = onNew) {
+            Button(onClick = onNew,
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = StudioGoldBright,
+                    contentColor = StudioCharcoal)) {
                 Icon(Icons.Default.Add, contentDescription = "مشروع جديد")
                 Spacer(Modifier.width(6.dp)); Text("مشروع جديد")
             }
@@ -1795,15 +1916,19 @@ fun Dashboard(
                         border = BorderStroke(1.dp,
                             MaterialTheme.colorScheme.outline
                                 .copy(alpha = 0.35f)),
-                        modifier = Modifier.width(160.dp).heightIn(min = 48.dp)) {
+                        modifier = Modifier.width(172.dp).heightIn(min = 48.dp)) {
                         Column(Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ProjectThumbnail(rp)
                             Text(rp.title, fontWeight = FontWeight.Bold,
-                                maxLines = 1)
-                            Text("${rp.scenes.size} مشاهد • ${rp.platform}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            Text("${formatDuration(rp.scenes.sumOf { it.duration })}" +
+                                " • ${rp.scenes.size} مشاهد • ${rp.platform}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -1812,14 +1937,26 @@ fun Dashboard(
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(query, { query = it },
             label = { Text("بحث في المشاريع") }, singleLine = true,
+            placeholder = { Text("ابحث بالعنوان أو الأسلوب…") },
             leadingIcon = { Icon(Icons.Default.Search,
                 contentDescription = "بحث") },
-            modifier = Modifier.fillMaxWidth())
+            trailingIcon = if (query.isNotEmpty()) {
+                { IconButton(onClick = { query = "" },
+                    modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Close,
+                        contentDescription = "مسح البحث") } }
+            } else null,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("recent" to "الأحدث", "title" to "الاسم",
                 "scenes" to "الأكثر مشاهد").forEach { (mode, label) ->
                 FilterChip(selected = sortMode == mode,
-                    onClick = { sortMode = mode }, label = { Text(label) })
+                    onClick = { sortMode = mode }, label = { Text(label) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = StudioGoldBright,
+                        selectedLabelColor = StudioCharcoal))
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -1847,25 +1984,41 @@ fun Dashboard(
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(p.title, fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleMedium)
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(5.dp))
-                                Row(horizontalArrangement =
+                                Row(Modifier.horizontalScroll(
+                                        rememberScrollState()),
+                                    horizontalArrangement =
                                         Arrangement.spacedBy(6.dp)) {
-                                    MetaChip(p.platform,
-                                        Icons.Default.AspectRatio)
+                                    MetaChip(formatDuration(
+                                        p.scenes.sumOf { it.duration }),
+                                        Icons.Default.Speed)
                                     MetaChip("${p.scenes.size} مشاهد",
                                         Icons.Default.Timeline)
+                                    MetaChip(p.platform,
+                                        Icons.Default.AspectRatio)
+                                    MetaChip("${p.scenes.count {
+                                        it.imageUri.isNotBlank() ||
+                                            it.videoUri.isNotBlank() }}" +
+                                        "/${p.scenes.size} وسائط جاهزة",
+                                        Icons.Default.CheckCircle)
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(p.style,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
                             }
-                            IconButton(onClick = { onDuplicate(p.id) }) {
+                            IconButton(onClick = { onDuplicate(p.id) },
+                                modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.ContentCopy,
                                     contentDescription = "تكرار المشروع")
                             }
-                            IconButton(onClick = { pendingDelete = p }) {
+                            IconButton(onClick = { pendingDelete = p },
+                                modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.Delete, contentDescription = "حذف")
                             }
                         }
@@ -1883,8 +2036,10 @@ fun Dashboard(
             text = { Text("سيُحذف «${target.title}» من التطبيق. " +
                 "ملفات الوسائط الأصلية على هاتفك لا تُمس.") },
             confirmButton = { TextButton(onClick = {
-                onDelete(target.id); pendingDelete = null }) { Text("حذف") } },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) {
+                onDelete(target.id); pendingDelete = null },
+                modifier = Modifier.heightIn(min = 48.dp)) { Text("حذف") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null },
+                modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("إلغاء") } })
     }
 }
@@ -1935,6 +2090,40 @@ fun ProjectThumbnail(project: VideoProject) {
     }
 }
 
+
+/** 2.1 scene thumbnail for scannable scene cards (same cache as projects). */
+@Composable
+fun SceneThumbnail(scene: Scene) {
+    val context = LocalContext.current
+    val uriString = scene.imageUri.ifBlank { null }
+    val bitmap by produceState<Bitmap?>(
+        uriString?.let { ThumbnailCache.get(it, 112) }, uriString) {
+        if (value == null && !uriString.isNullOrBlank()) {
+            value = decodeDownsampled(context, uriString, 112)?.also {
+                ThumbnailCache.put(uriString, 112, it)
+            }
+        }
+    }
+    val bmp = bitmap
+    Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+        .background(Brush.linearGradient(listOf(
+            Color(0xFF3A2A12), StudioCharcoal)))
+        .border(1.dp, StudioGold.copy(alpha = 0.45f),
+            RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center) {
+        if (bmp != null) Image(bmp.asImageBitmap(),
+            contentDescription = "صورة مصغرة للمشهد ${scene.title}",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop)
+        else Icon(
+            if (scene.videoUri.isNotBlank()) Icons.Default.VideoLibrary
+            else Icons.Default.Movie,
+            contentDescription = if (scene.videoUri.isNotBlank())
+                "مشهد فيديو" else "مشهد بلا صورة بعد",
+            tint = StudioGoldBright, modifier = Modifier.size(26.dp))
+    }
+}
+
 @Composable
 fun NewProjectDialog(
     defaultPlatform: String = "YouTube 16:9",
@@ -1947,43 +2136,68 @@ fun NewProjectDialog(
     var template by remember { mutableStateOf("blank") }
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.Movie,
+            contentDescription = "مشروع جديد") },
         title = { Text("إنشاء مشروع فيديو") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(title, { title = it },
-                    label = { Text("عنوان المشروع") }, singleLine = true)
+                    label = { Text("عنوان المشروع") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
                 Text("قالب جاهز (مشاهد وأسلوب معدّان مسبقًا)")
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     templateKinds.forEach { (kind, label) ->
                         FilterChip(selected = template == kind,
-                            onClick = { template = kind }, label = { Text(label) })
+                            onClick = { template = kind },
+                            label = { Text(label, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = StudioGoldBright,
+                                selectedLabelColor = StudioCharcoal))
                     }
                 }
                 if (template == "blank") {
                 Text("المنصة")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = platform == "YouTube 16:9",
                         onClick = { platform = "YouTube 16:9" },
-                        label = { Text("YouTube 16:9") })
+                        label = { Text("YouTube 16:9") },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = StudioGoldBright,
+                            selectedLabelColor = StudioCharcoal))
                     FilterChip(selected = platform == "Shorts 9:16",
                         onClick = { platform = "Shorts 9:16" },
-                        label = { Text("Shorts 9:16") })
+                        label = { Text("Shorts 9:16") },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = StudioGoldBright,
+                            selectedLabelColor = StudioCharcoal))
                 }
                 OutlinedTextField(style, { style = it },
-                    label = { Text("الأسلوب البصري") }, singleLine = true)
+                    label = { Text("الأسلوب البصري") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            Button(onClick = {
                 val project = if (template == "blank")
                     VideoProject(title = title.trim().ifBlank { "مشروع جديد" },
                         platform = platform, style = style)
                 else templateProject(template, title.trim())
                 onCreate(project)
-            }) { Text("إنشاء") }
+            }, modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = StudioGoldBright,
+                    contentColor = StudioCharcoal)) { Text("إنشاء") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss,
+            modifier = Modifier.heightIn(min = 48.dp)) { Text("إلغاء") } }
     )
 }
 
@@ -1991,7 +2205,8 @@ fun NewProjectDialog(
 fun ChoiceRow(label: String, options: List<Pair<String, String>>,
               selected: String, onSelect: (String) -> Unit) {
     Text(label, style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2343,7 +2558,9 @@ fun ProjectEditor(
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Box(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(horizontal = adaptiveScreenPadding(), vertical = 16.dp)) {
       // 1.4 first-visit contextual tip per section (dismissible, persisted)
       if (section.name !in dismissedHints) {
           sectionHints[section]?.let { hint ->
@@ -2361,13 +2578,17 @@ fun ProjectEditor(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("حُفظ تلقائيًا على الهاتف" +
                 if (savedTime.isNotBlank()) " • آخر حفظ $savedTime" else "",
+                Modifier.weight(1f),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { undoScenes() }, enabled = undoStack.isNotEmpty()) {
+                color = MaterialTheme.colorScheme.primary, maxLines = 2)
+            TextButton(onClick = { undoScenes() },
+                enabled = undoStack.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.Restore, contentDescription = "تراجع")
                 Text("تراجع") }
-            TextButton(onClick = { redoScenes() }, enabled = redoStack.isNotEmpty()) {
+            TextButton(onClick = { redoScenes() },
+                enabled = redoStack.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.RestartAlt, contentDescription = "إعادة")
                 Text("إعادة") }
         }
@@ -2385,7 +2606,8 @@ fun ProjectEditor(
             minLines = 4)
         OutlinedButton(onClick = {
             onChange(project.copy(narration = buildNarrationDraft(project)))
-        }, enabled = project.scenes.isNotEmpty()) {
+        }, enabled = project.scenes.isNotEmpty(),
+            modifier = Modifier.heightIn(min = 48.dp)) {
             Icon(Icons.Default.AutoAwesome, contentDescription = "مسودة تعليق")
             Spacer(Modifier.width(6.dp))
             Text("مسودة تعليق من المشاهد (محلي)")
@@ -2455,18 +2677,41 @@ fun ProjectEditor(
                     project.fps, project.bitrateMbps,
                     project.scenes.sumOf { it.duration }) {
                     preflightExport(context, project) }
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.Storage,
-                        contentDescription = "فحص التخزين والمرمّز",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp))
-                    Text("الحجم التقديري ${formatBytes(preflight.estimatedBytes)}" +
-                        " • الحر ${formatBytes(preflight.availableBytes)}" +
-                        " • المرمّز: " + (preflight.encoderName
-                            ?: "غير مؤكد الدعم"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // 2.1 export summary card (existing computed values only).
+                Card(Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme
+                            .surfaceVariant)) {
+                    Column(Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.Storage,
+                                contentDescription = "ملخص التصدير",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp))
+                            Text("ملخص الإخراج",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium)
+                        }
+                        SummaryRow("الأبعاد", "$outW×$outH")
+                        SummaryRow("الإطارات", "${project.fps} إطار/ثانية")
+                        SummaryRow("معدل البت",
+                            if (project.bitrateMbps == 0) "تلقائي"
+                            else "${project.bitrateMbps} Mbps")
+                        SummaryRow("مدة المشاهد الجاهزة",
+                            formatDuration(project.scenes.filter {
+                                it.imageUri.isNotBlank() ||
+                                    it.videoUri.isNotBlank()
+                            }.sumOf { it.duration }))
+                        SummaryRow("الحجم التقديري",
+                            formatBytes(preflight.estimatedBytes))
+                        SummaryRow("المساحة الحرة",
+                            formatBytes(preflight.availableBytes))
+                        SummaryRow("مرمّز H.264",
+                            preflight.encoderName ?: "غير مؤكد الدعم")
+                    }
                 }
                 preflight.notes.forEach { note ->
                     Text("⚠ $note", style = MaterialTheme.typography.labelSmall,
@@ -2531,21 +2776,40 @@ fun ProjectEditor(
                     if (progress != null) {
                         LinearProgressIndicator(
                             progress = { progress / 100f },
-                            modifier = Modifier.fillMaxWidth())
+                            modifier = Modifier.fillMaxWidth().height(10.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = StudioGold,
+                            trackColor = MaterialTheme.colorScheme
+                                .surfaceVariant)
                         val eta = exportEtaSeconds(
                             System.currentTimeMillis() - exportStartedMs, progress)
-                        Text("تقدم الترميز: $progress٪" +
-                            if (eta != null) " • متبقٍ نحو $eta ثانية" else "",
-                            style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MetaChip("الترميز $progress٪",
+                                Icons.Default.Speed)
+                            Text(if (eta != null)
+                                    "الوقت المتبقي التقديري: نحو $eta ثانية"
+                                else "جارٍ حساب الوقت المتبقي…",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold)
+                        }
                     } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().height(10.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = StudioGold,
+                            trackColor = MaterialTheme.colorScheme
+                                .surfaceVariant)
+                        Text("جارٍ تجهيز الترميز…",
+                            style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick = {
                         cancelRequested = true
                         exportMessage = "جارٍ إلغاء الإنتاج..."
                         ExportState.cancelRequested = true
                         ExportState.transformer?.cancel()
-                    }, modifier = Modifier.fillMaxWidth()) {
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Icon(Icons.Default.Warning, contentDescription = "إلغاء الإنتاج")
                         Spacer(Modifier.width(6.dp)); Text("إلغاء الإنتاج")
                     }
@@ -2566,7 +2830,7 @@ fun ProjectEditor(
                     },
                     enabled = !exporting && project.scenes.any {
                         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
                     Icon(Icons.Default.AspectRatio, contentDescription = "تصدير النسختين")
                     Spacer(Modifier.width(6.dp))
@@ -2589,7 +2853,7 @@ fun ProjectEditor(
                     },
                     enabled = !exporting && project.scenes.any {
                         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
                     Icon(Icons.Default.Speed, contentDescription = "تصدير سريع")
                     Spacer(Modifier.width(6.dp))
@@ -2603,7 +2867,7 @@ fun ProjectEditor(
                 }
                 OutlinedButton(
                     onClick = { qcReport = buildQcReport(context, project) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
                     Icon(Icons.Default.FactCheck,
                         contentDescription = "تقرير ضبط الجودة")
@@ -2612,7 +2876,7 @@ fun ProjectEditor(
                 }
                 if (lastExportPath != null) OutlinedButton(
                     onClick = { onNavigate(EditorSection.PREVIEW) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
                     Icon(Icons.Default.Visibility, contentDescription = "المعاينة")
                     Spacer(Modifier.width(6.dp))
@@ -2626,16 +2890,20 @@ fun ProjectEditor(
                         Icon(Icons.Default.CheckCircle,
                             contentDescription = "نجاح",
                             tint = MaterialTheme.colorScheme.primary)
-                    Text(exportMessage, style = MaterialTheme.typography.bodySmall)
+                    Text(exportMessage, Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
         pendingValidation?.let { validation ->
             AlertDialog(
                 onDismissRequest = { pendingValidation = null },
+                icon = { Icon(Icons.Default.FactCheck,
+                    contentDescription = "فحص ما قبل التصدير") },
                 title = { Text("فحص ما قبل التصدير") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         validation.warnings.forEach { Text("• $it") }
                         Text("يمكن المتابعة، وسيُتخطى ما لا يمكن قراءته.")
                     }
@@ -2651,7 +2919,8 @@ fun ProjectEditor(
                             }
                             else -> beginExport()
                         }
-                    }) { Text("متابعة التصدير") }
+                    }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("متابعة التصدير") }
                 },
                 dismissButton = {
                     TextButton(onClick = {
@@ -2660,13 +2929,16 @@ fun ProjectEditor(
                         pendingValidation = null
                         pendingBoth = false; pendingQuick = false
                         onNavigate(target)
-                    }) { Text("إصلاح الآن") }
+                    }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("إصلاح الآن") }
                 }
             )
         }
         qcReport?.let { report ->
             AlertDialog(
                 onDismissRequest = { qcReport = null },
+                icon = { Icon(Icons.Default.FactCheck,
+                    contentDescription = "تقرير ضبط الجودة") },
                 title = { Text("تقرير ضبط الجودة") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -2674,12 +2946,15 @@ fun ProjectEditor(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { qcReport = null }) { Text("حسنًا") }
+                    TextButton(onClick = { qcReport = null },
+                        modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("حسنًا") }
                 },
                 dismissButton = {
                     TextButton(onClick = {
                         qcReport = null; onNavigate(EditorSection.SCENES)
-                    }) { Text("إلى المشاهد للإصلاح") }
+                    }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("إلى المشاهد للإصلاح") }
                 }
             )
         }
@@ -2698,8 +2973,24 @@ fun ProjectEditor(
         val previewPath = lastExportPath
         if (previewPath != null && File(previewPath).exists()) {
             Spacer(Modifier.height(12.dp))
-            Text("معاينة آخر فيديو مُنتج", style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold)
+            Row(Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetaChip(project.platform, Icons.Default.AspectRatio)
+                val (pvW, pvH) = outputSizeFor(
+                    project.platform, project.resolution)
+                MetaChip("$pvW×$pvH", Icons.Default.SmartDisplay)
+            }
+            Spacer(Modifier.height(8.dp))
+            // 2.1 adaptive player frame: 9:16 projects get a tall centred
+            // frame, 16:9 the full width; both keep the project ratio.
+            val isVertical = project.platform.contains("9:16")
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth(if (isVertical) 0.62f else 1f)
+                .aspectRatio(if (isVertical) 9f / 16f else 16f / 9f)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.Black)
+                .border(1.dp, StudioGold.copy(alpha = 0.5f),
+                    RoundedCornerShape(20.dp))) {
             AndroidView(
                 factory = { ctx ->
                     VideoView(ctx).apply {
@@ -2721,16 +3012,19 @@ fun ProjectEditor(
                     }
                 },
                 onRelease = { view -> view.stopPlayback() },
-                modifier = Modifier.fillMaxWidth().height(220.dp)
+                modifier = Modifier.fillMaxSize()
             )
+            }
+            }
             Text("اضغط على الفيديو للتشغيل والإيقاف.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     if (!shareVideoFile(context, File(previewPath), project.title))
                         exportMessage = "تعذّرت المشاركة"
-                }, modifier = Modifier.heightIn(min = 48.dp)) {
+                }, modifier = Modifier.heightIn(min = 52.dp)) {
                     Icon(Icons.Default.Share, contentDescription = "مشاركة الفيديو")
                     Spacer(Modifier.width(6.dp)); Text("مشاركة")
                 }
@@ -2763,10 +3057,9 @@ fun ProjectEditor(
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
                     Column(Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("فحص الملف المُصدَّر فعليًا",
+                        Text("قائمة فحص الملف المُصدَّر فعليًا",
                             fontWeight = FontWeight.Bold)
-                        probeLines.forEach { Text(it,
-                            style = MaterialTheme.typography.bodySmall) }
+                        probeLines.forEach { QcLineRow(it) }
                     }
                 }
             }
@@ -2794,17 +3087,26 @@ fun ProjectEditor(
                     MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))) {
                 Column(Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(record.projectTitle, fontWeight = FontWeight.Bold)
-                    Text("${record.width}×${record.height} • " +
-                        "${record.durationSec}ث • " +
-                        formatBytes(record.sizeBytes) + " • " +
-                        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-                            .format(Date(record.timestampMs)) +
-                        if (record.mediaUri.isNotBlank())
-                            " • في المعرض" else " • نسخة التطبيق فقط",
-                        style = MaterialTheme.typography.bodySmall,
+                    Text(record.projectTitle, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MetaChip("${record.width}×${record.height}",
+                            Icons.Default.AspectRatio)
+                        MetaChip(formatDuration(record.durationSec),
+                            Icons.Default.Speed)
+                        MetaChip(formatBytes(record.sizeBytes),
+                            Icons.Default.Storage)
+                        MetaChip(if (record.mediaUri.isNotBlank())
+                                "في المعرض" else "نسخة التطبيق فقط",
+                            Icons.Default.CheckCircle)
+                    }
+                    Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                            .format(Date(record.timestampMs)),
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             val ok = if (record.mediaUri.isNotBlank())
                                 shareVideoUri(context, record.mediaUri,
@@ -2855,14 +3157,89 @@ fun ProjectEditor(
         SectionHeader(Icons.Default.LibraryMusic, "استوديو الصوت",
             "الراوي والموسيقى والمستويات والتلاشي والشعار")
         // ---- Audio studio (stage 7) ----
+        // 2.1 track summary cards with decorative duration bars.
+        val narrationTrackMs = remember(project.narrationAudioUri) {
+            mediaDurationMs(context, project.narrationAudioUri) }
+        val musicTrackMs = remember(project.musicAudioUri) {
+            mediaDurationMs(context, project.musicAudioUri) }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
+            Column(Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.RecordVoiceOver,
+                        contentDescription = "مسار الراوي",
+                        tint = MaterialTheme.colorScheme.primary)
+                    Text("الراوي", fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.weight(1f))
+                    MetaChip(if (project.narrationAudioUri.isBlank())
+                            "غير مرفق" else "مرفق",
+                        Icons.Default.CheckCircle)
+                }
+                DurationBars(narrationTrackMs?.let { (it / 1000).toInt() })
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetaChip("المستوى " +
+                        "${(project.narrationVolume * 100).toInt()}٪",
+                        Icons.Default.LibraryMusic)
+                    MetaChip("يبدأ بعد ${project.narrationOffsetSec}ث",
+                        Icons.Default.Speed)
+                    MetaChip("تلاشي " +
+                        "${"%.1f".format(project.narrationFadeInSec)}" +
+                        "/${"%.1f".format(project.narrationFadeOutSec)}ث",
+                        Icons.Default.Timeline)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
+            Column(Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.MusicNote,
+                        contentDescription = "مسار الموسيقى",
+                        tint = MaterialTheme.colorScheme.primary)
+                    Text("الموسيقى", fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.weight(1f))
+                    MetaChip(if (project.musicAudioUri.isBlank())
+                            "غير مرفقة" else "مرفقة",
+                        Icons.Default.CheckCircle)
+                }
+                DurationBars(musicTrackMs?.let { (it / 1000).toInt() })
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetaChip("المستوى " +
+                        "${(project.musicVolume * 100).toInt()}٪",
+                        Icons.Default.LibraryMusic)
+                    MetaChip("تبدأ بعد ${project.musicOffsetSec}ث",
+                        Icons.Default.Speed)
+                    MetaChip("تلاشي " +
+                        "${"%.1f".format(project.musicFadeInSec)}" +
+                        "/${"%.1f".format(project.musicFadeOutSec)}ث",
+                        Icons.Default.Timeline)
+                    if (project.ducking) MetaChip("خفض عند الراوي",
+                        Icons.Default.DoneAll)
+                }
+            }
+        }
+        SubHeader(Icons.Default.Tune, "اختيار الملفات والمعاينة")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { narrationPicker.launch(arrayOf("audio/*")) }) {
+            OutlinedButton(onClick = { narrationPicker.launch(arrayOf("audio/*")) },
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                 Icon(Icons.Default.RecordVoiceOver, contentDescription = "التعليق الصوتي")
                 Spacer(Modifier.width(6.dp))
                 Text(if (project.narrationAudioUri.isBlank())
                     "اختيار التعليق الصوتي" else "تغيير التعليق الصوتي")
             }
-            OutlinedButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }) {
+            OutlinedButton(onClick = { musicPicker.launch(arrayOf("audio/*")) },
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                 Icon(Icons.Default.MusicNote, contentDescription = "الموسيقى")
                 Spacer(Modifier.width(6.dp))
                 Text(if (project.musicAudioUri.isBlank())
@@ -2872,23 +3249,28 @@ fun ProjectEditor(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { toggleAudioPreview(project.narrationAudioUri, "narration") },
-                enabled = project.narrationAudioUri.isNotBlank()
+                enabled = project.narrationAudioUri.isNotBlank(),
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp)
             ) {
                 Icon(if (previewLabel == "narration") Icons.Default.Pause
                     else Icons.Default.PlayArrow, contentDescription = "معاينة الراوي")
                 Spacer(Modifier.width(6.dp))
-                Text(if (previewLabel == "narration") "إيقاف/تشغيل الراوي" else "معاينة الراوي")
+                Text(if (previewLabel == "narration") "إيقاف الراوي" else "تشغيل الراوي",
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(
                 onClick = { toggleAudioPreview(project.musicAudioUri, "music") },
-                enabled = project.musicAudioUri.isNotBlank()
+                enabled = project.musicAudioUri.isNotBlank(),
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp)
             ) {
                 Icon(if (previewLabel == "music") Icons.Default.Pause
                     else Icons.Default.PlayArrow, contentDescription = "معاينة الموسيقى")
                 Spacer(Modifier.width(6.dp))
-                Text(if (previewLabel == "music") "إيقاف/تشغيل الموسيقى" else "معاينة الموسيقى")
+                Text(if (previewLabel == "music") "إيقاف الموسيقى" else "تشغيل الموسيقى",
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        SubHeader(Icons.Default.LibraryMusic, "المستوى والإزاحة والخفض")
         Text("مستوى صوت الراوي: ${(project.narrationVolume * 100).toInt()}٪",
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.narrationVolume,
@@ -2913,12 +3295,17 @@ fun ProjectEditor(
                 label = { Text("بدء الموسيقى بعد (ث)") },
                 modifier = Modifier.weight(1f), singleLine = true)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable {
+                    onChange(project.copy(ducking = !project.ducking)) }) {
             Checkbox(checked = project.ducking,
                 onCheckedChange = { onChange(project.copy(ducking = it)) })
             Text("خفض الموسيقى أثناء وجود الراوي (تقريب Ducking)",
+                Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall)
         }
+        SubHeader(Icons.Default.Timeline, "التلاشي")
         Text("تلاشي دخول الراوي: ${"%.1f".format(project.narrationFadeInSec)}ث • " +
             "خروجه: ${"%.1f".format(project.narrationFadeOutSec)}ث",
             style = MaterialTheme.typography.bodySmall)
@@ -2944,17 +3331,19 @@ fun ProjectEditor(
         Spacer(Modifier.height(14.dp))
 
         // ---- Watermark (1.1) ----
-        Text("الشعار / العلامة المائية", style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { watermarkPicker.launch(arrayOf("image/*")) }) {
+        SubHeader(Icons.Default.BrandingWatermark, "الشعار / العلامة المائية")
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { watermarkPicker.launch(arrayOf("image/*")) },
+                modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.BrandingWatermark, contentDescription = "الشعار")
                 Spacer(Modifier.width(6.dp))
                 Text(if (project.watermarkUri.isBlank()) "اختيار صورة الشعار"
                     else "تغيير الشعار")
             }
             if (project.watermarkUri.isNotBlank()) {
-                OutlinedButton(onClick = { onChange(project.copy(watermarkUri = "")) }) {
+                OutlinedButton(onClick = { onChange(project.copy(watermarkUri = "")) },
+                    modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("إزالة")
                 }
             }
@@ -3007,22 +3396,22 @@ fun ProjectEditor(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("الخط الزمني", style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
                         Text("المدة الإجمالية", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(formatDuration(totalSeconds),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold)
                     }
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text("المشاهد", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${project.scenes.size}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold)
                     }
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text("وسائط مرفقة", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("$readyCount / ${project.scenes.size}",
@@ -3031,13 +3420,65 @@ fun ProjectEditor(
                     }
                 }
                 if (project.scenes.isNotEmpty()) {
-                    Text("تكبير الخط الزمني", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("تكبير الخط الزمني",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall)
+                        MetaChip("×${"%.1f".format(timelineZoom)}",
+                            Icons.Default.Timeline)
+                    }
                     GoldSlider(value = timelineZoom, onValueChange = { timelineZoom = it },
                         valueRange = 0.5f..3f, modifier = Modifier.fillMaxWidth())
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
+                    // 2.1 time ruler (second labels at each scene start) +
+                    // playhead marker on the selected scene, scrolling
+                    // together with the scene blocks below it.
+                    Column(Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        var cumSec = 0
+                        project.scenes.forEach { rulerScene ->
+                            val startSec = cumSec
+                            cumSec += rulerScene.duration
+                            val isSelected = rulerScene.id == selectedSceneId
+                            Box(Modifier.width(timelineBlockWidthDp(
+                                    rulerScene.duration, timelineZoom).dp)
+                                .height(28.dp)) {
+                                Column {
+                                    Row(verticalAlignment =
+                                            Alignment.CenterVertically) {
+                                        if (isSelected) Icon(
+                                            Icons.Default.PlayArrow,
+                                            contentDescription =
+                                                "المشهد المحدد يبدأ هنا",
+                                            tint = MaterialTheme
+                                                .colorScheme.primary,
+                                            modifier = Modifier.size(14.dp))
+                                        Text(formatDuration(startSec),
+                                            style = MaterialTheme
+                                                .typography.labelSmall,
+                                            fontWeight = if (isSelected)
+                                                FontWeight.Bold
+                                                else FontWeight.Normal,
+                                            color = if (isSelected)
+                                                MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme
+                                                    .onSurfaceVariant,
+                                            maxLines = 1)
+                                    }
+                                    Box(Modifier.fillMaxWidth()
+                                        .height(if (isSelected) 4.dp else 2.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (isSelected)
+                                            StudioGoldBright
+                                            else MaterialTheme.colorScheme
+                                                .outline.copy(alpha = 0.5f)))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         project.scenes.forEachIndexed { index, scene ->
                             val hasMedia = scene.imageUri.isNotBlank() ||
                                 scene.videoUri.isNotBlank()
@@ -3047,7 +3488,7 @@ fun ProjectEditor(
                                 Modifier
                                     .width(timelineBlockWidthDp(
                                         scene.duration, timelineZoom).dp)
-                                    .height(58.dp)
+                                    .height(64.dp)
                                     .pointerInput(scene.id, project.scenes.size) {
                                         detectDragGesturesAfterLongPress(
                                             onDragStart = { dragX = 0f },
@@ -3097,18 +3538,38 @@ fun ProjectEditor(
                                             .copy(alpha = 0.4f),
                                         RoundedCornerShape(12.dp))
                                     .clickable { selectedSceneId = scene.id }
-                                    .padding(4.dp)
+                                    .padding(6.dp)
                             ) {
-                                Text("${index + 1}\n${scene.duration}ث",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (scene.id == selectedSceneId)
-                                        StudioCharcoal
-                                    else MaterialTheme.colorScheme.onSurface)
+                                Column {
+                                    if (scene.id == selectedSceneId)
+                                        Box(Modifier.fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(StudioCharcoal))
+                                    Text("${index + 1} • ${scene.duration}ث",
+                                        style = MaterialTheme
+                                            .typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (scene.id == selectedSceneId)
+                                            StudioCharcoal
+                                            else MaterialTheme.colorScheme
+                                                .onSurface,
+                                        maxLines = 1)
+                                    Text(scene.title,
+                                        style = MaterialTheme
+                                            .typography.labelSmall,
+                                        color = if (scene.id == selectedSceneId)
+                                            StudioCharcoal
+                                            else MaterialTheme.colorScheme
+                                                .onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
-                    Text("اضغط كتلة لتحديد المشهد، واضغط مطولًا ثم اسحب لإعادة الترتيب. الأحمر بلا وسائط.",
+                    }
+                    Text("المسطرة أعلى الكتل تُظهر ثانية بدء كل مشهد، والسهم الذهبي عند المشهد المحدد. اضغط كتلة لتحديد المشهد، واضغط مطولًا ثم اسحب لإعادة الترتيب. الأحمر بلا وسائط.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // 1.1 audio bars: narration/music span vs scene timeline
@@ -3371,8 +3832,21 @@ fun ProjectEditor(
                 }
             }
         }
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(96.dp))
       }
+    }
+    // 2.1 floating add-scene action, always reachable while scrolling scenes.
+    if (section == EditorSection.SCENES) FloatingActionButton(
+        onClick = {
+            updateScenes(project.scenes +
+                Scene(title = "مشهد ${project.scenes.size + 1}"))
+        },
+        containerColor = StudioGoldBright,
+        contentColor = StudioCharcoal,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+        Icon(Icons.Default.Add, contentDescription = "إضافة مشهد")
+    }
     }
 }
 
@@ -3397,7 +3871,8 @@ fun TeleprompterDialog(text: String, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("ملقّن القراءة — سجّل تعليقك") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.fillMaxWidth().height(320.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(Color.Black)
@@ -3450,13 +3925,16 @@ fun SubtitleSection(
 ) {
     val (cues, errors) = remember(project.subtitlesSrt) { parseSrt(project.subtitlesSrt) }
     var pendingCueDelete by remember { mutableStateOf<Int?>(null) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onImport) {
+    Row(Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onImport,
+            modifier = Modifier.heightIn(min = 48.dp)) {
             Icon(Icons.Default.FileUpload, contentDescription = "استيراد SRT")
             Spacer(Modifier.width(6.dp)); Text("استيراد SRT")
         }
         OutlinedButton(onClick = onExport,
-            enabled = project.subtitlesSrt.isNotBlank()) {
+            enabled = project.subtitlesSrt.isNotBlank(),
+            modifier = Modifier.heightIn(min = 48.dp)) {
             Icon(Icons.Default.FileDownload, contentDescription = "تصدير SRT")
             Spacer(Modifier.width(6.dp)); Text("تصدير SRT")
         }
@@ -3464,7 +3942,7 @@ fun SubtitleSection(
             val start = (cues.lastOrNull()?.endMs ?: 0L)
             val next = cues + SubtitleCue(start, start + 3000, "نص جديد")
             onChange(project.copy(subtitlesSrt = formatSrt(next)))
-        }) {
+        }, modifier = Modifier.heightIn(min = 48.dp)) {
             Icon(Icons.Default.Add, contentDescription = "إضافة سطر ترجمة")
             Spacer(Modifier.width(6.dp)); Text("إضافة سطر")
         }
@@ -3480,10 +3958,12 @@ fun SubtitleSection(
             onNotice("وُلّدت ${generated.size} أسطر ترجمة؛ راجع توقيتها")
         } else onNotice("تعذر توليد الترجمة: اكتب نص التعليق أولًا")
     }, enabled = project.narration.isNotBlank() &&
-        project.scenes.isNotEmpty()) {
+        project.scenes.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
         Icon(Icons.Default.AutoAwesome, contentDescription = "توليد الترجمة")
         Spacer(Modifier.width(6.dp))
-        Text("توليد الترجمة من نص التعليق (تقسيم جمل وتوقيت تقديري)")
+        Text("توليد الترجمة من نص التعليق (تقسيم جمل وتوقيت تقديري)",
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     // 2.0: shift all cues and find/replace inside subtitles.
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3524,7 +4004,8 @@ fun SubtitleSection(
             Text("استبدال الكل")
         }
     }
-    OutlinedButton(onClick = onPreview) {
+    OutlinedButton(onClick = onPreview,
+        modifier = Modifier.heightIn(min = 48.dp)) {
         Icon(Icons.Default.Visibility, contentDescription = "معاينة الفيديو")
         Spacer(Modifier.width(6.dp)); Text("إلى معاينة الفيديو")
     }
@@ -3581,6 +4062,14 @@ fun SubtitleSection(
                         Icon(Icons.Default.Delete, contentDescription = "حذف السطر")
                     }
                 }
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetaChip("من ${cue.startMs / 1000.0}ث إلى " +
+                        "${cue.endMs / 1000.0}ث", Icons.Default.Timeline)
+                    MetaChip("المدة " +
+                        "${(cue.endMs - cue.startMs) / 1000.0}ث",
+                        Icons.Default.Speed)
+                }
                 OutlinedTextField(cue.text, { value ->
                     val updated = cues.toMutableList()
                     updated[index] = cue.copy(text = value)
@@ -3604,11 +4093,35 @@ fun SubtitleSection(
             dismissButton = { TextButton(onClick = { pendingCueDelete = null },
                 modifier = Modifier.heightIn(min = 48.dp)) { Text("إلغاء") } })
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = project.subtitleBurnIn,
-            onCheckedChange = { onChange(project.copy(subtitleBurnIn = it)) })
-        Text("حرق الترجمة داخل الفيديو عند التصدير",
-            style = MaterialTheme.typography.bodySmall)
+    SubHeader(Icons.Default.Subtitles, "أسلوب الترجمة والحرق")
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.55f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .clickable {
+                onChange(project.copy(
+                    subtitleBurnIn = !project.subtitleBurnIn)) }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Default.Subtitles,
+                contentDescription = "حرق الترجمة",
+                tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Column(Modifier.weight(1f)) {
+                Text("حرق الترجمة داخل الفيديو",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(if (project.subtitleBurnIn)
+                        "مفعّل: ستظهر الأسطر داخل الفيديو المُصدَّر"
+                    else "غير مفعّل: لن تظهر الترجمة في الفيديو",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Switch(checked = project.subtitleBurnIn,
+                onCheckedChange = {
+                    onChange(project.copy(subtitleBurnIn = it)) })
+        }
     }
     ChoiceRow("لون الترجمة",
         listOf("white" to "أبيض", "yellow" to "أصفر", "cyan" to "سماوي"),
@@ -3618,27 +4131,53 @@ fun SubtitleSection(
     GoldSlider(value = project.subtitleScale,
         onValueChange = { onChange(project.copy(subtitleScale = it)) },
         valueRange = 0.5f..2f, modifier = Modifier.fillMaxWidth())
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = project.subtitleBackground,
-            onCheckedChange = { onChange(project.copy(subtitleBackground = it)) })
-        Text("خلفية داكنة خلف النص", style = MaterialTheme.typography.bodySmall)
+    Row(verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable {
+                onChange(project.copy(
+                    subtitleBackground = !project.subtitleBackground)) }) {
+        Text("خلفية داكنة خلف النص", Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall)
+        Switch(checked = project.subtitleBackground,
+            onCheckedChange = {
+                onChange(project.copy(subtitleBackground = it)) })
     }
-    if (cues.isNotEmpty()) {
-        val first = cues.first()
-        Box(Modifier.fillMaxWidth().background(Color.Black).padding(12.dp),
-            contentAlignment = Alignment.Center) {
-            Text(first.text,
+    // 2.1 style preview: chosen colour/size/background over a gradient
+    // sample frame in the project ratio (sample text when no cues yet).
+    val previewCueText = cues.firstOrNull()?.text
+        ?: "نص ترجمة تجريبي — هكذا سيظهر داخل الفيديو"
+    val previewVertical = project.platform.contains("9:16")
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth(if (previewVertical) 0.55f else 1f)
+            .aspectRatio(if (previewVertical) 9f / 16f else 16f / 9f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(
+                Color(0xFF3A2A12), Color(0xFF171208), StudioCharcoal)))
+            .border(1.dp, StudioGold.copy(alpha = 0.45f),
+                RoundedCornerShape(18.dp))
+            .padding(14.dp),
+            contentAlignment = Alignment.BottomCenter) {
+            Text(previewCueText,
                 color = when (project.subtitleColor) {
                     "yellow" -> Color.Yellow
                     "cyan" -> Color.Cyan
                     else -> Color.White
                 },
-                style = MaterialTheme.typography.titleMedium)
+                fontSize = (18f * project.subtitleScale).sp,
+                lineHeight = (24f * project.subtitleScale).sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = if (project.subtitleBackground)
+                    Modifier.clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                else Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
         }
-        Text("معاينة شكل الترجمة (أول سطر).",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    Text("معاينة شكل الترجمة على إطار تجريبي متدرج" +
+        if (cues.isNotEmpty()) " (أول سطر فعلي)." else " (نص تجريبي).",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 
@@ -3687,13 +4226,15 @@ fun SceneCard(
                         color = StudioCharcoal,
                         style = MaterialTheme.typography.labelMedium)
                 }
+                SceneThumbnail(scene)
                 Column(Modifier.weight(1f)) {
                     Text(scene.title.ifBlank { "المشهد $index" } +
                         if (selected) " • محدد" else "",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         MetaChip("${scene.duration} ثوانٍ",
                             Icons.Default.Speed)
                         MetaChip(when (scene.motion) {
@@ -3706,25 +4247,37 @@ fun SceneCard(
                         if (scene.imageUri.isNotBlank() ||
                             scene.videoUri.isNotBlank())
                             MetaChip("وسائط جاهزة", Icons.Default.CheckCircle)
+                        else MetaChip("بلا وسائط", Icons.Default.Warning)
+                        if (scene.status.isNotBlank())
+                            MetaChip(scene.status, Icons.Default.Info)
                     }
                 }
-                IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "تحريك للأعلى")
-                }
-                IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "تحريك للأسفل")
-                }
-                IconButton(onClick = { expanded = !expanded }) {
+                IconButton(onClick = { expanded = !expanded },
+                    modifier = Modifier.size(48.dp)) {
                     Icon(if (expanded) Icons.Default.ExpandLess
                         else Icons.Default.ExpandMore,
                         contentDescription = if (expanded) "طيّ المشهد" else "فتح المشهد")
                 }
-                IconButton(onClick = { confirmDelete = true }) {
+                IconButton(onClick = { confirmDelete = true },
+                    modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Delete, contentDescription = "حذف المشهد")
                 }
             }
             // 1.4 quick actions: attach media without expanding the card.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 2.1: move up/down live here too, keeping the header scannable.
+            Row(Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onMove(-1) }, enabled = canMoveUp,
+                    modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.KeyboardArrowUp,
+                        contentDescription = "تحريك للأعلى")
+                }
+                IconButton(onClick = { onMove(1) }, enabled = canMoveDown,
+                    modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.KeyboardArrowDown,
+                        contentDescription = "تحريك للأسفل")
+                }
                 OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) },
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.AddPhotoAlternate,
@@ -3753,6 +4306,7 @@ fun SceneCard(
                 dismissButton = { TextButton(onClick = { confirmDelete = false },
                     modifier = Modifier.heightIn(min = 48.dp)) { Text("إلغاء") } })
             if (expanded) {
+                SubHeader(Icons.Default.Tune, "بيانات المشهد ومدته")
                 OutlinedTextField(scene.title, { onChange(scene.copy(title = it)) },
                     label = { Text("عنوان المشهد") }, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically,
@@ -3774,17 +4328,21 @@ fun SceneCard(
                         Icon(Icons.Default.Add, contentDescription = "زيادة المدة")
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onSplit,
-                        enabled = scene.duration >= 2) {
+                        enabled = scene.duration >= 2,
+                        modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.ContentCut, contentDescription = "تقسيم المشهد")
                         Spacer(Modifier.width(6.dp)); Text("تقسيم المشهد")
                     }
-                    OutlinedButton(onClick = onDuplicate) {
+                    OutlinedButton(onClick = onDuplicate,
+                        modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.ContentCopy, contentDescription = "تكرار المشهد")
                         Spacer(Modifier.width(6.dp)); Text("تكرار المشهد")
                     }
                 }
+                SubHeader(Icons.Default.AutoAwesome, "البرومبتات والملاحظات")
                 OutlinedTextField(scene.imagePrompt,
                     { onChange(scene.copy(imagePrompt = it)) },
                     label = { Text("برومبت الصورة") },
@@ -3797,13 +4355,14 @@ fun SceneCard(
                     onChange(scene.copy(
                         imagePrompt = buildImagePrompt(project, scene),
                         videoPrompt = buildVideoPrompt(project, scene)))
-                }) {
+                }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = "توليد برومبتات")
                     Spacer(Modifier.width(6.dp)); Text("توليد برومبتات محليًا")
                 }
                 OutlinedTextField(scene.notes, { onChange(scene.copy(notes = it)) },
                     label = { Text("ملاحظات الإنتاج") },
                     modifier = Modifier.fillMaxWidth(), minLines = 2)
+                SubHeader(Icons.Default.Timeline, "الحركة والانتقال")
                 ChoiceRow("حركة المشهد (للصور)",
                     listOf("none" to "ثابت", "zoom_in" to "زوم دخول",
                         "zoom_out" to "زوم خروج", "pan_left" to "بان يسار",
@@ -3812,7 +4371,8 @@ fun SceneCard(
                 ChoiceRow("الانتقال إلى هذا المشهد",
                     listOf("cut" to "قطع", "fade" to "تلاشي أسود"),
                     scene.transition) { onChange(scene.copy(transition = it)) }
-                Text("فلاتر المشهد — سطوع ${(scene.brightness * 100).toInt()} • " +
+                SubHeader(Icons.Default.Tune, "فلاتر المشهد")
+                Text("سطوع ${(scene.brightness * 100).toInt()} • " +
                     "تباين ${(scene.contrast * 100).toInt()}٪ • " +
                     "تشبع ${(scene.saturation * 100).toInt()}٪",
                     style = MaterialTheme.typography.bodySmall)
@@ -3829,7 +4389,7 @@ fun SceneCard(
                     TextButton(onClick = {
                         onChange(scene.copy(brightness = 0f, contrast = 1f,
                             saturation = 1f))
-                    }) {
+                    }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.RestartAlt, contentDescription = "إعادة الفلاتر")
                         Spacer(Modifier.width(6.dp))
                         Text("إعادة الفلاتر للوضع الطبيعي")
@@ -3856,15 +4416,18 @@ fun SceneCard(
                         Spacer(Modifier.width(4.dp)); Text("نسخ الإعدادات للكل")
                     }
                 }
-                Text("الوسائط المرتبطة", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
+                SubHeader(Icons.Default.FolderOpen, "الوسائط المرتبطة")
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) },
+                        modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.AddPhotoAlternate,
                             contentDescription = "إرفاق صورة")
                         Spacer(Modifier.width(6.dp))
                         Text(if (scene.imageUri.isBlank()) "إرفاق صورة" else "تغيير الصورة")
                     }
-                    OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }) {
+                    OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) },
+                        modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.VideoLibrary,
                             contentDescription = "إرفاق فيديو")
                         Spacer(Modifier.width(6.dp))
@@ -3893,13 +4456,23 @@ fun SceneCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = scene.preferredMedia == "video",
                             onClick = { onChange(scene.copy(preferredMedia = "video")) },
-                            label = { Text("استخدام الفيديو") })
+                            label = { Text("استخدام الفيديو") },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = StudioGoldBright,
+                                selectedLabelColor = StudioCharcoal))
                         FilterChip(selected = scene.preferredMedia == "image",
                             onClick = { onChange(scene.copy(preferredMedia = "image")) },
-                            label = { Text("استخدام الصورة") })
+                            label = { Text("استخدام الصورة") },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = StudioGoldBright,
+                                selectedLabelColor = StudioCharcoal))
                     }
                 }
                 // 2.0 real scene editing: trim, scene audio, focus point.
+                SubHeader(Icons.Default.LibraryMusic,
+                    "صوت المشهد والتركيز والحالة")
                 if (scene.videoUri.isNotBlank()) {
                     Text("قصّ الفيديو: يبدأ من " +
                         "${"%.1f".format(scene.trimStartSec)}ث ويستمر " +
@@ -3909,11 +4482,15 @@ fun SceneCard(
                         onValueChange = {
                             onChange(scene.copy(trimStartSec = it)) },
                         valueRange = 0f..60f, modifier = Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(min = 48.dp).clickable {
+                                onChange(scene.copy(
+                                    muteVideoAudio = !scene.muteVideoAudio)) }) {
                         Checkbox(checked = scene.muteVideoAudio,
                             onCheckedChange = {
                                 onChange(scene.copy(muteVideoAudio = it)) })
-                        Text("كتم صوت مقطع الفيديو",
+                        Text("كتم صوت مقطع الفيديو", Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall)
                     }
                     if (!scene.muteVideoAudio) {
@@ -3941,7 +4518,8 @@ fun SceneCard(
                     if (scene.focusX != 0.5f || scene.focusY != 0.5f)
                         TextButton(onClick = {
                             onChange(scene.copy(focusX = 0.5f, focusY = 0.5f))
-                        }) { Text("إعادة التركيز للوسط") }
+                        }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("إعادة التركيز للوسط") }
                 }
                 OutlinedTextField(scene.status, { onChange(scene.copy(status = it)) },
                     label = { Text("حالة المشهد") },
