@@ -1,5 +1,10 @@
 package com.arabicvideostudio.app
 
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -667,16 +672,30 @@ fun VideoEngine24Card(
 
 @Composable
 private fun WaveformView(peaks: List<Float>) {
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.fillMaxWidth().height(64.dp)) {
-        if (peaks.isEmpty()) return@Canvas
-        val step = size.width / peaks.size
-        peaks.forEachIndexed { index, peak ->
-            val x = index * step + step / 2
-            val half = (peak.coerceIn(0.02f, 1f) * size.height / 2)
-            drawLine(color, Offset(x, size.height / 2 - half),
-                Offset(x, size.height / 2 + half),
-                strokeWidth = (step * 0.7f).coerceAtLeast(1f))
+    // 3.0: real peaks rendered as golden cinema bars on an ink bed.
+    Box(Modifier.fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(cinemaBrush())
+        .border(1.dp, StudioGold.copy(alpha = 0.45f),
+            RoundedCornerShape(16.dp))
+        .padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+            if (peaks.isEmpty()) return@Canvas
+            val step = size.width / peaks.size
+            drawLine(StudioGold.copy(alpha = 0.35f),
+                Offset(0f, size.height / 2f),
+                Offset(size.width, size.height / 2f), strokeWidth = 1.5f)
+            peaks.forEachIndexed { index, peak ->
+                val x = index * step + step / 2
+                val half = (peak.coerceIn(0.02f, 1f) * size.height / 2)
+                drawLine(
+                    brush = Brush.verticalGradient(listOf(
+                        StudioGoldPale, StudioGold, StudioGoldDeep)),
+                    start = Offset(x, size.height / 2 - half),
+                    end = Offset(x, size.height / 2 + half),
+                    strokeWidth = (step * 0.62f).coerceAtLeast(1.5f),
+                    cap = StrokeCap.Round)
+            }
         }
     }
 }

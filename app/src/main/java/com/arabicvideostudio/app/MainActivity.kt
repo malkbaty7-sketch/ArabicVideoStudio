@@ -1241,9 +1241,9 @@ fun goldBrush(): Brush = Brush.linearGradient(
 @Composable
 fun MetaChip(label: String, icon: ImageVector? = null) {
     Surface(shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.38f)),
+        shadowElevation = 1.dp) {
         Row(Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1276,9 +1276,7 @@ fun SubHeader(icon: ImageVector, title: String) {
     Spacer(Modifier.height(6.dp))
     Row(verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, contentDescription = title,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp))
+        GoldMedallion(icon, title, size = 30.dp)
         Text(title, style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
@@ -1297,19 +1295,9 @@ fun DurationBars(durationSec: Int?) {
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    val bars = (durationSec / 5).coerceIn(6, 36)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            modifier = Modifier.height(30.dp)) {
-            repeat(bars) { i ->
-                Box(Modifier.width(4.dp)
-                    .height((8 + (i * 7) % 20).dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(StudioGold.copy(
-                        alpha = 0.45f + (i % 4) * 0.13f)))
-            }
-        }
+        GoldenBars(goldenBarHeights(durationSec),
+            Modifier.fillMaxWidth().height(34.dp))
         Text("شريط مدة توضيحي: ${formatDuration(durationSec)}" +
             " (عدد الأعمدة يعبّر عن المدة، وليس موجة صوت حقيقية)",
             style = MaterialTheme.typography.labelSmall,
@@ -1381,8 +1369,7 @@ fun TipBanner(text: String, onDismiss: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Default.Lightbulb, contentDescription = "نصيحة",
-                tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            GoldMedallion(Icons.Default.Lightbulb, "نصيحة", size = 34.dp)
             Text(text, Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -1994,13 +1981,7 @@ fun parseImportedProjects(text: String): List<VideoProject> {
 fun SectionHeader(icon: ImageVector, title: String, subtitle: String = "") {
     Row(verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(46.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(goldBrush()),
-            contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = title,
-                tint = StudioCharcoal, modifier = Modifier.size(25.dp))
-        }
+        GoldMedallion(icon, title, size = 50.dp)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold, maxLines = 1,
@@ -2011,26 +1992,32 @@ fun SectionHeader(icon: ImageVector, title: String, subtitle: String = "") {
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(8.dp))
+    LatticeStrip(heightDp = 12)
+    Spacer(Modifier.height(12.dp))
 }
 
 @Composable
 fun EmptyState(icon: ImageVector, title: String, body: String,
                actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     Card(Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(28.dp),
+        border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.40f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface)) {
+            containerColor = MaterialTheme.colorScheme.surface
+                .copy(alpha = 0.94f))) {
         Column(Modifier.fillMaxWidth().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(84.dp).clip(CircleShape)
-                .background(goldBrush()),
+            Box(Modifier.size(96.dp).clip(StudioArchShape)
+                .background(cinemaBrush())
+                .border(1.5.dp, StudioGold.copy(alpha = 0.7f),
+                    StudioArchShape),
                 contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = title,
-                    modifier = Modifier.size(42.dp), tint = StudioCharcoal)
+                YemeniLattice(Modifier.fillMaxSize(), alpha = 0.18f,
+                    cellDp = 16)
+                GoldMedallion(icon, title, size = 54.dp)
             }
             Text(title, style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold)
@@ -2050,22 +2037,26 @@ fun EmptyState(icon: ImageVector, title: String, body: String,
 // one dialog title, one editor context header. Incremental extraction:
 // existing screens keep their layout, new/shared pieces use these.
 // ---------------------------------------------------------------------------
-val StudioCardShape = RoundedCornerShape(22.dp)
+val StudioCardShape = RoundedCornerShape(24.dp)
 val StudioInnerShape = RoundedCornerShape(18.dp)
 
 @Composable
 fun studioBorder(highlighted: Boolean = false): BorderStroke =
-    if (highlighted) BorderStroke(1.dp, StudioGold.copy(alpha = 0.55f))
-    else BorderStroke(1.dp,
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+    if (highlighted) BorderStroke(1.5.dp, StudioGold.copy(alpha = 0.70f))
+    else BorderStroke(1.dp, StudioGold.copy(alpha = 0.28f))
 
 /** Shared card: same shape, border and inner rhythm on every screen. */
 @Composable
 fun StudioCard(modifier: Modifier = Modifier, highlighted: Boolean = false,
                content: @Composable ColumnScope.() -> Unit) {
     Card(modifier.fillMaxWidth(), shape = StudioCardShape,
-        border = studioBorder(highlighted)) {
-        Column(Modifier.padding(14.dp),
+        border = studioBorder(highlighted),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (highlighted) 4.dp else 2.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+                .copy(alpha = 0.94f))) {
+        Column(Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content)
     }
@@ -2075,7 +2066,8 @@ fun StudioCard(modifier: Modifier = Modifier, highlighted: Boolean = false,
 @Composable
 fun CrossLinkButton(icon: ImageVector, label: String,
                     onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedButton(onClick = onClick, shape = StudioInnerShape,
+    OutlinedButton(onClick = onClick, shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.55f)),
         modifier = modifier.heightIn(min = 48.dp)) {
         Icon(icon, contentDescription = label,
             tint = MaterialTheme.colorScheme.primary)
@@ -2089,11 +2081,7 @@ fun CrossLinkButton(icon: ImageVector, label: String,
 fun StudioDialogTitle(icon: ImageVector, title: String) {
     Row(verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
-            .background(goldBrush()), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = title, tint = StudioCharcoal,
-                modifier = Modifier.size(22.dp))
-        }
+        GoldMedallion(icon, title, size = 44.dp)
         Text(title, style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
@@ -2118,6 +2106,7 @@ fun EditorContextHeader(project: VideoProject, section: EditorSection,
                         onNavigate: (EditorSection) -> Unit,
                         onBackHome: () -> Unit) {
     StudioCard(highlighted = true) {
+        LatticeStrip(heightDp = 12)
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconButton(onClick = onBackHome,
@@ -2334,7 +2323,7 @@ fun StudioApp() {
         val window = (context as? Activity)?.window ?: return@SideEffect
         @Suppress("DEPRECATION")
         window.statusBarColor =
-            if (useDark) 0xFF12100D.toInt() else 0xFFF7F0E1.toInt()
+            if (useDark) 0xFF0D0B08.toInt() else 0xFFFAF3E3.toInt()
         @Suppress("DEPRECATION")
         window.navigationBarColor =
             if (useDark) 0xFF1A1712.toInt() else 0xFFFFFBF2.toInt()
@@ -2348,8 +2337,8 @@ fun StudioApp() {
             secondaryContainer = Color(0xFF33291A),
             onSecondaryContainer = Color(0xFFF0E4C8),
             tertiary = Color(0xFFB7A6E8), onTertiary = Color(0xFF241A45),
-            background = StudioCharcoal, onBackground = Color(0xFFF5EAD9),
-            surface = Color(0xFF1C1914), onSurface = Color(0xFFF5EAD9),
+            background = StudioInk, onBackground = StudioIvory,
+            surface = Color(0xFF1E1A13), onSurface = StudioIvory,
             surfaceVariant = Color(0xFF2A251D),
             onSurfaceVariant = Color(0xFFCBBFA5),
             outline = Color(0xFF6B5B3E),
@@ -2363,8 +2352,8 @@ fun StudioApp() {
             secondaryContainer = Color(0xFFEBDFC4),
             onSecondaryContainer = Color(0xFF2A2114),
             tertiary = Color(0xFF5E4B9E), onTertiary = Color.White,
-            background = Color(0xFFF7F0E1), onBackground = Color(0xFF211A10),
-            surface = Color(0xFFFFFBF2), onSurface = Color(0xFF211A10),
+            background = Color(0xFFFAF3E3), onBackground = Color(0xFF211A10),
+            surface = Color(0xFFFFFDF6), onSurface = Color(0xFF211A10),
             surfaceVariant = Color(0xFFEEE2CB),
             onSurfaceVariant = Color(0xFF5C4F38),
             outline = Color(0xFFA68B5B),
@@ -2372,9 +2361,9 @@ fun StudioApp() {
             onErrorContainer = Color(0xFF410E0B)
         ),
         typography = Typography(
-            headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 32.sp,
+            headlineSmall = TextStyle(fontSize = 26.sp, lineHeight = 34.sp,
                 fontWeight = FontWeight.Bold),
-            titleLarge = TextStyle(fontSize = 21.sp, lineHeight = 28.sp,
+            titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 29.sp,
                 fontWeight = FontWeight.Bold),
             titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp,
                 fontWeight = FontWeight.SemiBold),
@@ -2383,40 +2372,21 @@ fun StudioApp() {
             labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp,
                 fontWeight = FontWeight.SemiBold)),
         shapes = Shapes(
-            small = RoundedCornerShape(12.dp),
-            medium = RoundedCornerShape(20.dp),
-            large = RoundedCornerShape(28.dp))
+            small = RoundedCornerShape(14.dp),
+            medium = RoundedCornerShape(22.dp),
+            large = RoundedCornerShape(30.dp))
     ) {
       CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbarHost) },
             bottomBar = {
-                if (selected != null) NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 6.dp) {
-                    editorSections.forEach { item ->
-                        NavigationBarItem(
-                            selected = section == item,
-                            onClick = { section = item },
-                            icon = { Icon(sectionIcon(item),
-                                contentDescription = item.label) },
-                            label = { Text(item.label,
-                                fontWeight = if (section == item)
-                                    FontWeight.Bold else FontWeight.Normal) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = StudioCharcoal,
-                                selectedTextColor =
-                                    MaterialTheme.colorScheme.primary,
-                                indicatorColor = StudioGoldBright,
-                                unselectedIconColor =
-                                    MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor =
-                                    MaterialTheme.colorScheme.onSurfaceVariant))
-                    }
-                }
+                // 3.0 floating pill navigation (same routing callbacks).
+                if (selected != null) FloatingSectionNav(section) {
+                    section = it }
             },
             topBar = {
+              Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -2427,15 +2397,9 @@ fun StudioApp() {
                     navigationIcon = {
                         if (selected != null) IconButton(onClick = { selectedId = null }) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "رجوع")
-                        } else Box(Modifier.padding(start = 14.dp).size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(goldBrush()),
-                            contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Movie,
-                                contentDescription = "استوديو الفيديو العربي",
-                                tint = StudioCharcoal,
-                                modifier = Modifier.size(22.dp))
-                        }
+                        } else GoldMedallion(Icons.Default.Movie,
+                            "استوديو الفيديو العربي", size = 40.dp,
+                            modifier = Modifier.padding(start = 12.dp))
                     },
                     actions = {
                         IconButton(onClick = {
@@ -2458,13 +2422,18 @@ fun StudioApp() {
                         }) { Icon(Icons.Default.FileDownload, contentDescription = "تصدير بيانات المشروع JSON") }
                     }
                 )
+                LatticeStrip(heightDp = 10)
+              }
             },
             floatingActionButton = {
                 if (selected == null) FloatingActionButton(
                     onClick = { showNew = true },
                     containerColor = StudioGoldBright,
                     contentColor = StudioCharcoal,
-                    shape = RoundedCornerShape(18.dp)) {
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.size(62.dp)
+                        .border(1.5.dp, StudioBronze.copy(alpha = 0.7f),
+                            RoundedCornerShape(20.dp))) {
                     Icon(Icons.Default.Add, contentDescription = "مشروع جديد")
                 }
             }
@@ -2590,15 +2559,8 @@ fun OnboardingDialog(onFinish: () -> Unit) {
     val (title, body, kind) = onboardingSlides[slide]
     AlertDialog(
         onDismissRequest = onFinish,
-        icon = { Box(Modifier.size(96.dp).clip(CircleShape)
-            .background(goldBrush()), contentAlignment = Alignment.Center) {
-            Icon(when (kind) {
-                "scenes" -> Icons.Default.Timeline
-                "export" -> Icons.Default.SmartDisplay
-                else -> Icons.Default.Movie },
-                contentDescription = title, tint = StudioCharcoal,
-                modifier = Modifier.size(48.dp))
-        } },
+        icon = { OnboardingArt(kind,
+            Modifier.fillMaxWidth().height(190.dp)) },
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
@@ -2762,7 +2724,7 @@ fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, contentDescription = "حول التطبيق")
                     Column {
-                        Text("استوديو الفيديو العربي 2.4.0",
+                        Text("استوديو الفيديو العربي 3.0.0",
                             fontWeight = FontWeight.Bold)
                         Text("إنتاج محلي كامل على الهاتف دون خادم. " +
                             "دليل الاستخدام الكامل في README_AR.md داخل المستودع، " +
@@ -2800,24 +2762,21 @@ fun Dashboard(
     Column(Modifier.fillMaxSize().padding(padding)
         .padding(horizontal = adaptiveScreenPadding(), vertical = 16.dp)) {
         // 1.5 branded home header: gold gradient, app motif, live stats.
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(listOf(
-                Color(0xFF3A2A12), Color(0xFF171208), StudioCharcoal)))
-            .border(1.dp, StudioGold.copy(alpha = 0.5f),
-                RoundedCornerShape(26.dp))
-            .padding(20.dp)) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+            .background(cinemaBrush())
+            .border(1.5.dp, StudioGold.copy(alpha = 0.65f),
+                RoundedCornerShape(30.dp))) {
+            YemeniLattice(Modifier.fillMaxWidth().height(120.dp),
+                alpha = 0.13f, cellDp = 22)
+            SanaaSkyline(Modifier.fillMaxWidth().height(118.dp)
+                .align(Alignment.BottomCenter))
+            Column(Modifier.padding(20.dp)
+                .padding(bottom = 74.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(56.dp)
-                        .clip(RoundedCornerShape(17.dp))
-                        .background(goldBrush()),
-                        contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Movie,
-                            contentDescription = "استوديو الفيديو العربي",
-                            tint = StudioCharcoal,
-                            modifier = Modifier.size(32.dp))
-                    }
+                    GoldMedallion(Icons.Default.Movie,
+                        "استوديو الفيديو العربي", size = 58.dp)
                     Column {
                         Text("مساحة إنتاجك",
                             style = MaterialTheme.typography.headlineSmall,
@@ -2853,6 +2812,7 @@ fun Dashboard(
                         MetaChip(item.label, sectionIcon(item))
                     }
                 }
+            }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -2920,11 +2880,12 @@ fun Dashboard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 recent.forEach { rp ->
                     Card(onClick = { onOpen(rp.id) },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(24.dp),
                         border = BorderStroke(1.dp,
-                            MaterialTheme.colorScheme.outline
-                                .copy(alpha = 0.35f)),
-                        modifier = Modifier.width(172.dp).heightIn(min = 48.dp)) {
+                            StudioGold.copy(alpha = 0.38f)),
+                        elevation = CardDefaults.cardElevation(
+                            defaultElevation = 3.dp),
+                        modifier = Modifier.width(178.dp).heightIn(min = 48.dp)) {
                         Column(Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ProjectThumbnail(rp)
@@ -2992,10 +2953,11 @@ fun Dashboard(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(visible, key = { it.id }) { p ->
                     Card(onClick = { onOpen(p.id) },
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(24.dp),
                         border = BorderStroke(1.dp,
-                            MaterialTheme.colorScheme.outline
-                                .copy(alpha = 0.35f)),
+                            StudioGold.copy(alpha = 0.34f)),
+                        elevation = CardDefaults.cardElevation(
+                            defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -4019,7 +3981,13 @@ fun ProjectEditor(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error)
                 }
-                Button(
+                PremiereButton(
+                    label = if (exporting) "جارٍ الإنتاج..."
+                        else "إنتاج وتصدير MP4",
+                    icon = Icons.Default.Movie,
+                    enabled = !exporting && project.scenes.any {
+                        it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
+                    busy = exporting,
                     onClick = {
                         val validation = validateExport(context, project)
                         when {
@@ -4029,30 +3997,7 @@ fun ProjectEditor(
                                 pendingValidation = validation
                             else -> beginExport()
                         }
-                    },
-                    enabled = !exporting && project.scenes.any {
-                        it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = StudioGoldBright,
-                        contentColor = StudioCharcoal,
-                        disabledContainerColor =
-                            MaterialTheme.colorScheme.surfaceVariant,
-                        disabledContentColor =
-                            MaterialTheme.colorScheme.onSurfaceVariant)
-                ) {
-                    if (exporting) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    } else {
-                        Icon(Icons.Default.Movie, contentDescription = "إنتاج الفيديو")
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (exporting) "جارٍ الإنتاج..." else "إنتاج وتصدير MP4",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium)
-                }
+                    })
                 if (exporting) {
                     val progress = exportProgress
                     if (progress != null) {
@@ -4339,12 +4284,9 @@ fun ProjectEditor(
             // frame, 16:9 the full width; both keep the project ratio.
             val isVertical = project.platform.contains("9:16")
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxWidth(if (isVertical) 0.62f else 1f)
-                .aspectRatio(if (isVertical) 9f / 16f else 16f / 9f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.Black)
-                .border(1.dp, StudioGold.copy(alpha = 0.5f),
-                    RoundedCornerShape(20.dp))) {
+            CinemaArchFrame(Modifier.fillMaxWidth(
+                    if (isVertical) 0.62f else 1f)
+                .aspectRatio(if (isVertical) 9f / 16f else 16f / 9f)) {
             AndroidView(
                 factory = { ctx ->
                     VideoView(ctx).apply {
@@ -4995,6 +4937,7 @@ fun ProjectEditor(
                     // 2.1 time ruler (second labels at each scene start) +
                     // playhead marker on the selected scene, scrolling
                     // together with the scene blocks below it.
+                    FilmStripFrame {
                     Column(Modifier.fillMaxWidth()
                         .horizontalScroll(rememberScrollState())) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -5159,6 +5102,7 @@ fun ProjectEditor(
                                 }
                             }
                         }
+                    }
                     }
                     }
                     Text("المسطرة أعلى الكتل تُظهر ثانية بدء كل مشهد، والسهم الذهبي عند المشهد المحدد. اضغط كتلة لتحديد المشهد، واضغط مطولًا ثم اسحب لإعادة الترتيب. الأحمر بلا وسائط.",
@@ -6034,14 +5978,10 @@ fun SubtitleSection(
         ?: "نص ترجمة تجريبي — هكذا سيظهر داخل الفيديو"
     val previewVertical = project.platform.contains("9:16")
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxWidth(if (previewVertical) 0.55f else 1f)
-            .aspectRatio(if (previewVertical) 9f / 16f else 16f / 9f)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(
-                Color(0xFF3A2A12), Color(0xFF171208), StudioCharcoal)))
-            .border(1.dp, StudioGold.copy(alpha = 0.45f),
-                RoundedCornerShape(18.dp))
-            .padding(14.dp),
+        CinemaArchFrame(Modifier.fillMaxWidth(
+                if (previewVertical) 0.55f else 1f)
+            .aspectRatio(if (previewVertical) 9f / 16f else 16f / 9f)) {
+          Box(Modifier.fillMaxSize().padding(16.dp),
             contentAlignment = when (project.subtitlePosition) {
                 "top" -> Alignment.TopCenter
                 "center" -> Alignment.Center
@@ -6062,9 +6002,10 @@ fun SubtitleSection(
                         .background(Color.Black.copy(alpha = 0.65f))
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 else Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+          }
         }
     }
-    Text("معاينة شكل الترجمة على إطار تجريبي متدرج" +
+    Text("معاينة شكل الترجمة داخل إطار سينما مقوّس" +
         if (cues.isNotEmpty()) " (أول سطر فعلي)." else " (نص تجريبي).",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -6107,12 +6048,16 @@ fun SceneCard(
             onChange(scene.copy(videoUri = uri.toString()))
         }
     }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
         border = BorderStroke(if (selected) 2.dp else 1.dp,
             if (selected) StudioGold
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
+            else StudioGold.copy(alpha = 0.30f)),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (selected) 5.dp else 2.dp)) {
         Column(Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SprocketRow(holeColor = StudioGold.copy(
+                alpha = if (selected) 0.85f else 0.35f))
             sceneLabelColorArgb(scene.colorLabel)?.let { argb ->
                 Box(Modifier.fillMaxWidth().height(6.dp)
                     .clip(RoundedCornerShape(50))

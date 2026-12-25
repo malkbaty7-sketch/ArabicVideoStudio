@@ -1355,4 +1355,26 @@ class StudioLogicTest {
         assertEquals(128, old.audioBitrateKbps)
         assertEquals(35, old.duckingLevelPercent)
     }
+
+    // 3.0 design-token pure logic.
+    @Test
+    fun design30Tokens() {
+        assertEquals(32, navPillCornerDp())
+        assertEquals(18, latticeCellDp(320))
+        assertEquals(24, latticeCellDp(411))
+        assertEquals(30, latticeCellDp(900))
+        assertEquals(4, sprocketCountForWidth(40))
+        assertTrue(sprocketCountForWidth(400) in 4..40)
+        assertEquals(40, sprocketCountForWidth(4000))
+    }
+
+    @Test
+    fun goldenBarsDeterministicAndBounded() {
+        assertTrue(goldenBarHeights(0).isEmpty())
+        val a = goldenBarHeights(120)
+        assertEquals(28, a.size)
+        assertEquals(a, goldenBarHeights(120))
+        assertTrue(a.all { it in 0.06f..1f })
+        assertEquals(10, goldenBarHeights(60, bars = 10).size)
+    }
 }
