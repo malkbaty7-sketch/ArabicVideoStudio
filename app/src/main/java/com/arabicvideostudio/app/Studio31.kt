@@ -388,9 +388,7 @@ fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
     defaultSubtitleColor = if (s.defaultSubtitleColor in
         listOf("white", "yellow", "cyan")) s.defaultSubtitleColor else "white",
     defaultSceneDurationSec = s.defaultSceneDurationSec.coerceIn(1, 60),
-    defaultSceneMotion = if (s.defaultSceneMotion in listOf("none",
-        "zoom_in", "zoom_out", "pan_left", "pan_right", "ken_burns"))
-        s.defaultSceneMotion else "none",
+    defaultSceneMotion = normalizeMotion38(s.defaultSceneMotion),
     defaultSceneTransition = if (s.defaultSceneTransition == "fade")
         "fade" else "cut",
     backupIntervalDays = s.backupIntervalDays.coerceIn(1, 90),
@@ -1152,11 +1150,8 @@ fun SettingsControlCenter(
                         1f..30f) {
                         update(settings.copy(
                             defaultSceneDurationSec = it.roundToInt())) }
-                    ChoiceRow("حركة المشهد الافتراضية", listOf(
-                        "none" to "بلا حركة", "zoom_in" to "زوم دخول",
-                        "zoom_out" to "زوم خروج", "pan_left" to "بان يسار",
-                        "pan_right" to "بان يمين",
-                        "ken_burns" to "Ken Burns"),
+                    ChoiceRow("حركة المشهد الافتراضية",
+                        MOTION_OPTIONS_38,
                         settings.defaultSceneMotion) {
                         update(settings.copy(defaultSceneMotion = it)) }
                     ChoiceRow("انتقال المشهد الافتراضي", listOf(

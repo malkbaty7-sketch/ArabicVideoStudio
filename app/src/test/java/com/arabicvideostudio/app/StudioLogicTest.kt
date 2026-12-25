@@ -2204,4 +2204,102 @@ class StudioLogicTest {
         assertEquals("غير معروف", formatWaitMs(0))
         assertEquals("2د", formatWaitMs(120_000))
     }
+
+    // --- 3.8 richer local motion ---
+
+    @Test
+    fun motion38_easingEndpointsAndShapes() {
+        listOf("linear", "ease_in", "ease_out", "ease_in_out",
+            "cinematic", "unknown").forEach { easing ->
+            assertEquals(0f, easeMotionProgress(0f, easing), 0.0001f)
+            assertEquals(1f, easeMotionProgress(1f, easing), 0.0001f)
+        }
+        assertTrue(easeMotionProgress(0.5f, "ease_in") < 0.5f)
+        assertTrue(easeMotionProgress(0.5f, "ease_out") > 0.5f)
+        assertEquals(0.5f, easeMotionProgress(0.5f, "ease_in_out"), 0.0001f)
+        assertEquals("linear", normalizeMotionEasing("broken"))
+        assertEquals("none", normalizeMotion38("broken"))
+        assertEquals("none", normalizeMotionAtmosphere("broken"))
+    }
+
+    @Test
+    fun motion38_curvedDiagonalAndCombinedPaths() {
+        val arc = Scene(motion = "arc_right", motionEasing = "linear")
+        val arcStart = motionTransformAt(arc, 0f)
+        val arcMid = motionTransformAt(arc, 0.5f)
+        val arcEnd = motionTransformAt(arc, 1f)
+        assertTrue(arcStart.translateX < arcMid.translateX)
+        assertTrue(arcMid.translateX < arcEnd.translateX)
+        assertTrue(arcMid.translateY < arcStart.translateY)
+        assertEquals(arcStart.translateY, arcEnd.translateY, 0.0001f)
+
+        val diagonal = Scene(motion = "diagonal_up")
+        assertTrue(motionTransformAt(diagonal, 1f).translateX >
+            motionTransformAt(diagonal, 0f).translateX)
+        assertTrue(motionTransformAt(diagonal, 1f).translateY <
+            motionTransformAt(diagonal, 0f).translateY)
+
+        val combined = Scene(motion = "zoom_pan_right")
+        assertTrue(motionTransformAt(combined, 1f).scale >
+            motionTransformAt(combined, 0f).scale)
+        assertTrue(motionTransformAt(combined, 1f).translateX >
+            motionTransformAt(combined, 0f).translateX)
+    }
+
+    @Test
+    fun motion38_intensitySpeedParallaxHandheld() {
+        val base = Scene(motion = "zoom_in", motionIntensity = 1f)
+        val strong = base.copy(motionIntensity = 2f)
+        assertTrue(motionTransformAt(strong, 1f).scale >
+            motionTransformAt(base, 1f).scale)
+        val slow = base.copy(motionSpeed = 0.5f)
+        val fast = base.copy(motionSpeed = 2f)
+        assertTrue(motionTransformAt(slow, 1f).scale <
+            motionTransformAt(base, 1f).scale)
+        assertEquals(motionTransformAt(base, 1f).scale,
+            motionTransformAt(fast, 0.5f).scale, 0.0001f)
+
+        val still = Scene(motion = "none")
+        val parallax = still.copy(motionParallax = 1f)
+        assertTrue(sceneHasAdvancedMotion(parallax))
+        assertTrue(motionTransformAt(parallax, 1f).scale > 1f)
+        assertTrue(motionTransformAt(parallax, 1f).translateX !=
+            motionTransformAt(parallax, 0f).translateX)
+        val handheld = still.copy(motionHandheld = 1f)
+        assertTrue(sceneHasAdvancedMotion(handheld))
+        assertTrue(kotlin.math.abs(
+            motionTransformAt(handheld, 0.3f).rotationDeg) > 0f)
+        assertFalse(sceneHasAdvancedMotion(still))
+    }
+
+    @Test
+    fun motion38_recipesApplyAndPersistence() {
+        val source = motionRecipePreset(Scene(id = "a"), "living_city")
+        assertEquals("arc_right", source.motion)
+        assertEquals("light_sweep", source.motionAtmosphere)
+        val scenes = listOf(source, Scene(id = "b"), Scene(id = "c"))
+        val all = applyMotionRecipeToAll(scenes, source)
+        assertEquals("arc_right", all[1].motion)
+        assertEquals(source.motionParallax, all[2].motionParallax, 0.0001f)
+        val following = applyMotionRecipeToFollowing(scenes, 1, source)
+        assertEquals("none", following[1].motion)
+        assertEquals("arc_right", following[2].motion)
+        assertEquals("arc_right", copySceneSettings(source, scenes[1]).motion)
+
+        val project = VideoProject(title = "مدينة", scenes = listOf(source))
+        val parsed = parseProjects(serializeProjects(listOf(project)))[0]
+        assertEquals("arc_right", parsed.scenes[0].motion)
+        assertEquals("ease_in_out", parsed.scenes[0].motionEasing)
+        assertEquals("light_sweep", parsed.scenes[0].motionAtmosphere)
+        val legacy = parseProjects(
+            "[{\"title\":\"قديم\",\"scenes\":[{\"motion\":\"zoom_in\"}]}]")[0]
+        assertEquals("linear", legacy.scenes[0].motionEasing)
+        assertEquals(1f, legacy.scenes[0].motionIntensity, 0.0001f)
+        assertEquals(0f, legacy.scenes[0].motionParallax, 0.0001f)
+        assertTrue(motionDescription38(source).contains("قوس يمين"))
+        assertTrue(motionPromptText38(source).contains("curved arc"))
+        assertTrue(motionSummaryLabel38(project).contains("بارالاكس 1"))
+        assertTrue(sceneNeedsVideoEffects(source, "image", false, false))
+        assertFalse(sceneNeedsVideoEffects(source, "video", false, false))
+    }
 }

@@ -242,7 +242,14 @@ data class Scene(
     val clipQualityJson: String = "",
     val clipHistoryJson: String = "",
     val regenReasonKind: String = "",
-    val regenReason: String = ""
+    val regenReason: String = "",
+    // 3.8 richer local motion (defaulted; old saves keep old behaviour)
+    val motionEasing: String = "linear",
+    val motionIntensity: Float = 1f,
+    val motionSpeed: Float = 1f,
+    val motionParallax: Float = 0f,
+    val motionHandheld: Float = 0f,
+    val motionAtmosphere: String = "none"
 )
 
 data class VideoProject(
@@ -372,7 +379,13 @@ fun serializeProjects(projects: List<VideoProject>): String {
                 .put("clipQualityJson", s.clipQualityJson)
                 .put("clipHistoryJson", s.clipHistoryJson)
                 .put("regenReasonKind", s.regenReasonKind)
-                .put("regenReason", s.regenReason))
+                .put("regenReason", s.regenReason)
+                .put("motionEasing", s.motionEasing)
+                .put("motionIntensity", s.motionIntensity.toDouble())
+                .put("motionSpeed", s.motionSpeed.toDouble())
+                .put("motionParallax", s.motionParallax.toDouble())
+                .put("motionHandheld", s.motionHandheld.toDouble())
+                .put("motionAtmosphere", s.motionAtmosphere))
         }
         arr.put(JSONObject().put("id", p.id).put("title", p.title)
             .put("platform", p.platform).put("style", p.style)
@@ -492,7 +505,19 @@ fun parseProjects(json: String?): List<VideoProject> {
                 clipQualityJson = x.optString("clipQualityJson"),
                 clipHistoryJson = x.optString("clipHistoryJson"),
                 regenReasonKind = x.optString("regenReasonKind"),
-                regenReason = x.optString("regenReason")
+                regenReason = x.optString("regenReason"),
+                motionEasing = normalizeMotionEasing(
+                    x.optString("motionEasing", "linear")),
+                motionIntensity = x.optDouble("motionIntensity", 1.0)
+                    .toFloat().coerceIn(0f, 2.5f),
+                motionSpeed = x.optDouble("motionSpeed", 1.0)
+                    .toFloat().coerceIn(0.25f, 2.5f),
+                motionParallax = x.optDouble("motionParallax", 0.0)
+                    .toFloat().coerceIn(0f, 1f),
+                motionHandheld = x.optDouble("motionHandheld", 0.0)
+                    .toFloat().coerceIn(0f, 1f),
+                motionAtmosphere = normalizeMotionAtmosphere(
+                    x.optString("motionAtmosphere", "none"))
             )
         }
         VideoProject(
@@ -791,14 +816,7 @@ fun buildImagePrompt(project: VideoProject, scene: Scene): String {
 }
 
 fun buildVideoPrompt(project: VideoProject, scene: Scene): String {
-    val motionText = when (scene.motion) {
-        "zoom_in" -> "slow zoom in"
-        "zoom_out" -> "slow zoom out"
-        "pan_left" -> "slow pan left"
-        "pan_right" -> "slow pan right"
-        "ken_burns" -> "ken burns zoom and pan"
-        else -> "gentle camera movement"
-    }
+    val motionText = motionPromptText38(scene)
     return "${scene.title}, ${project.style}, $motionText, ${scene.duration} seconds, " +
         "smooth motion, consistent characters and setting, no text, no watermark" +
         styleLockSuffix(project)
@@ -820,6 +838,13 @@ fun projectToJson(p: VideoProject): String {
             .put("image_uri", s.imageUri).put("video_uri", s.videoUri)
             .put("preferred_media", s.preferredMedia)
             .put("motion", s.motion).put("transition", s.transition)
+            .put("motion_easing", s.motionEasing)
+            .put("motion_intensity", s.motionIntensity.toDouble())
+            .put("motion_speed", s.motionSpeed.toDouble())
+            .put("motion_parallax", s.motionParallax.toDouble())
+            .put("motion_handheld", s.motionHandheld.toDouble())
+            .put("motion_atmosphere", s.motionAtmosphere)
+            .put("motion_description", motionDescription38(s))
             .put("status", s.status)
             .put("gen_state", effectiveGenState(s))
             .put("gen_platform", s.genPlatform)
@@ -1217,7 +1242,7 @@ fun thumbnailCacheKey(uriString: String, maxPx: Int): String =
 fun sceneNeedsVideoEffects(scene: Scene, choice: String,
                            fadeIn: Boolean, fadeOut: Boolean): Boolean =
     sceneHasFilter(scene) || fadeIn || fadeOut ||
-        (choice == "image" && scene.motion != "none")
+        (choice == "image" && sceneHasAdvancedMotion(scene))
 
 /** True when audio needs processors; 100% volume with no fade adds none. */
 fun audioNeedsProcessors(volume: Float, fadeInSec: Float, fadeOutSec: Float): Boolean =
@@ -1337,13 +1362,14 @@ fun applyFilterToAll(scenes: List<Scene>, source: Scene): List<Scene> =
         contrast = source.contrast, saturation = source.saturation) }
 
 /** Copy production settings (not media/title) from one scene to another. */
-fun copySceneSettings(source: Scene, target: Scene): Scene = target.copy(
+fun copySceneSettings(source: Scene, target: Scene): Scene =
+    applyMotionRecipe(source, target.copy(
     duration = source.duration, motion = source.motion,
     transition = source.transition, brightness = source.brightness,
     contrast = source.contrast, saturation = source.saturation,
     preferredMedia = source.preferredMedia, trimStartSec = source.trimStartSec,
     videoVolume = source.videoVolume, muteVideoAudio = source.muteVideoAudio,
-    focusX = source.focusX, focusY = source.focusY)
+    focusX = source.focusX, focusY = source.focusY))
 
 fun recentProjects(projects: List<VideoProject>, limit: Int = 5): List<VideoProject> =
     projects.sortedByDescending { it.updatedAt }.take(limit.coerceAtLeast(0))
@@ -1810,19 +1836,22 @@ fun sceneLabelColorArgb(label: String): Long? = when (label) {
     else -> null
 }
 
-/** Motion presets applied to all scenes. */
+/** Motion presets applied to all scenes (3.8: full recipes). */
 fun applyMotionPreset(scenes: List<Scene>, preset: String): List<Scene> =
     scenes.mapIndexed { index, scene ->
-        scene.copy(motion = when (preset) {
-            // وثائقي هادئ: slow zoom-in alternating with still
-            "documentary" -> if (index % 2 == 0) "zoom_in" else "none"
-            // حماسي: pan/zoom alternating
-            "energetic" -> listOf("pan_right", "zoom_in",
-                "pan_left", "zoom_out")[index % 4]
-            // سينمائي: Ken Burns everywhere
-            "cinematic" -> "ken_burns"
-            else -> scene.motion
-        })
+        when (preset) {
+            "documentary" -> if (index % 2 == 0)
+                motionRecipePreset(scene, "calm")
+            else scene.copy(motion = "none", motionParallax = 0f,
+                motionHandheld = 0f, motionAtmosphere = "none")
+            "energetic" -> motionRecipePreset(
+                scene.copy(motion = listOf("arc_right", "zoom_pan_right",
+                    "arc_left", "zoom_out")[index % 4]), "energetic")
+                .copy(motion = listOf("arc_right", "zoom_pan_right",
+                    "arc_left", "zoom_out")[index % 4])
+            "cinematic" -> motionRecipePreset(scene, "deep_documentary")
+            else -> scene
+        }
     }
 
 /** Filter preset -> (brightness, contrast, saturation) on existing fields.
@@ -2159,6 +2188,18 @@ fun parseImportedProjects(text: String): List<VideoProject> {
             preferredMedia = x.optString("preferred_media", "video"),
             motion = x.optString("motion", "none"),
             transition = x.optString("transition", "cut"),
+            motionEasing = normalizeMotionEasing(
+                x.optString("motion_easing", "linear")),
+            motionIntensity = x.optDouble("motion_intensity", 1.0)
+                .toFloat().coerceIn(0f, 2.5f),
+            motionSpeed = x.optDouble("motion_speed", 1.0)
+                .toFloat().coerceIn(0.25f, 2.5f),
+            motionParallax = x.optDouble("motion_parallax", 0.0)
+                .toFloat().coerceIn(0f, 1f),
+            motionHandheld = x.optDouble("motion_handheld", 0.0)
+                .toFloat().coerceIn(0f, 1f),
+            motionAtmosphere = normalizeMotionAtmosphere(
+                x.optString("motion_atmosphere", "none")),
             status = x.optString("status", "قيد التخطيط"),
             genState = x.optString("gen_state"),
             genPlatform = x.optString("gen_platform"),
@@ -5271,8 +5312,8 @@ fun ProjectEditor(
             Row(Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("documentary" to "وثائقي هادئ",
-                    "energetic" to "حماسي",
-                    "cinematic" to "سينمائي Ken Burns").forEach {
+                    "energetic" to "حماسي منحني",
+                    "cinematic" to "سينمائي عميق").forEach {
                         (preset, label) ->
                     OutlinedButton(onClick = {
                         updateScenes(applyMotionPreset(
@@ -5417,8 +5458,15 @@ fun ProjectEditor(
                     })
                 },
                 onApplyMotionToAll = {
-                    updateScenes(applyMotionToAll(project.scenes, scene.motion))
-                    exportMessage = "طُبّقت حركة «${scene.title}» على كل المشاهد"
+                    updateScenes(applyMotionRecipeToAll(
+                        project.scenes, scene))
+                    exportMessage = "طُبّقت وصفة حركة «${scene.title}» على كل المشاهد"
+                },
+                onApplyMotionToFollowing = {
+                    updateScenes(applyMotionRecipeToFollowing(
+                        project.scenes, index, scene))
+                    exportMessage = "طُبّقت وصفة حركة «${scene.title}» " +
+                        "على المشاهد التالية"
                 },
                 onApplyFilterToAll = {
                     updateScenes(applyFilterToAll(project.scenes, scene))
@@ -6068,6 +6116,7 @@ fun SceneCard(
     onMove: (Int) -> Unit, onChange: (Scene) -> Unit,
     onSplit: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
     onApplyMotionToAll: () -> Unit = {},
+    onApplyMotionToFollowing: () -> Unit = {},
     onApplyFilterToAll: () -> Unit = {},
     onCopySettingsToAll: () -> Unit = {},
     // 2.2 cross-links + hoisted expansion (survives section switches)
@@ -6140,13 +6189,10 @@ fun SceneCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         MetaChip("${scene.duration} ثوانٍ",
                             Icons.Default.Speed)
-                        MetaChip(when (scene.motion) {
-                            "zoom_in" -> "زوم دخول"
-                            "zoom_out" -> "زوم خروج"
-                            "pan_left" -> "بان يسار"
-                            "pan_right" -> "بان يمين"
-                            "ken_burns" -> "Ken Burns"
-                            else -> "ثابت" }, Icons.Default.AutoAwesome)
+                        MetaChip(motionLabel38(scene.motion),
+                            Icons.Default.AutoAwesome)
+                        if (scene.motionParallax > 0.01f)
+                            MetaChip("بارالاكس", Icons.Default.Timeline)
                         if (scene.imageUri.isNotBlank() ||
                             scene.videoUri.isNotBlank())
                             MetaChip("وسائط جاهزة", Icons.Default.CheckCircle)
@@ -6314,12 +6360,10 @@ fun SceneCard(
                 OutlinedTextField(scene.notes, { onChange(scene.copy(notes = it)) },
                     label = { Text("ملاحظات الإنتاج") },
                     modifier = Modifier.fillMaxWidth(), minLines = 2)
-                SubHeader(Icons.Default.Timeline, "الحركة والانتقال")
-                ChoiceRow("حركة المشهد (للصور)",
-                    listOf("none" to "ثابت", "zoom_in" to "زوم دخول",
-                        "zoom_out" to "زوم خروج", "pan_left" to "بان يسار",
-                        "pan_right" to "بان يمين", "ken_burns" to "Ken Burns"),
-                    scene.motion) { onChange(scene.copy(motion = it)) }
+                SubHeader(Icons.Default.Timeline, "الحركة المحلية والانتقال")
+                MotionRecipePanel38(scene, onChange,
+                    onApplyToAll = onApplyMotionToAll,
+                    onApplyToFollowing = onApplyMotionToFollowing)
                 ChoiceRow("الانتقال إلى هذا المشهد",
                     listOf("cut" to "قطع", "fade" to "تلاشي أسود"),
                     scene.transition) { onChange(scene.copy(transition = it)) }
@@ -6362,12 +6406,6 @@ fun SceneCard(
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onApplyMotionToAll,
-                        modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(Icons.Default.DoneAll,
-                            contentDescription = "تطبيق الحركة على الكل")
-                        Spacer(Modifier.width(4.dp)); Text("الحركة على الكل")
-                    }
                     OutlinedButton(onClick = onApplyFilterToAll,
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Tune,
@@ -6986,8 +7024,8 @@ fun buildQcReport(context: Context, project: VideoProject): String {
     }
     sb.appendLine("المراجع وقفل الأسلوب: " + referenceReadinessLabel(project) +
         if (project.styleLock.isNotBlank()) " — الأسلوب مقفل" else " — لا قفل أسلوب")
-    sb.appendLine("الحركة: ${project.scenes.count { it.motion != "none" }} مشهد متحرك، " +
-        "انتقالات تلاشي: ${project.scenes.count { it.transition == "fade" }}")
+    sb.appendLine(motionSummaryLabel38(project) +
+        "، انتقالات تلاشي: ${project.scenes.count { it.transition == "fade" }}")
     val narrationMs = mediaDurationMs(context, project.narrationAudioUri)
     val musicMs = mediaDurationMs(context, project.musicAudioUri)
     sb.appendLine("الراوي: " + if (narrationMs != null) "${narrationMs / 1000}ث" else "غير مرفق/غير معروف")
@@ -7117,40 +7155,6 @@ private fun audioEffects(
     curve: String = "smooth"
 ): Effects = Effects(audioProcessorsFor(volume, totalMs, fadeInSec,
     fadeOutSec, introGain, outroGain, curve), emptyList())
-
-/** Stage 5 motion: timestamp-driven matrix per documented MatrixTransformation. */
-@OptIn(UnstableApi::class)
-private fun motionEffect(motion: String, durationMs: Long): MatrixTransformation? {
-    if (motion == "none" || durationMs <= 0) return null
-    return MatrixTransformation { presentationTimeUs ->
-        val t = (presentationTimeUs / 1000f / durationMs).coerceIn(0f, 1f)
-        val matrix = Matrix()
-        when (motion) {
-            "zoom_in" -> {
-                val s = 1f + 0.25f * t
-                matrix.postScale(s, s)
-            }
-            "zoom_out" -> {
-                val s = 1.25f - 0.25f * t
-                matrix.postScale(s, s)
-            }
-            "pan_left" -> {
-                matrix.postScale(1.2f, 1.2f)
-                matrix.postTranslate(0.12f - 0.24f * t, 0f)
-            }
-            "pan_right" -> {
-                matrix.postScale(1.2f, 1.2f)
-                matrix.postTranslate(-0.12f + 0.24f * t, 0f)
-            }
-            "ken_burns" -> {
-                val s = 1f + 0.3f * t
-                matrix.postScale(s, s)
-                matrix.postTranslate(0.08f - 0.16f * t, 0.05f - 0.1f * t)
-            }
-        }
-        matrix
-    }
-}
 
 /** 2.0 image focus point: gentle scale + shift so the chosen point stays
  *  in frame when the image is cropped to the output aspect. */
@@ -7365,7 +7369,8 @@ fun startLocalMp4Export(
             }
             if (choice == "image") {
                 focusEffect(scene)?.let { videoEffects += it }
-                motionEffect(scene.motion, durationMs)?.let { videoEffects += it }
+                videoEffects += motionEffectsForScene38(
+                    context, scene, durationMs)
             }
             val fadeIn = scene.transition == "fade"
             val nextScene = usableScenes.getOrNull(index + 1)?.first
