@@ -1,5 +1,8 @@
 # سجل التغييرات — Arabic Video Studio
 
+## 4.1.2
+- إصلاح واردات Compose الناقصة: إضافة كل رموز `androidx.compose.runtime` المستخدمة صراحة في MainActivity (منها mutableIntStateOf/mutableLongStateOf/mutableStateListOf وrememberSaveable من runtime.saveable) وإضافة remember/mutableStateOf إلى Studio35، بعد تدقيق كل ملفات Kotlin مقابل وارداتها.
+
 ## 4.1.1
 - إصلاح غموض استيرادات Compose: استبدال `androidx.compose.runtime.*` باستيرادات صريحة.
 
