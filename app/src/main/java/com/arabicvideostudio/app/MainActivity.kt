@@ -278,7 +278,14 @@ data class VideoProject(
     val characterName: String = "",
     val characterAppearance: String = "",
     val characterClothing: String = "",
-    val characterVoiceNotes: String = ""
+    val characterVoiceNotes: String = "",
+    // 2.4 video engine + audio max (defaulted; old saves keep loading)
+    val renderMode: String = "balanced", // fast|balanced|max
+    val audioBitrateKbps: Int = 128,
+    val fadeCurve: String = "smooth", // smooth|linear
+    val duckingLevelPercent: Int = 35,
+    val narrationTrimStartSec: Float = 0f,
+    val narrationTrimEndSec: Float = 0f // 0 = until narration/video ends
 )
 
 fun serializeProjects(projects: List<VideoProject>): String {
@@ -342,7 +349,13 @@ fun serializeProjects(projects: List<VideoProject>): String {
             .put("characterName", p.characterName)
             .put("characterAppearance", p.characterAppearance)
             .put("characterClothing", p.characterClothing)
-            .put("characterVoiceNotes", p.characterVoiceNotes))
+            .put("characterVoiceNotes", p.characterVoiceNotes)
+            .put("renderMode", p.renderMode)
+            .put("audioBitrateKbps", p.audioBitrateKbps)
+            .put("fadeCurve", p.fadeCurve)
+            .put("duckingLevelPercent", p.duckingLevelPercent)
+            .put("narrationTrimStartSec", p.narrationTrimStartSec.toDouble())
+            .put("narrationTrimEndSec", p.narrationTrimEndSec.toDouble()))
     }
     return arr.toString()
 }
@@ -388,8 +401,8 @@ fun parseProjects(json: String?): List<VideoProject> {
             narration = o.optString("narration"),
             narrationAudioUri = o.optString("narrationAudioUri"),
             musicAudioUri = o.optString("musicAudioUri"),
-            narrationVolume = o.optDouble("narrationVolume", 1.0).toFloat().coerceIn(0f, 1f),
-            musicVolume = o.optDouble("musicVolume", 1.0).toFloat().coerceIn(0f, 1f),
+            narrationVolume = o.optDouble("narrationVolume", 1.0).toFloat().coerceIn(0f, 1.5f),
+            musicVolume = o.optDouble("musicVolume", 1.0).toFloat().coerceIn(0f, 1.5f),
             narrationOffsetSec = o.optInt("narrationOffsetSec", 0).coerceIn(0, 600),
             musicOffsetSec = o.optInt("musicOffsetSec", 0).coerceIn(0, 600),
             ducking = o.optBoolean("ducking", false),
@@ -432,7 +445,17 @@ fun parseProjects(json: String?): List<VideoProject> {
             characterName = o.optString("characterName"),
             characterAppearance = o.optString("characterAppearance"),
             characterClothing = o.optString("characterClothing"),
-            characterVoiceNotes = o.optString("characterVoiceNotes")
+            characterVoiceNotes = o.optString("characterVoiceNotes"),
+            renderMode = o.optString("renderMode", "balanced"),
+            audioBitrateKbps = o.optInt("audioBitrateKbps", 128)
+                .coerceIn(32, 320),
+            fadeCurve = o.optString("fadeCurve", "smooth"),
+            duckingLevelPercent = o.optInt("duckingLevelPercent", 35)
+                .coerceIn(0, 100),
+            narrationTrimStartSec = o.optDouble(
+                "narrationTrimStartSec", 0.0).toFloat().coerceIn(0f, 3600f),
+            narrationTrimEndSec = o.optDouble(
+                "narrationTrimEndSec", 0.0).toFloat().coerceIn(0f, 3600f)
         )
     }
 }
@@ -755,10 +778,16 @@ fun buildPromptPack(project: VideoProject): String {
     project.scenes.forEachIndexed { index, scene ->
         sb.appendLine()
         sb.appendLine("== المشهد ${index + 1}: ${scene.title} (${scene.duration}ث) ==")
+        sb.appendLine("الأبعاد: " +
+            if (project.platform.contains("9:16")) "9:16 عمودي" else "16:9 أفقي" +
+            " — المدة: ${scene.duration} ثوانٍ — الحركة: ${scene.motion}")
         sb.appendLine("برومبت الصورة:")
         sb.appendLine(scene.imagePrompt.ifBlank { buildImagePrompt(project, scene) })
         sb.appendLine("برومبت الفيديو:")
         sb.appendLine(scene.videoPrompt.ifBlank { buildVideoPrompt(project, scene) })
+        sb.appendLine("البرومبت السلبي: " +
+            "blurry, deformed hands, extra fingers, modern clothing, " +
+            "western elements, text, watermark, logo, low quality")
         if (scene.notes.isNotBlank()) sb.appendLine("ملاحظات: ${scene.notes}")
     }
     if (project.narration.isNotBlank()) {
@@ -809,7 +838,7 @@ fun probeVerdict(expectedDurationSec: Int, expectedWidth: Int, expectedHeight: I
         val ok = kotlin.math.abs(actualSec - expectedDurationSec) <= 1.5
         lines += (if (ok) "✓" else "✗") +
             " المدة: ${String.format(Locale.US, "%.1f", actualSec)}ث" +
-            " (المتوقع $expectedDurationSecث)"
+            " (المتوقع ${expectedDurationSec}ث)"
     }
     if (actualWidth == null || actualHeight == null)
         lines += "✗ الأبعاد: تعذّرت قراءتها من الملف"
@@ -979,7 +1008,8 @@ fun narrationToCues(text: String, totalSeconds: Int): List<SubtitleCue> {
 }
 
 /** Fade gain 0..1 at [positionMs] within [totalMs]; 0 fade = no fade. */
-fun fadeGain(positionMs: Long, totalMs: Long, fadeInMs: Long, fadeOutMs: Long): Float {
+fun fadeGain(positionMs: Long, totalMs: Long, fadeInMs: Long, fadeOutMs: Long,
+             curve: String = "smooth"): Float {
     if (totalMs <= 0) return 1f
     var gain = 1f
     if (fadeInMs > 0 && positionMs < fadeInMs) {
@@ -988,7 +1018,7 @@ fun fadeGain(positionMs: Long, totalMs: Long, fadeInMs: Long, fadeOutMs: Long): 
     if (fadeOutMs > 0 && positionMs > totalMs - fadeOutMs) {
         gain = min(gain, (totalMs - positionMs).toFloat() / fadeOutMs)
     }
-    return gain.coerceIn(0f, 1f)
+    return fadeCurveGain(gain.coerceIn(0f, 1f), curve)
 }
 
 fun sceneHasFilter(scene: Scene): Boolean =
@@ -1031,7 +1061,7 @@ fun sceneNeedsVideoEffects(scene: Scene, choice: String,
 
 /** True when audio needs processors; 100% volume with no fade adds none. */
 fun audioNeedsProcessors(volume: Float, fadeInSec: Float, fadeOutSec: Float): Boolean =
-    volume < 0.999f || fadeInSec > 0f || fadeOutSec > 0f
+    volume < 0.999f || volume > 1.001f || fadeInSec > 0f || fadeOutSec > 0f
 
 /** One-tap battery/thermal-friendly preset: 720p, 24fps, 4 Mbps. */
 fun quickExportPreset(project: VideoProject): VideoProject =
@@ -1687,8 +1717,8 @@ fun audioCheckLines(narrationSec: Int?, musicSec: Int?, scenesSec: Int,
             else " حتى نهاية المقطع/الفيديو"
     if (musicTrimEndSec in 1..musicTrimStartSec) lines +=
         "⚠ نهاية قصّ الموسيقى قبل بدايتها؛ سيُتجاهل حد النهاية"
-    lines += "ملحوظة صادقة: كشف الصمت والتشويش (Clipping) يحتاج تحليل " +
-        "موجة صوتية لا يقوم به التطبيق؛ الفحص هنا للمدد والمستويات فقط."
+    lines += "لتحليل الموجة والجهارة والتشويش والصمت فعليًا " +
+        "استخدم بطاقة «تحليل الصوت الحقيقي 2.4» أعلاه."
     return lines
 }
 
@@ -2732,7 +2762,7 @@ fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, contentDescription = "حول التطبيق")
                     Column {
-                        Text("استوديو الفيديو العربي 2.3.0",
+                        Text("استوديو الفيديو العربي 2.4.0",
                             fontWeight = FontWeight.Bold)
                         Text("إنتاج محلي كامل على الهاتف دون خادم. " +
                             "دليل الاستخدام الكامل في README_AR.md داخل المستودع، " +
@@ -3433,6 +3463,7 @@ fun ProjectEditor(
     var exportQueue by remember { mutableStateOf<List<VideoProject>>(emptyList()) }
     var exportingTitle by remember { mutableStateOf("") }
     var exportStartedMs by remember { mutableStateOf(0L) }
+    var etaSmoothSec by remember { mutableStateOf<Int?>(null) }
     var pendingValidation by remember { mutableStateOf<ExportValidation?>(null) }
     var pendingBoth by remember { mutableStateOf(false) }
     var pendingQuick by remember { mutableStateOf(false) }
@@ -3504,6 +3535,8 @@ fun ProjectEditor(
             }
         }
         exporting = true
+        etaSmoothSec = null
+        Thread { warmMediaCaches(context, target) }.start()
         exportStartedMs = System.currentTimeMillis()
         cancelRequested = false
         exportProgress = null
@@ -3538,6 +3571,10 @@ fun ProjectEditor(
         val poll = object : Runnable {
             override fun run() {
                 exportProgress = ExportState.progress
+                etaSmoothSec = smoothEtaSeconds(etaSmoothSec,
+                    exportEtaSeconds(
+                        System.currentTimeMillis() - exportStartedMs,
+                        ExportState.progress))
                 if (ExportState.status.isNotBlank()) {
                     exportMessage = ExportState.status
                 }
@@ -3891,6 +3928,25 @@ fun ProjectEditor(
                     "مع حركة المشاهد وانتقالاتها والصوت والترجمة حسب إعداداتك.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                VideoEngine24Card(project, onChange,
+                    onMessage = { exportMessage = it },
+                    onReuseCached = { path ->
+                        lastExportPath = path
+                        completedExportPath = path
+                        probeLines = probeExportedFile(path,
+                            project.scenes.filter {
+                                it.imageUri.isNotBlank() ||
+                                    it.videoUri.isNotBlank()
+                            }.sumOf { it.duration },
+                            outW, outH)
+                        exportMessage =
+                            "أُعيد استخدام النسخة الجاهزة دون ترميز؛ " +
+                                "عاينها من قسم المعاينة"
+                        onNavigate(EditorSection.PREVIEW)
+                    },
+                    onSavePromptPack = {
+                        promptFileSaver.launch(
+                            "prompt-pack-${project.title}.txt") })
                 Text("إعدادات منصة جاهزة",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold)
@@ -4007,14 +4063,23 @@ fun ProjectEditor(
                             color = StudioGold,
                             trackColor = MaterialTheme.colorScheme
                                 .surfaceVariant)
-                        val eta = exportEtaSeconds(
-                            System.currentTimeMillis() - exportStartedMs, progress)
+                        val elapsedMs =
+                            System.currentTimeMillis() - exportStartedMs
+                        val speedFactor = renderSpeedFactor(elapsedMs,
+                            progress, project.scenes.filter {
+                                it.imageUri.isNotBlank() ||
+                                    it.videoUri.isNotBlank()
+                            }.sumOf { it.duration })
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MetaChip("الترميز $progress٪",
                                 Icons.Default.Speed)
-                            Text(if (eta != null)
-                                    "الوقت المتبقي التقديري: نحو $eta ثانية"
+                            Text(if (etaSmoothSec != null)
+                                    "المتبقي نحو $etaSmoothSec ثانية • " +
+                                        "المنقضي ${elapsedMs / 1000} ثانية" +
+                                        if (speedFactor != null)
+                                            " • السرعة ×${"%.2f".format(speedFactor)}"
+                                        else ""
                                 else "جارٍ حساب الوقت المتبقي…",
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall,
@@ -4628,6 +4693,9 @@ fun ProjectEditor(
             CrossLinkButton(Icons.Default.SmartDisplay, "إلى التصدير",
                 onClick = { onNavigate(EditorSection.EXPORT) })
         }
+        AudioMax24Card(project, onChange,
+            onMessage = { exportMessage = it })
+        Spacer(Modifier.height(10.dp))
         SubHeader(Icons.Default.Tune, "اختيار الملفات والمعاينة")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { narrationPicker.launch(arrayOf("audio/*")) },
@@ -4674,12 +4742,12 @@ fun ProjectEditor(
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.narrationVolume,
             onValueChange = { onChange(project.copy(narrationVolume = it)) },
-            valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
+            valueRange = 0f..1.5f, modifier = Modifier.fillMaxWidth())
         Text("مستوى صوت الموسيقى: ${(project.musicVolume * 100).toInt()}٪",
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.musicVolume,
             onValueChange = { onChange(project.copy(musicVolume = it)) },
-            valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
+            valueRange = 0f..1.5f, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 project.narrationOffsetSec.toString(),
@@ -6577,12 +6645,16 @@ fun availableStorageBytes(context: Context): Long = runCatching {
     StatFs(context.cacheDir.absolutePath).availableBytes
 }.getOrDefault(-1L)
 
-/** Name of an H.264 encoder supporting w×h on this device, or null. */
-fun h264EncoderFor(width: Int, height: Int): String? = runCatching {
-    val format = MediaFormat.createVideoFormat(
-        MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
-    MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format)
-}.getOrNull()
+/** Preferred H.264 encoder for w×h (hardware first, 2.4), or null. */
+fun h264EncoderFor(width: Int, height: Int): String? =
+    preferredH264Encoder(width, height)?.let {
+        it.name + if (it.hardware) " (عتادي)" else " (برمجي)"
+    } ?: runCatching {
+        val format = MediaFormat.createVideoFormat(
+            MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
+        MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            .findEncoderForFormat(format)
+    }.getOrNull()
 
 data class ExportPreflight(
     val estimatedBytes: Long, val availableBytes: Long,
@@ -6897,7 +6969,8 @@ private class FadeAudioProcessor(
     private val fadeOutMs: Long,
     // 2.3 music intro/outro segment levels (0..1); 1 = unchanged
     private val introGain: Float = 1f,
-    private val outroGain: Float = 1f
+    private val outroGain: Float = 1f,
+    private val curve: String = "smooth"
 ) : BaseAudioProcessor() {
     private var framesProcessed = 0L
 
@@ -6928,7 +7001,7 @@ private class FadeAudioProcessor(
             val positionMs = framesProcessed * 1000L / format.sampleRate
             // Intro/outro segments span the fade lengths (or 3s when
             // no fade is set) and blend to/from 100% (musicSegmentGain).
-            val gain = fadeGain(positionMs, totalMs, fadeInMs, fadeOutMs) *
+            val gain = fadeGain(positionMs, totalMs, fadeInMs, fadeOutMs, curve) *
                 musicSegmentGain(positionMs, totalMs,
                     if (fadeInMs > 0) fadeInMs else 3000L,
                     if (fadeOutMs > 0) fadeOutMs else 3000L,
@@ -6949,10 +7022,11 @@ private class FadeAudioProcessor(
 @OptIn(UnstableApi::class)
 private fun audioProcessorsFor(
     volume: Float, totalMs: Long, fadeInSec: Float, fadeOutSec: Float,
-    introGain: Float = 1f, outroGain: Float = 1f
+    introGain: Float = 1f, outroGain: Float = 1f,
+    curve: String = "smooth"
 ): List<AudioProcessor> {
     val processors = mutableListOf<AudioProcessor>()
-    if (volume < 0.999f) {
+    if (volume < 0.999f || volume > 1.001f) {
         val processor = ChannelMixingAudioProcessor()
         processor.putChannelMixingMatrix(
             ChannelMixingMatrix.createForConstantGain(1, 1).scaleBy(volume))
@@ -6964,7 +7038,7 @@ private fun audioProcessorsFor(
         introGain < 0.999f || outroGain < 0.999f) {
         processors += FadeAudioProcessor(
             totalMs, (fadeInSec * 1000).toLong(),
-            (fadeOutSec * 1000).toLong(), introGain, outroGain)
+            (fadeOutSec * 1000).toLong(), introGain, outroGain, curve)
     }
     return processors
 }
@@ -6972,9 +7046,10 @@ private fun audioProcessorsFor(
 @OptIn(UnstableApi::class)
 private fun audioEffects(
     volume: Float, totalMs: Long, fadeInSec: Float, fadeOutSec: Float,
-    introGain: Float = 1f, outroGain: Float = 1f
+    introGain: Float = 1f, outroGain: Float = 1f,
+    curve: String = "smooth"
 ): Effects = Effects(audioProcessorsFor(volume, totalMs, fadeInSec,
-    fadeOutSec, introGain, outroGain), emptyList())
+    fadeOutSec, introGain, outroGain, curve), emptyList())
 
 /** Stage 5 motion: timestamp-driven matrix per documented MatrixTransformation. */
 @OptIn(UnstableApi::class)
@@ -7134,22 +7209,35 @@ fun decodeWatermark(context: Context, project: VideoProject): Bitmap? {
 @OptIn(UnstableApi::class)
 private object EncoderFactoryCache {
     @Volatile var bitrateMbps: Int = -1
+    @Volatile var audioBitrateKbps: Int = -1
     @Volatile var factory: DefaultEncoderFactory? = null
 }
 
 @OptIn(UnstableApi::class)
-private fun encoderFactoryFor(context: Context, bitrateMbps: Int): DefaultEncoderFactory {
+private fun encoderFactoryFor(context: Context, bitrateMbps: Int,
+                              audioBitrateKbps: Int = 128):
+        DefaultEncoderFactory {
     EncoderFactoryCache.factory?.let {
-        if (EncoderFactoryCache.bitrateMbps == bitrateMbps) return it
+        if (EncoderFactoryCache.bitrateMbps == bitrateMbps &&
+            EncoderFactoryCache.audioBitrateKbps == audioBitrateKbps)
+            return it
     }
-    val created = DefaultEncoderFactory.Builder(context.applicationContext)
+    val builder = DefaultEncoderFactory.Builder(context.applicationContext)
         .setEnableFallback(true)
-        .setRequestedVideoEncoderSettings(
+        // 2.4: requested AAC bitrate (encoder may adjust for quality).
+        .setRequestedAudioEncoderSettings(
+            androidx.media3.transformer.AudioEncoderSettings.Builder()
+                .setBitrate(audioBitrateKbps.coerceIn(32, 320) * 1000)
+                .build())
+    if (bitrateMbps > 0) {
+        builder.setRequestedVideoEncoderSettings(
             VideoEncoderSettings.Builder()
                 .setBitrate(bitrateMbps * 1_000_000)
                 .build())
-        .build()
+    }
+    val created = builder.build()
     EncoderFactoryCache.bitrateMbps = bitrateMbps
+    EncoderFactoryCache.audioBitrateKbps = audioBitrateKbps
     EncoderFactoryCache.factory = created
     return created
 }
@@ -7248,14 +7336,14 @@ fun startLocalMp4Export(
         fun audioSequence(
             uriString: String, volume: Float, offsetSec: Int, loop: Boolean,
             fadeInSec: Float = 0f, fadeOutSec: Float = 0f,
-            trimStartSec: Int = 0, trimEndSec: Int = 0,
+            trimStartSec: Float = 0f, trimEndSec: Float = 0f,
             introGain: Float = 1f, outroGain: Float = 1f
         ): EditedMediaItemSequence {
             val neededMs = max(1000L, totalDurationMs - offsetSec * 1000L)
-            // 2.3 music trim window inside the source file.
-            val trimStartMs = trimStartSec.coerceAtLeast(0) * 1000L
+            // 2.3 music trim / 2.4 narration silence trim window.
+            val trimStartMs = (trimStartSec.coerceAtLeast(0f) * 1000).toLong()
             val trimWindowMs = if (trimEndSec > trimStartSec)
-                (trimEndSec - trimStartSec) * 1000L else neededMs
+                ((trimEndSec - trimStartSec) * 1000).toLong() else neededMs
             val clipLengthMs = min(neededMs, max(1000L, trimWindowMs))
             val item = MediaItem.Builder()
                 .setUri(Uri.parse(uriString))
@@ -7270,7 +7358,8 @@ fun startLocalMp4Export(
             if (audioNeedsProcessors(volume, fadeInSec, fadeOutSec) ||
                 introGain < 0.999f || outroGain < 0.999f) {
                 editedBuilder.setEffects(audioEffects(volume, clipLengthMs,
-                    fadeInSec, fadeOutSec, introGain, outroGain))
+                    fadeInSec, fadeOutSec, introGain, outroGain,
+                    project.fadeCurve))
             }
             val edited = editedBuilder.build()
             val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
@@ -7285,19 +7374,23 @@ fun startLocalMp4Export(
             sequences += audioSequence(project.narrationAudioUri,
                 project.narrationVolume, project.narrationOffsetSec, loop = false,
                 fadeInSec = project.narrationFadeInSec,
-                fadeOutSec = project.narrationFadeOutSec)
+                fadeOutSec = project.narrationFadeOutSec,
+                trimStartSec = project.narrationTrimStartSec,
+                trimEndSec = project.narrationTrimEndSec)
         }
         if (uriReadable(context, project.musicAudioUri)) {
             // Ducking approximation: steady lower music level when narration
             // is present (true sidechain ducking is not available here).
             val musicVolume = if (project.ducking && hasNarration)
-                project.musicVolume * 0.35f else project.musicVolume
+                project.musicVolume *
+                    duckingGain(project.duckingLevelPercent)
+                else project.musicVolume
             sequences += audioSequence(project.musicAudioUri,
                 musicVolume, project.musicOffsetSec, loop = true,
                 fadeInSec = project.musicFadeInSec,
                 fadeOutSec = project.musicFadeOutSec,
-                trimStartSec = project.musicTrimStartSec,
-                trimEndSec = project.musicTrimEndSec,
+                trimStartSec = project.musicTrimStartSec.toFloat(),
+                trimEndSec = project.musicTrimEndSec.toFloat(),
                 introGain = project.musicIntroLevelPercent / 100f,
                 outroGain = project.musicOutroLevelPercent / 100f)
         }
@@ -7333,17 +7426,25 @@ fun startLocalMp4Export(
         val transformerBuilder = Transformer.Builder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
-        if (project.bitrateMbps > 0) {
-            transformerBuilder.setEncoderFactory(
-                encoderFactoryFor(context, project.bitrateMbps))
-        }
+        transformerBuilder.setEncoderFactory(
+            encoderFactoryFor(context, project.bitrateMbps,
+                project.audioBitrateKbps))
         val transformer = transformerBuilder
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(
                     composition: Composition, exportResult: ExportResult) {
                     finished = true
+                    val expectedSec = (totalDurationMs / 1000).toInt()
+                    if (!verifyOutputFile(output.absolutePath,
+                            expectedSec)) {
+                        output.delete()
+                        onFailure("اكتمل الترميز لكن ملف الإخراج " +
+                            "غير صالح؛ حُذف الملف الجزئي")
+                        return
+                    }
                     onProgress(100)
-                    onStatus("اكتمل الترميز، جارٍ تجهيز ملف الحفظ...")
+                    onStatus("اكتمل الترميز وتُحقق من الملف، " +
+                        "جارٍ تجهيز ملف الحفظ...")
                     onComplete(output.absolutePath)
                 }
                 override fun onError(
@@ -7360,23 +7461,31 @@ fun startLocalMp4Export(
             .build()
         transformer.start(composition, output.absolutePath)
         val progressHolder = ProgressHolder()
+        var lastProgress = -1
         val poll = object : Runnable {
             override fun run() {
                 if (finished) return
                 try {
                     val state = transformer.getProgress(progressHolder)
+                    var delayMs = 500L
                     if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
-                        onProgress(progressHolder.progress)
+                        // 2.4 adaptive polling: fast while progress
+                        // moves, slower while the encoder is steady.
+                        if (progressHolder.progress != lastProgress) {
+                            lastProgress = progressHolder.progress
+                            onProgress(progressHolder.progress)
+                            delayMs = 200L
+                        }
                     }
                     if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
-                        handler.postDelayed(this, 250)
+                        handler.postDelayed(this, delayMs)
                     }
                 } catch (_: Exception) {
                     // Progress is best-effort; completion arrives via listener.
                 }
             }
         }
-        handler.postDelayed(poll, 250)
+        handler.postDelayed(poll, 200)
         transformer
     } catch (e: Exception) {
         onFailure(e.localizedMessage ?: "حدث خطأ أثناء إعداد التصدير")
@@ -7528,36 +7637,66 @@ class ExportService : Service() {
         ExportState.running = true
         ExportState.status = "جارٍ تجهيز الفيديو..."
         runCatching { promote(null, ExportState.status) }
-        ExportState.transformer = startLocalMp4Export(
-            applicationContext, project,
-            onStatus = { status ->
-                ExportState.status = status
-                updateNotification(ExportState.progress, status)
-            },
-            onProgress = { progress ->
-                ExportState.progress = progress
-                // 1.2: progress state updates at 250 ms for the UI, but
-                // the notification itself refreshes at most once/second.
-                val now = System.currentTimeMillis()
-                if (shouldUpdateNotification(lastNotificationMs, now, progress)) {
-                    lastNotificationMs = now
-                    updateNotification(progress, "جارٍ إنتاج الفيديو: $progress٪")
+        // 2.4: warm media caches before encoding (parallel-safe).
+        Thread { warmMediaCaches(applicationContext, project) }.start()
+        fun attempt(target: VideoProject, retried720: Boolean) {
+            ExportState.transformer = startLocalMp4Export(
+                applicationContext, target,
+                onStatus = { status ->
+                    ExportState.status = status
+                    updateNotification(ExportState.progress, status)
+                },
+                onProgress = { progress ->
+                    ExportState.progress = progress
+                    val now = System.currentTimeMillis()
+                    if (shouldUpdateNotification(
+                            lastNotificationMs, now, progress)) {
+                        lastNotificationMs = now
+                        updateNotification(progress,
+                            "جارٍ إنتاج الفيديو: $progress٪")
+                    }
+                },
+                onComplete = { path ->
+                    // 2.4 render cache for unchanged-input reuse.
+                    runCatching {
+                        val sizes = (target.scenes.flatMap {
+                            listOf(it.imageUri, it.videoUri) } +
+                            listOf(target.narrationAudioUri,
+                                target.musicAudioUri)).map {
+                            if (it.isBlank()) 0L
+                            else uriSizeBytes(applicationContext, it) }
+                        RenderCacheStore(applicationContext).save(
+                            target.id,
+                            renderInputHash(project, sizes), path)
+                    }
+                    ExportState.resultPath = path
+                    ExportState.progress = 100
+                    finish()
+                    postCompletionNotification()
+                },
+                onFailure = { message ->
+                    // 2.4: one automatic 720p retry on encoder failure
+                    // (never after a user cancel).
+                    if (!retried720 && !ExportState.cancelRequested &&
+                        target.resolution == "1080") {
+                        ExportState.status =
+                            "فشل الترميز بدقة 1080p؛ إعادة محاولة " +
+                                "تلقائية بدقة 720p..."
+                        ExportState.progress = null
+                        updateNotification(null, ExportState.status)
+                        attempt(target.copy(resolution = "720"), true)
+                    } else {
+                        ExportState.error = message
+                        finish()
+                    }
                 }
-            },
-            onComplete = { path ->
-                ExportState.resultPath = path
-                ExportState.progress = 100
-                finish()
-                postCompletionNotification()
-            },
-            onFailure = { message ->
-                ExportState.error = message
+            )
+            if (ExportState.transformer == null &&
+                ExportState.error != null) {
                 finish()
             }
-        )
-        if (ExportState.transformer == null && ExportState.error != null) {
-            finish()
         }
+        attempt(project, retried720 = false)
         return START_NOT_STICKY
     }
 

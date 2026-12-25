@@ -5,6 +5,8 @@
         android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 2.4 in-app voiceover recording (runtime permission). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- 2.0 local-only guarantee: strip INTERNET even if a library
          manifest tries to merge it in. The app makes no network calls. -->
     <uses-permission android:name="android.permission.INTERNET"

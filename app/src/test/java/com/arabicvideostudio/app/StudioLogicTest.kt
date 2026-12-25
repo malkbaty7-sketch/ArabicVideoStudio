@@ -1242,4 +1242,117 @@ class StudioLogicTest {
             dir.deleteRecursively()
         }
     }
+
+    // ---------- 2.4 video engine + audio max ----------
+
+    @Test
+    fun renderModes_mapToSettings() {
+        val project = VideoProject(title = "p")
+        val fast = applyRenderMode(project, "fast")
+        assertEquals("720", fast.resolution); assertEquals(24, fast.fps)
+        assertEquals(4, fast.bitrateMbps)
+        val max = applyRenderMode(project, "max")
+        assertEquals("1080", max.resolution); assertEquals(16, max.bitrateMbps)
+        val balanced = applyRenderMode(project, "balanced")
+        assertEquals(8, balanced.bitrateMbps)
+        assertEquals("سريع", renderModeLabel("fast"))
+    }
+
+    @Test
+    fun renderHash_stableAndSensitive() {
+        val project = VideoProject(title = "p", updatedAt = 111,
+            scenes = listOf(Scene(title = "s", duration = 5)))
+        val same = project.copy(updatedAt = 999)
+        assertEquals(renderInputHash(project, listOf(10L)),
+            renderInputHash(same, listOf(10L)))
+        assertNotEquals(renderInputHash(project, listOf(10L)),
+            renderInputHash(project, listOf(11L)))
+        assertNotEquals(renderInputHash(project, listOf(10L)),
+            renderInputHash(project.copy(fps = 24), listOf(10L)))
+    }
+
+    @Test
+    fun sceneChangeSummary_counts() {
+        val a = Scene(id = "1", title = "a")
+        val b = Scene(id = "2", title = "b")
+        assertTrue(sceneChangeSummary(listOf(a), listOf(a))
+            .contains("لا تغيير"))
+        assertTrue(sceneChangeSummary(listOf(a), listOf(a, b))
+            .contains("أُضيف 1"))
+        assertTrue(sceneChangeSummary(listOf(a),
+            listOf(a.copy(duration = 9))).contains("تغيّر 1"))
+    }
+
+    @Test
+    fun etaSmoothingAndSpeed() {
+        assertEquals(10, smoothEtaSeconds(null, 10))
+        assertEquals(10, smoothEtaSeconds(10, null))
+        assertEquals(14, smoothEtaSeconds(10, 20))
+        assertEquals(2f, renderSpeedFactor(5000, 50, 20)!!, 0.001f)
+        assertNull(renderSpeedFactor(0, 50, 20))
+        assertTrue(estimateRenderSeconds(60, 1920, 1080, 30, "fast") <
+            estimateRenderSeconds(60, 1920, 1080, 30, "max"))
+    }
+
+    @Test
+    fun analyzePcm_peaksLoudnessSilenceClipping() {
+        val rate = 1000
+        // 0.5s silence, 1s tone at 0.5, 0.5s silence.
+        val samples = FloatArray(2000) { i ->
+            if (i in 500 until 1500) 0.5f else 0f }
+        val a = analyzePcm(samples, rate, buckets = 20)
+        assertEquals(2000L, a.durationMs)
+        assertEquals(-6.02, a.peakDb, 0.1)
+        assertTrue(a.rmsDb < a.peakDb)
+        assertEquals(0, a.clippingSamples)
+        assertEquals(500L, a.leadingSilenceMs)
+        assertEquals(500L, a.trailingSilenceMs)
+        assertEquals(20, a.peaks.size)
+        assertTrue(a.peaks.max() > 0.49f)
+        val clipped = analyzePcm(FloatArray(100) { 1f }, rate)
+        assertEquals(100, clipped.clippingSamples)
+        assertEquals(0.0, clipped.peakDb, 0.01)
+    }
+
+    @Test
+    fun normalizeGain_targetsMinusOneDbCapped() {
+        assertEquals(1f, normalizeGain(-96.0), 0.001f)
+        // -7 dB peak -> about x2 to reach -1 dB.
+        assertEquals(2f, normalizeGain(-7.02), 0.05f)
+        // Very quiet: capped at max gain, never into clipping math.
+        assertEquals(2f, normalizeGain(-40.0), 0.001f)
+        // Hot signal: gain below 1.
+        assertTrue(normalizeGain(0.0) < 1f)
+    }
+
+    @Test
+    fun fadeCurveAndDucking() {
+        assertEquals(0.25f, fadeCurveGain(0.25f, "linear"), 0.001f)
+        assertEquals(0.5f, fadeCurveGain(0.5f, "smooth"), 0.001f)
+        assertTrue(fadeCurveGain(0.25f, "smooth") < 0.25f)
+        assertEquals(0f, fadeCurveGain(0f, "smooth"), 0.001f)
+        assertEquals(1f, fadeCurveGain(1f, "smooth"), 0.001f)
+        assertEquals(0.35f, duckingGain(35), 0.001f)
+        assertEquals(1f, duckingGain(150), 0.001f)
+    }
+
+    @Test
+    fun serializeParse_24FieldsRoundTripAndOldDefaults() {
+        val project = VideoProject(title = "p", renderMode = "fast",
+            audioBitrateKbps = 192, fadeCurve = "linear",
+            duckingLevelPercent = 20, narrationTrimStartSec = 1.5f,
+            narrationTrimEndSec = 40f, narrationVolume = 1.4f)
+        val parsed = parseProjects(serializeProjects(listOf(project)))[0]
+        assertEquals("fast", parsed.renderMode)
+        assertEquals(192, parsed.audioBitrateKbps)
+        assertEquals("linear", parsed.fadeCurve)
+        assertEquals(20, parsed.duckingLevelPercent)
+        assertEquals(1.5f, parsed.narrationTrimStartSec, 0.001f)
+        assertEquals(1.4f, parsed.narrationVolume, 0.001f)
+        val old = parseProjects(
+            """[{"id":"1","title":"قديم","scenes":[]}]""")[0]
+        assertEquals("balanced", old.renderMode)
+        assertEquals(128, old.audioBitrateKbps)
+        assertEquals(35, old.duckingLevelPercent)
+    }
 }
