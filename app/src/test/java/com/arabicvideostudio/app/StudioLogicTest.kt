@@ -465,4 +465,29 @@ class StudioLogicTest {
         assertTrue(shouldUpdateNotification(1000, 1100, 100))
         assertFalse(shouldUpdateNotification(1000, 1100, null))
     }
+
+    @Test
+    fun editorSections_allLinkedInOrder() {
+        assertEquals(listOf("المشاهد", "الصوت", "الترجمة", "التصدير", "المعاينة"),
+            editorSections.map { it.label })
+        assertEquals(5, editorSections.distinct().size)
+    }
+
+    @Test
+    fun sectionForQcIssue_routesToFixLocation() {
+        assertEquals(EditorSection.SUBTITLES,
+            sectionForQcIssue("أخطاء في الترجمة"))
+        assertEquals(EditorSection.AUDIO,
+            sectionForQcIssue("لا يوجد صوت راوٍ"))
+        assertEquals(EditorSection.AUDIO,
+            sectionForQcIssue("الموسيقى أقصر من الفيديو"))
+        assertEquals(EditorSection.SCENES,
+            sectionForQcIssue("مشهد بلا وسائط"))
+    }
+
+    @Test
+    fun backTarget_editorReturnsHome() {
+        assertEquals(null, backTarget("project-1"))
+        assertEquals(null, backTarget(null))
+    }
 }

@@ -29,10 +29,13 @@ import android.widget.MediaController
 import android.widget.VideoView
 import java.io.File
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -46,10 +49,40 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.BrandingWatermark
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.SmartDisplay
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -59,6 +92,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -664,6 +700,70 @@ fun decodeDownsampled(context: Context, uriString: String, maxPx: Int): Bitmap? 
 // App shell
 // ---------------------------------------------------------------------------
 
+
+// ---------------------------------------------------------------------------
+// 1.3 navigation model: every editor section is reachable from the bottom
+// navigation bar and cross-linked from related screens (QC/validation ->
+// fix location, subtitles -> preview, preview -> export). Pure logic so
+// it is unit-testable without a device.
+// ---------------------------------------------------------------------------
+enum class EditorSection(val label: String) {
+    SCENES("المشاهد"), AUDIO("الصوت"), SUBTITLES("الترجمة"),
+    EXPORT("التصدير"), PREVIEW("المعاينة")
+}
+val editorSections: List<EditorSection> = EditorSection.entries
+fun sectionForQcIssue(issue: String): EditorSection = when {
+    issue.contains("ترجمة") -> EditorSection.SUBTITLES
+    issue.contains("صوت") || issue.contains("موسيقى") || issue.contains("راو") ->
+        EditorSection.AUDIO
+    else -> EditorSection.SCENES
+}
+fun backTarget(selectedProjectId: String?): String? =
+    if (selectedProjectId == null) null else null // editor -> home; home -> system
+
+@Composable
+fun SectionHeader(icon: ImageVector, title: String, subtitle: String = "") {
+    Row(verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer) {
+            Icon(icon, contentDescription = title,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(8.dp).size(24.dp))
+        }
+        Column {
+            Text(title, style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold)
+            if (subtitle.isNotBlank()) Text(subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, body: String,
+               actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    Card(Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.fillMaxWidth().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = title, modifier = Modifier.size(48.dp),
+                tint = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold)
+            Text(body, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (actionLabel != null && onAction != null)
+                Button(onClick = onAction) { Text(actionLabel) }
+        }
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -680,6 +780,15 @@ fun StudioApp() {
     var selectedId by remember { mutableStateOf<String?>(null) }
     var showNew by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf(EditorSection.SCENES) }
+    val systemDark = isSystemInDarkTheme()
+    var darkTheme by remember { mutableStateOf<Boolean?>(null) }
+    val snackbarHost = remember { SnackbarHostState() }
+    LaunchedEffect(notice) {
+        if (notice.isNotBlank()) { snackbarHost.showSnackbar(notice); notice = "" }
+    }
+    // System back: editor -> home (never exits the app from the editor).
+    BackHandler(enabled = selectedId != null) { selectedId = null }
     val selected = remember(projects, selectedId) {
         projects.firstOrNull { it.id == selectedId } }
 
@@ -712,12 +821,13 @@ fun StudioApp() {
         if (uri != null) {
             val p = projects.firstOrNull { it.id == selectedId }
             if (p != null) {
-                runCatching {
+                val ok = runCatching {
                     context.contentResolver.openOutputStream(uri)?.use {
                         it.write(projectToJson(p).toByteArray(Charsets.UTF_8))
-                    }
-                }
-                notice = "تم تصدير المشروع"
+                    } ?: error("no stream")
+                }.isSuccess
+                if (!ok) notice = "تعذر تصدير بيانات المشروع"
+                notice = "تم تصدير بيانات المشروع JSON"
             }
         }
     }
@@ -759,13 +869,47 @@ fun StudioApp() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFF80CBC4),
-        secondary = Color(0xFFFFCC80),
-        background = Color(0xFF101820),
-        surface = Color(0xFF1B2730)
-    )) {
+    val useDark = darkTheme ?: systemDark
+    MaterialTheme(
+        colorScheme = if (useDark) darkColorScheme(
+            primary = Color(0xFF7FD1C8), onPrimary = Color(0xFF00332E),
+            secondary = Color(0xFFFFCC80), tertiary = Color(0xFFB39DDB),
+            background = Color(0xFF0D141B), surface = Color(0xFF16212B),
+            surfaceVariant = Color(0xFF22303D),
+            primaryContainer = Color(0xFF14524C),
+            onPrimaryContainer = Color(0xFFC8F2EC)
+        ) else lightColorScheme(
+            primary = Color(0xFF00695C), secondary = Color(0xFF8D5A00),
+            tertiary = Color(0xFF5E35B1), background = Color(0xFFF6F1E7),
+            surface = Color(0xFFFFFBF2), surfaceVariant = Color(0xFFE9E0CF),
+            primaryContainer = Color(0xFFBFE9E1),
+            onPrimaryContainer = Color(0xFF00332E)
+        ),
+        shapes = Shapes(
+            small = RoundedCornerShape(10.dp),
+            medium = RoundedCornerShape(16.dp),
+            large = RoundedCornerShape(22.dp))
+    ) {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHost) },
+            bottomBar = {
+                if (selected != null) NavigationBar {
+                    editorSections.forEach { item ->
+                        NavigationBarItem(
+                            selected = section == item,
+                            onClick = { section = item },
+                            icon = { Icon(when (item) {
+                                EditorSection.SCENES -> Icons.Default.Timeline
+                                EditorSection.AUDIO -> Icons.Default.LibraryMusic
+                                EditorSection.SUBTITLES -> Icons.Default.Subtitles
+                                EditorSection.EXPORT -> Icons.Default.SmartDisplay
+                                EditorSection.PREVIEW -> Icons.Default.Visibility
+                            }, contentDescription = item.label) },
+                            label = { Text(item.label) })
+                    }
+                }
+            },
             topBar = {
                 TopAppBar(
                     title = { Text(if (selected == null) "استوديو الفيديو العربي" else selected.title) },
@@ -776,9 +920,15 @@ fun StudioApp() {
                             modifier = Modifier.padding(start = 16.dp))
                     },
                     actions = {
+                        IconButton(onClick = { darkTheme = !useDark }) {
+                            Icon(if (useDark) Icons.Default.LightMode
+                                else Icons.Default.DarkMode,
+                                contentDescription = if (useDark)
+                                    "الوضع الفاتح" else "الوضع الداكن")
+                        }
                         if (selected != null) IconButton(onClick = {
                             exportLauncher.launch("${selected.title.replace(" ", "_")}.json")
-                        }) { Icon(Icons.Default.Download, contentDescription = "تصدير") }
+                        }) { Icon(Icons.Default.FileDownload, contentDescription = "تصدير بيانات المشروع JSON") }
                     }
                 )
             },
@@ -805,10 +955,13 @@ fun StudioApp() {
                         }
                     },
                     onBackup = { backupLauncher.launch("arabic-video-studio-backup.json") },
-                    onRestore = { restoreLauncher.launch(arrayOf("application/json", "text/*")) })
+                    onRestore = { restoreLauncher.launch(arrayOf("application/json", "text/*")) },
+                    onNew = { showNew = true })
             } else {
                 ProjectEditor(
                     project = selected,
+                    section = section,
+                    onNavigate = { section = it },
                     modifier = Modifier.padding(padding),
                     onChange = { changed ->
                         persist(projects.map {
@@ -825,9 +978,11 @@ fun StudioApp() {
             onCreate = { p ->
                 persist(listOf(p) + projects)
                 selectedId = p.id
+                section = EditorSection.SCENES
                 showNew = false
             }
         )
+      }
     }
 }
 
@@ -835,8 +990,10 @@ fun StudioApp() {
 fun Dashboard(
     projects: List<VideoProject>, padding: PaddingValues, notice: String,
     onOpen: (String) -> Unit, onDelete: (String) -> Unit,
-    onDuplicate: (String) -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
+    onDuplicate: (String) -> Unit, onBackup: () -> Unit, onRestore: () -> Unit,
+    onNew: () -> Unit = {}
 ) {
+    var pendingDelete by remember { mutableStateOf<VideoProject?>(null) }
     var query by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf("recent") }
     val visible = remember(projects, query, sortMode) {
@@ -850,9 +1007,17 @@ fun Dashboard(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBackup, enabled = projects.isNotEmpty()) {
-                Text("نسخة احتياطية")
+                Icon(Icons.Default.Backup, contentDescription = "نسخة احتياطية")
+                Spacer(Modifier.width(6.dp)); Text("نسخة احتياطية")
             }
-            OutlinedButton(onClick = onRestore) { Text("استعادة نسخة") }
+            OutlinedButton(onClick = onRestore) {
+                Icon(Icons.Default.Restore, contentDescription = "استعادة نسخة")
+                Spacer(Modifier.width(6.dp)); Text("استعادة نسخة")
+            }
+            Button(onClick = onNew) {
+                Icon(Icons.Default.Add, contentDescription = "مشروع جديد")
+                Spacer(Modifier.width(6.dp)); Text("مشروع جديد")
+            }
         }
         if (notice.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
@@ -862,6 +1027,8 @@ fun Dashboard(
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(query, { query = it },
             label = { Text("بحث في المشاريع") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Default.Search,
+                contentDescription = "بحث") },
             modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("recent" to "الأحدث", "title" to "الاسم",
@@ -872,18 +1039,14 @@ fun Dashboard(
         }
         Spacer(Modifier.height(14.dp))
         if (visible.isEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.Movie, contentDescription = null,
-                        modifier = Modifier.size(44.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text(if (projects.isEmpty()) "لا توجد مشاريع بعد"
-                        else "لا نتائج مطابقة للبحث")
-                    Text("اضغط + لإنشاء مشروع أو جرّب قالبًا جاهزًا.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            EmptyState(Icons.Default.Movie,
+                if (projects.isEmpty()) "لا توجد مشاريع بعد"
+                else "لا نتائج مطابقة للبحث",
+                if (projects.isEmpty())
+                    "أنشئ مشروعك الأول أو ابدأ من قالب جاهز مثل «ملوك اليمن»."
+                else "جرّب كلمة بحث أخرى أو امسح البحث.",
+                actionLabel = if (projects.isEmpty()) "إنشاء مشروع" else "مسح البحث",
+                onAction = if (projects.isEmpty()) onNew else ({ query = "" }))
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(visible, key = { it.id }) { p ->
@@ -898,8 +1061,11 @@ fun Dashboard(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { onDuplicate(p.id) }) { Text("نسخ") }
-                            IconButton(onClick = { onDelete(p.id) }) {
+                            IconButton(onClick = { onDuplicate(p.id) }) {
+                                Icon(Icons.Default.ContentCopy,
+                                    contentDescription = "تكرار المشروع")
+                            }
+                            IconButton(onClick = { pendingDelete = p }) {
                                 Icon(Icons.Default.Delete, contentDescription = "حذف")
                             }
                         }
@@ -908,8 +1074,20 @@ fun Dashboard(
             }
         }
     }
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            icon = { Icon(Icons.Default.Warning,
+                contentDescription = "تأكيد الحذف") },
+            title = { Text("حذف المشروع؟") },
+            text = { Text("سيُحذف «${target.title}» من التطبيق. " +
+                "ملفات الوسائط الأصلية على هاتفك لا تُمس.") },
+            confirmButton = { TextButton(onClick = {
+                onDelete(target.id); pendingDelete = null }) { Text("حذف") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) {
+                Text("إلغاء") } })
+    }
 }
-
 
 @Composable
 fun ProjectThumbnail(project: VideoProject) {
@@ -1013,9 +1191,12 @@ fun ChoiceRow(label: String, options: List<Pair<String, String>>,
 @Composable
 fun ProjectEditor(
     project: VideoProject, modifier: Modifier = Modifier,
+    section: EditorSection = EditorSection.SCENES,
+    onNavigate: (EditorSection) -> Unit = {},
     onChange: (VideoProject) -> Unit
 ) {
     val context = LocalContext.current
+    var exportMessage by remember { mutableStateOf("") }
     val narrationPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -1049,6 +1230,7 @@ fun ProjectEditor(
                 }
             }.getOrNull()
             if (text != null) onChange(project.copy(subtitlesSrt = text))
+            else exportMessage = "تعذر قراءة ملف الترجمة"
         }
     }
     val srtExporter = rememberLauncherForActivityResult(
@@ -1060,7 +1242,6 @@ fun ProjectEditor(
         }
     }
 
-    var exportMessage by remember { mutableStateOf("") }
     var completedExportPath by remember { mutableStateOf<String?>(null) }
     var lastExportPath by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
@@ -1229,8 +1410,9 @@ fun ProjectEditor(
     }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("إعدادات المشروع", style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold)
+      if (section == EditorSection.SCENES) {
+        SectionHeader(Icons.Default.Tune, "إعدادات المشروع والمشاهد",
+            "الاسم والمنصة والأسلوب ونص التعليق، ثم الخط الزمني والمشاهد")
         val savedTime = remember(project.updatedAt) {
             if (project.updatedAt > 0) SimpleDateFormat("HH:mm:ss", Locale.US)
                 .format(Date(project.updatedAt)) else ""
@@ -1243,8 +1425,10 @@ fun ProjectEditor(
                 color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { undoScenes() }, enabled = undoStack.isNotEmpty()) {
+                Icon(Icons.Default.Restore, contentDescription = "تراجع")
                 Text("تراجع") }
             TextButton(onClick = { redoScenes() }, enabled = redoStack.isNotEmpty()) {
+                Icon(Icons.Default.RestartAlt, contentDescription = "إعادة")
                 Text("إعادة") }
         }
         OutlinedTextField(project.title, { onChange(project.copy(title = it)) },
@@ -1262,10 +1446,16 @@ fun ProjectEditor(
         OutlinedButton(onClick = {
             onChange(project.copy(narration = buildNarrationDraft(project)))
         }, enabled = project.scenes.isNotEmpty()) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = "مسودة تعليق")
+            Spacer(Modifier.width(6.dp))
             Text("مسودة تعليق من المشاهد (محلي)")
         }
         Spacer(Modifier.height(12.dp))
 
+      }
+      if (section == EditorSection.EXPORT) {
+        SectionHeader(Icons.Default.SmartDisplay, "التصدير",
+            "إعدادات الإخراج وإنتاج MP4 وتقرير الجودة")
         // ---- Export card (stage 9 settings + stage 10 QC) ----
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1332,7 +1522,10 @@ fun ProjectEditor(
                         exportMessage = "جارٍ إلغاء الإنتاج..."
                         ExportState.cancelRequested = true
                         ExportState.transformer?.cancel()
-                    }, modifier = Modifier.fillMaxWidth()) { Text("إلغاء الإنتاج") }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Warning, contentDescription = "إلغاء الإنتاج")
+                        Spacer(Modifier.width(6.dp)); Text("إلغاء الإنتاج")
+                    }
                 }
                 OutlinedButton(
                     onClick = {
@@ -1351,7 +1544,11 @@ fun ProjectEditor(
                     enabled = !exporting && project.scenes.any {
                         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("تصدير النسختين: 16:9 و9:16 بالتسلسل") }
+                ) {
+                    Icon(Icons.Default.AspectRatio, contentDescription = "تصدير النسختين")
+                    Spacer(Modifier.width(6.dp))
+                    Text("تصدير النسختين: 16:9 و9:16 بالتسلسل")
+                }
                 OutlinedButton(
                     onClick = {
                         val quick = quickExportPreset(project)
@@ -1370,7 +1567,11 @@ fun ProjectEditor(
                     enabled = !exporting && project.scenes.any {
                         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("تصدير سريع 720p (أخف على البطارية والحرارة)") }
+                ) {
+                    Icon(Icons.Default.Speed, contentDescription = "تصدير سريع")
+                    Spacer(Modifier.width(6.dp))
+                    Text("تصدير سريع 720p (أخف على البطارية والحرارة)")
+                }
                 if (exporting) {
                     Text("يُصدَّر الآن: $exportingTitle — يمكنك مغادرة التطبيق، " +
                         "ويظهر التقدم في الإشعارات مع زر إلغاء.",
@@ -1380,7 +1581,20 @@ fun ProjectEditor(
                 OutlinedButton(
                     onClick = { qcReport = buildQcReport(context, project) },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("تقرير ضبط الجودة قبل التصدير") }
+                ) {
+                    Icon(Icons.Default.FactCheck,
+                        contentDescription = "تقرير ضبط الجودة")
+                    Spacer(Modifier.width(6.dp))
+                    Text("تقرير ضبط الجودة قبل التصدير")
+                }
+                if (lastExportPath != null) OutlinedButton(
+                    onClick = { onNavigate(EditorSection.PREVIEW) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Visibility, contentDescription = "المعاينة")
+                    Spacer(Modifier.width(6.dp))
+                    Text("معاينة آخر فيديو مُنتج")
+                }
                 if (exportMessage.isNotBlank())
                     Text(exportMessage, style = MaterialTheme.typography.bodySmall)
             }
@@ -1409,7 +1623,13 @@ fun ProjectEditor(
                     }) { Text("متابعة التصدير") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingValidation = null }) { Text("إلغاء") }
+                    TextButton(onClick = {
+                        val target = sectionForQcIssue(
+                            validation.warnings.firstOrNull() ?: "")
+                        pendingValidation = null
+                        pendingBoth = false; pendingQuick = false
+                        onNavigate(target)
+                    }) { Text("إصلاح الآن") }
                 }
             )
         }
@@ -1424,10 +1644,25 @@ fun ProjectEditor(
                 },
                 confirmButton = {
                     TextButton(onClick = { qcReport = null }) { Text("حسنًا") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        qcReport = null; onNavigate(EditorSection.SCENES)
+                    }) { Text("إلى المشاهد للإصلاح") }
                 }
             )
         }
 
+      }
+      if (section == EditorSection.PREVIEW) {
+        SectionHeader(Icons.Default.Visibility, "المعاينة",
+            "آخر فيديو مُنتج من هذا المشروع")
+        if (lastExportPath == null || !File(lastExportPath!!).exists()) {
+            EmptyState(Icons.Default.SmartDisplay, "لا فيديو للمعاينة بعد",
+                "صدّر المشروع أولًا وستظهر المعاينة هنا مباشرة.",
+                actionLabel = "إلى التصدير",
+                onAction = { onNavigate(EditorSection.EXPORT) })
+        }
         // ---- Preview of last export (stage 10) ----
         val previewPath = lastExportPath
         if (previewPath != null && File(previewPath).exists()) {
@@ -1463,15 +1698,21 @@ fun ProjectEditor(
         }
         Spacer(Modifier.height(14.dp))
 
+      }
+      if (section == EditorSection.AUDIO) {
+        SectionHeader(Icons.Default.LibraryMusic, "استوديو الصوت",
+            "الراوي والموسيقى والمستويات والتلاشي والشعار")
         // ---- Audio studio (stage 7) ----
-        Text("استوديو الصوت", style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { narrationPicker.launch(arrayOf("audio/*")) }) {
+                Icon(Icons.Default.RecordVoiceOver, contentDescription = "التعليق الصوتي")
+                Spacer(Modifier.width(6.dp))
                 Text(if (project.narrationAudioUri.isBlank())
                     "اختيار التعليق الصوتي" else "تغيير التعليق الصوتي")
             }
             OutlinedButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }) {
+                Icon(Icons.Default.MusicNote, contentDescription = "الموسيقى")
+                Spacer(Modifier.width(6.dp))
                 Text(if (project.musicAudioUri.isBlank())
                     "اختيار الموسيقى" else "تغيير الموسيقى")
             }
@@ -1480,11 +1721,21 @@ fun ProjectEditor(
             OutlinedButton(
                 onClick = { toggleAudioPreview(project.narrationAudioUri, "narration") },
                 enabled = project.narrationAudioUri.isNotBlank()
-            ) { Text(if (previewLabel == "narration") "إيقاف/تشغيل الراوي" else "معاينة الراوي") }
+            ) {
+                Icon(if (previewLabel == "narration") Icons.Default.Pause
+                    else Icons.Default.PlayArrow, contentDescription = "معاينة الراوي")
+                Spacer(Modifier.width(6.dp))
+                Text(if (previewLabel == "narration") "إيقاف/تشغيل الراوي" else "معاينة الراوي")
+            }
             OutlinedButton(
                 onClick = { toggleAudioPreview(project.musicAudioUri, "music") },
                 enabled = project.musicAudioUri.isNotBlank()
-            ) { Text(if (previewLabel == "music") "إيقاف/تشغيل الموسيقى" else "معاينة الموسيقى") }
+            ) {
+                Icon(if (previewLabel == "music") Icons.Default.Pause
+                    else Icons.Default.PlayArrow, contentDescription = "معاينة الموسيقى")
+                Spacer(Modifier.width(6.dp))
+                Text(if (previewLabel == "music") "إيقاف/تشغيل الموسيقى" else "معاينة الموسيقى")
+            }
         }
         Text("مستوى صوت الراوي: ${(project.narrationVolume * 100).toInt()}٪",
             style = MaterialTheme.typography.bodySmall)
@@ -1545,6 +1796,8 @@ fun ProjectEditor(
             fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { watermarkPicker.launch(arrayOf("image/*")) }) {
+                Icon(Icons.Default.BrandingWatermark, contentDescription = "الشعار")
+                Spacer(Modifier.width(6.dp))
                 Text(if (project.watermarkUri.isBlank()) "اختيار صورة الشعار"
                     else "تغيير الشعار")
             }
@@ -1574,12 +1827,23 @@ fun ProjectEditor(
         }
         Spacer(Modifier.height(14.dp))
 
+      }
+      if (section == EditorSection.SUBTITLES) {
+        SectionHeader(Icons.Default.Subtitles, "استوديو الترجمة",
+            "أسطر SRT والحرق داخل الفيديو والمعاينة")
         // ---- Subtitles (stage 8) ----
         SubtitleSection(project, onChange,
+            onPreview = { onNavigate(EditorSection.PREVIEW) },
+            onNotice = { exportMessage = it },
             onImport = { srtImporter.launch(arrayOf("text/*", "application/x-subrip", "*/*")) },
             onExport = { srtExporter.launch("${project.title.replace(" ", "_")}.srt") })
         Spacer(Modifier.height(14.dp))
 
+        if (exportMessage.isNotBlank())
+            Text(exportMessage, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error)
+      }
+      if (section == EditorSection.SCENES) {
         // ---- Timeline (stage 6) ----
         val (totalSeconds, readyCount) = remember(project.scenes) {
             project.scenes.sumOf { it.duration } to project.scenes.count {
@@ -1728,6 +1992,13 @@ fun ProjectEditor(
             }
         }
         Spacer(Modifier.height(10.dp))
+        if (project.scenes.isEmpty()) {
+            EmptyState(Icons.Default.VideoLibrary, "لا مشاهد بعد",
+                "أضف أول مشهد واربط به صورة أو فيديو لبدء الإنتاج.",
+                actionLabel = "إضافة مشهد",
+                onAction = { updateScenes(listOf(Scene(title = "مشهد 1"))) })
+            Spacer(Modifier.height(10.dp))
+        }
         project.scenes.forEachIndexed { index, scene ->
           key(scene.id) {
             SceneCard(index + 1, scene, project,
@@ -1793,6 +2064,7 @@ fun ProjectEditor(
             }
         }
         Spacer(Modifier.height(30.dp))
+      }
     }
 }
 
@@ -1801,31 +2073,53 @@ fun SubtitleSection(
     project: VideoProject,
     onChange: (VideoProject) -> Unit,
     onImport: () -> Unit,
-    onExport: () -> Unit
+    onExport: () -> Unit,
+    onPreview: () -> Unit = {},
+    onNotice: (String) -> Unit = {}
 ) {
     val (cues, errors) = remember(project.subtitlesSrt) { parseSrt(project.subtitlesSrt) }
-    Text("استوديو الترجمة العربية SRT", style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onImport) { Text("استيراد SRT") }
+        OutlinedButton(onClick = onImport) {
+            Icon(Icons.Default.FileUpload, contentDescription = "استيراد SRT")
+            Spacer(Modifier.width(6.dp)); Text("استيراد SRT")
+        }
         OutlinedButton(onClick = onExport,
-            enabled = project.subtitlesSrt.isNotBlank()) { Text("تصدير SRT") }
+            enabled = project.subtitlesSrt.isNotBlank()) {
+            Icon(Icons.Default.FileDownload, contentDescription = "تصدير SRT")
+            Spacer(Modifier.width(6.dp)); Text("تصدير SRT")
+        }
         OutlinedButton(onClick = {
             val start = (cues.lastOrNull()?.endMs ?: 0L)
             val next = cues + SubtitleCue(start, start + 3000, "نص جديد")
             onChange(project.copy(subtitlesSrt = formatSrt(next)))
-        }) { Text("إضافة سطر") }
-    }
-    OutlinedButton(onClick = {
-        val totalSec = remember(project.scenes) {
-            project.scenes.sumOf { it.duration } }
-        val cues = narrationToCues(project.narration, totalSec)
-        if (cues.isNotEmpty()) {
-            onChange(project.copy(subtitlesSrt = formatSrt(cues)))
+        }) {
+            Icon(Icons.Default.Add, contentDescription = "إضافة سطر ترجمة")
+            Spacer(Modifier.width(6.dp)); Text("إضافة سطر")
         }
+    }
+    // 1.3 fix: total duration computed in composition, not inside onClick
+    // (remember() in a click lambda does not compile).
+    val totalSceneSec = remember(project.scenes) {
+        project.scenes.sumOf { it.duration } }
+    OutlinedButton(onClick = {
+        val generated = narrationToCues(project.narration, totalSceneSec)
+        if (generated.isNotEmpty()) {
+            onChange(project.copy(subtitlesSrt = formatSrt(generated)))
+            onNotice("وُلّدت ${generated.size} أسطر ترجمة؛ راجع توقيتها")
+        } else onNotice("تعذر توليد الترجمة: اكتب نص التعليق أولًا")
     }, enabled = project.narration.isNotBlank() &&
         project.scenes.isNotEmpty()) {
+        Icon(Icons.Default.AutoAwesome, contentDescription = "توليد الترجمة")
+        Spacer(Modifier.width(6.dp))
         Text("توليد الترجمة من نص التعليق (تقسيم جمل وتوقيت تقديري)")
+    }
+    OutlinedButton(onClick = onPreview) {
+        Icon(Icons.Default.Visibility, contentDescription = "معاينة الفيديو")
+        Spacer(Modifier.width(6.dp)); Text("إلى معاينة الفيديو")
+    }
+    if (cues.isEmpty()) {
+        EmptyState(Icons.Default.Subtitles, "لا أسطر ترجمة بعد",
+            "استورد ملف SRT أو ولّد الأسطر من نص التعليق أو أضف سطرًا يدويًا.")
     }
     if (errors.isNotEmpty()) {
         Text("أخطاء في الترجمة: " + errors.joinToString("؛ "),
@@ -1952,8 +2246,10 @@ fun SceneCard(
                 IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = "تحريك للأسفل")
                 }
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(if (expanded) "طيّ" else "فتح")
+                IconButton(onClick = { expanded = !expanded }) {
+                    Icon(if (expanded) Icons.Default.ExpandLess
+                        else Icons.Default.ExpandMore,
+                        contentDescription = if (expanded) "طيّ المشهد" else "فتح المشهد")
                 }
                 IconButton(onClick = onDelete) {
                     Icon(Icons.Default.Delete, contentDescription = "حذف المشهد")
@@ -1969,8 +2265,14 @@ fun SceneCard(
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onSplit,
-                        enabled = scene.duration >= 2) { Text("تقسيم المشهد") }
-                    OutlinedButton(onClick = onDuplicate) { Text("تكرار المشهد") }
+                        enabled = scene.duration >= 2) {
+                        Icon(Icons.Default.ContentCut, contentDescription = "تقسيم المشهد")
+                        Spacer(Modifier.width(6.dp)); Text("تقسيم المشهد")
+                    }
+                    OutlinedButton(onClick = onDuplicate) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = "تكرار المشهد")
+                        Spacer(Modifier.width(6.dp)); Text("تكرار المشهد")
+                    }
                 }
                 OutlinedTextField(scene.imagePrompt,
                     { onChange(scene.copy(imagePrompt = it)) },
@@ -1984,7 +2286,10 @@ fun SceneCard(
                     onChange(scene.copy(
                         imagePrompt = buildImagePrompt(project, scene),
                         videoPrompt = buildVideoPrompt(project, scene)))
-                }) { Text("توليد برومبتات محليًا") }
+                }) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = "توليد برومبتات")
+                    Spacer(Modifier.width(6.dp)); Text("توليد برومبتات محليًا")
+                }
                 OutlinedTextField(scene.notes, { onChange(scene.copy(notes = it)) },
                     label = { Text("ملاحظات الإنتاج") },
                     modifier = Modifier.fillMaxWidth(), minLines = 2)
@@ -2013,21 +2318,43 @@ fun SceneCard(
                     TextButton(onClick = {
                         onChange(scene.copy(brightness = 0f, contrast = 1f,
                             saturation = 1f))
-                    }) { Text("إعادة الفلاتر للوضع الطبيعي") }
+                    }) {
+                        Icon(Icons.Default.RestartAlt, contentDescription = "إعادة الفلاتر")
+                        Spacer(Modifier.width(6.dp))
+                        Text("إعادة الفلاتر للوضع الطبيعي")
+                    }
                 }
                 Text("الوسائط المرتبطة", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
+                        Icon(Icons.Default.AddPhotoAlternate,
+                            contentDescription = "إرفاق صورة")
+                        Spacer(Modifier.width(6.dp))
                         Text(if (scene.imageUri.isBlank()) "إرفاق صورة" else "تغيير الصورة")
                     }
                     OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }) {
+                        Icon(Icons.Default.VideoLibrary,
+                            contentDescription = "إرفاق فيديو")
+                        Spacer(Modifier.width(6.dp))
                         Text(if (scene.videoUri.isBlank()) "إرفاق فيديو" else "تغيير الفيديو")
                     }
                 }
-                if (scene.imageUri.isNotBlank())
+                if (scene.imageUri.isNotBlank()) Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = "الصورة مرفقة",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp))
                     Text("الصورة مرفقة", color = MaterialTheme.colorScheme.primary)
-                if (scene.videoUri.isNotBlank())
+                }
+                if (scene.videoUri.isNotBlank()) Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = "الفيديو مرفق",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp))
                     Text("الفيديو مرفق", color = MaterialTheme.colorScheme.primary)
+                }
                 if (scene.imageUri.isNotBlank() && scene.videoUri.isNotBlank()) {
                     Text("المشهد فيه صورة وفيديو؛ اختر ما يُستخدم في التصدير:",
                         style = MaterialTheme.typography.bodySmall)
