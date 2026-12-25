@@ -546,7 +546,7 @@ class ProjectStore(context: Context) {
     fun save(projects: List<VideoProject>) {
         val snapshot = projects
         writer.execute {
-            val json = serializeProjects(snapshot)
+            val json = timed("حفظ المشاريع") { serializeProjects(snapshot) }
             if (!shouldSaveProjects(lastSavedJson, json)) return@execute
             if (projectsIntegrityProblems(json).isNotEmpty()) return@execute
             val ok = atomicWriteText(mainFile, json)
@@ -991,10 +991,10 @@ val templateKinds = listOf(
  * proportionally to sentence length over [totalSeconds].
  */
 fun narrationToCues(text: String, totalSeconds: Int): List<SubtitleCue> {
-    val clean = text.replace("\n", " ").trim()
+    // 3.2: capped + single-pass split so huge narration never hangs UI.
+    val clean = capText(text).text.trim()
     if (clean.isBlank() || totalSeconds <= 0) return emptyList()
-    val sentences = clean.split(Regex("(?<=[.!؟?؛])\\s+"))
-        .map { it.trim() }.filter { it.isNotBlank() }
+    val sentences = splitSentencesFast(clean)
     if (sentences.isEmpty()) return emptyList()
     val totalChars = sentences.sumOf { it.length }.coerceAtLeast(1)
     val totalMs = totalSeconds * 1000L
@@ -3412,6 +3412,9 @@ fun ProjectEditor(
                         ExportState.resultPath = null
                         exporting = false
                         exportProgress = null
+                        // 3.2: real measured export duration for Settings.
+                        PerfLog.record("إنتاج الفيديو",
+                            System.currentTimeMillis() - exportStartedMs)
                         completedExportPath = path
                         lastExportPath = path
                         haptics.performIf(appSettings.haptics, 

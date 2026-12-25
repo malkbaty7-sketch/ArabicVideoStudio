@@ -1155,7 +1155,7 @@ fun SettingsControlCenter(
                             contentDescription = "محلي بالكامل",
                             tint = MaterialTheme.colorScheme.primary)
                         Column {
-                            Text("استوديو الفيديو العربي 3.1.0 — محلي ١٠٠٪",
+                            Text("استوديو الفيديو العربي 3.2.0 — محلي ١٠٠٪",
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodySmall)
                             Text("لا إنترنت ولا خوادم ولا حسابات؛ " +
@@ -1165,6 +1165,7 @@ fun SettingsControlCenter(
                                     .onSurfaceVariant)
                         }
                     }
+                    PerformanceSettingsCard()
                     CrossLinkButton(Icons.Default.Help,
                         "دليل الاستخدام (التعريف من جديد)",
                         onClick = onOpenGuide,

@@ -721,7 +721,7 @@ fun AudioMax24Card(
         }
         analyzing = kind
         Thread {
-            val result = analyzeAudioUri(context, uri)
+            val result = timed("تحليل الصوت") { analyzeAudioUri(context, uri) }
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 analyzing = ""
                 if (result == null) {

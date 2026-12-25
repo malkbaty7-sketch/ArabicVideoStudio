@@ -1541,4 +1541,93 @@ class StudioLogicTest {
         assertFalse(backupReminderDue(false, 0L, now, 1))
         assertTrue(backupReminderDue(true, 0L, now, 30))
     }
+
+    // ---------- 3.2 performance + compatibility ----------
+
+    @Test
+    fun classifyDevice_tiersAndTuning() {
+        assertEquals(DeviceTier.WEAK, classifyDevice(2048, false, 8, 30).tier)
+        assertEquals(DeviceTier.WEAK, classifyDevice(8192, true, 8, 30).tier)
+        assertEquals(DeviceTier.MEDIUM, classifyDevice(4096, false, 8, 30).tier)
+        assertEquals(DeviceTier.STRONG, classifyDevice(12288, false, 8, 34).tier)
+        assertEquals("720", classifyDevice(2048, false, 8, 30).recommendedResolution)
+        assertEquals(24, classifyDevice(2048, false, 8, 30).recommendedFps)
+    }
+
+    @Test
+    fun tuneProject_userChoiceWins() {
+        val weak = classifyDevice(2048, false, 8, 30)
+        val p = VideoProject(title = "x", resolution = "1080", fps = 30)
+        assertEquals("720", tuneProjectForDevice(p, weak, false).resolution)
+        assertEquals("1080", tuneProjectForDevice(p, weak, true).resolution)
+    }
+
+    @Test
+    fun fastText_singlePassHelpers() {
+        assertEquals(listOf("أول.", "ثانٍ؟", "ثالث"),
+            splitSentencesFast("أول. ثانٍ؟\nثالث"))
+        assertEquals(4, countWordsFast("  واحد اثنان   ثلاثة أربعة "))
+        val (out, n) = replaceCountedFast("باب باب باب", "باب", "نافذة")
+        assertEquals("نافذة نافذة نافذة", out); assertEquals(3, n)
+        assertTrue(capText("x".repeat(300_000)).truncated)
+        assertFalse(capText("قصير").truncated)
+    }
+
+    @Test
+    fun chunkingAndWorkersBounded() {
+        assertEquals(listOf(0..199, 200..399, 400..449), chunkRanges(450, 200))
+        assertTrue(needsChunking(500)); assertFalse(needsChunking(50))
+        assertEquals(4, boundedWorkers(8, 16))
+        assertEquals(2, boundedWorkers(2, 4))
+        assertEquals(1, boundedWorkers(0, 4))
+    }
+
+    @Test
+    fun apiGuards_bySdk() {
+        assertEquals("mediaProcessing", fgsTypeForSdk(35))
+        assertEquals("dataSync", fgsTypeForSdk(30))
+        assertEquals("none", fgsTypeForSdk(26))
+        assertFalse(mediaStoreRelativePathSupported(28))
+        assertTrue(mediaStoreRelativePathSupported(29))
+        assertTrue(notificationsPermissionNeeded(33))
+        assertFalse(notificationsPermissionNeeded(32))
+        assertTrue(hardwareAcceleratedFlagSupported(29))
+        assertTrue(mediaRecorderContextSupported(31))
+        assertTrue(playbackParamsSupported(26))
+    }
+
+    @Test
+    fun perfLog_capsAndFormats() {
+        PerfLog.clear()
+        repeat(60) { PerfLog.record("عملية $it", it.toLong(), it.toLong()) }
+        assertEquals(50, PerfLog.snapshot().size)
+        assertEquals("عملية 59", PerfLog.snapshot().first().label)
+        PerfLog.clear()
+        assertEquals("500 مللي ثانية", formatPerfMs(500))
+        assertTrue(formatPerfMs(2500).contains("ثانية"))
+    }
+
+    @Test
+    fun adaptiveWaveformStep_scales() {
+        val weak = classifyDevice(2048, false, 8, 30)
+        assertEquals(8, adaptiveWaveformStep(60, weak))
+        assertEquals(16, adaptiveWaveformStep(900, weak))
+        assertEquals(32, adaptiveWaveformStep(3600, weak))
+    }
+
+    @Test
+    fun oldProjectJson_migratesWithDefaults() {
+        // Minimal pre-1.0 shape: only id/title/platform/scenes basics.
+        val json = """[{"id":"p1","title":"قديم","platform":"YouTube 16:9",""" +
+            """"scenes":[{"id":"s1","title":"مشهد","duration":5}]}]"""
+        val parsed = parseProjects(json)
+        assertEquals(1, parsed.size)
+        assertEquals("قديم", parsed[0].title)
+        assertEquals(1, parsed[0].scenes.size)
+        assertEquals(5, parsed[0].scenes[0].duration)
+        // Round-trip keeps it valid (no data loss on upgrade).
+        val again = parseProjects(serializeProjects(parsed))
+        assertEquals("قديم", again[0].title)
+        assertTrue(projectsIntegrityProblems(serializeProjects(parsed)).isEmpty())
+    }
 }
