@@ -117,6 +117,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1242,12 +1243,107 @@ enum class EditorSection(val label: String) {
 val editorSections: List<EditorSection> = EditorSection.entries
 fun sectionForQcIssue(issue: String): EditorSection = when {
     issue.contains("ترجمة") -> EditorSection.SUBTITLES
-    issue.contains("صوت") || issue.contains("موسيقى") || issue.contains("راو") ->
-        EditorSection.AUDIO
+    issue.contains("صوت") || issue.contains("موسيقى") ||
+        issue.contains("راو") || issue.contains("شعار") ||
+        issue.contains("علامة مائية") -> EditorSection.AUDIO
+    issue.contains("مرمّز") || issue.contains("مساحة") ||
+        issue.contains("حجم تقديري") -> EditorSection.EXPORT
     else -> EditorSection.SCENES
 }
 fun backTarget(selectedProjectId: String?): String? =
     if (selectedProjectId == null) null else null // editor -> home; home -> system
+
+// ---------------------------------------------------------------------------
+// 2.2 interlinking pure logic (unit-tested): scene<->cue time mapping,
+// QC fix routing with scene selection, breadcrumb/summary labels.
+// ---------------------------------------------------------------------------
+
+/** Start second of each scene on the project timeline (cumulative). */
+fun sceneStartSeconds(scenes: List<Scene>): List<Int> {
+    var cursor = 0
+    return scenes.map { scene -> val start = cursor; cursor += scene.duration; start }
+}
+
+/** [startMs, endMs) of scene [index], or null when out of range. */
+fun sceneTimeRangeMs(scenes: List<Scene>, index: Int): Pair<Long, Long>? {
+    if (index !in scenes.indices) return null
+    val startSec = sceneStartSeconds(scenes)[index]
+    return startSec * 1000L to (startSec + scenes[index].duration) * 1000L
+}
+
+/** Scene containing [timeMs]; clamps to first/last scene, null if none. */
+fun sceneIndexAtTimeMs(scenes: List<Scene>, timeMs: Long): Int? {
+    if (scenes.isEmpty()) return null
+    if (timeMs <= 0L) return 0
+    var cursorMs = 0L
+    scenes.forEachIndexed { index, scene ->
+        cursorMs += scene.duration * 1000L
+        if (timeMs < cursorMs) return index
+    }
+    return scenes.lastIndex
+}
+
+/** Scene a subtitle cue belongs to (by its start time). */
+fun sceneIndexForCue(cue: SubtitleCue, scenes: List<Scene>): Int? =
+    sceneIndexAtTimeMs(scenes, cue.startMs)
+
+/** Indices of cues overlapping scene [index]'s time range. */
+fun cueIndicesForScene(cues: List<SubtitleCue>, scenes: List<Scene>,
+                       index: Int): List<Int> {
+    val range = sceneTimeRangeMs(scenes, index) ?: return emptyList()
+    return cues.indices.filter { i ->
+        cues[i].startMs < range.second && cues[i].endMs > range.first
+    }
+}
+
+/** Scene index named in a QC/validation issue ("المشهد ٣ ..." -> 2). */
+fun qcSceneIndex(issue: String): Int? {
+    val match = Regex("المشهد\\s+(\\d+)").find(issue) ?: return null
+    val number = match.groupValues[1].toIntOrNull() ?: return null
+    return if (number >= 1) number - 1 else null
+}
+
+/** Editor section that owns a media-bin entry kind. */
+fun sectionForMediaKind(kind: String): EditorSection = when (kind) {
+    "narration", "music", "watermark" -> EditorSection.AUDIO
+    else -> EditorSection.SCENES
+}
+
+/** Narration/scenes duration mismatch in seconds, null when close/unknown. */
+fun audioMismatchSeconds(trackSec: Int?, scenesSec: Int): Int? {
+    if (trackSec == null || scenesSec <= 0) return null
+    val diff = kotlin.math.abs(trackSec - scenesSec)
+    return if (diff > 2) diff else null
+}
+
+fun nextSection(section: EditorSection): EditorSection? =
+    editorSections.getOrNull(section.ordinal + 1)
+
+fun previousSection(section: EditorSection): EditorSection? =
+    editorSections.getOrNull(section.ordinal - 1)
+
+/** Breadcrumb label: home / project / current section. */
+fun breadcrumbLabel(projectTitle: String, section: EditorSection): String =
+    "المشاريع / ${projectTitle.ifBlank { "مشروع بلا عنوان" }} / ${section.label}"
+
+/** One-line editor summary chips (duration, scenes, ready media, platform). */
+fun projectSummaryLabels(project: VideoProject): List<String> {
+    val ready = project.scenes.count {
+        it.imageUri.isNotBlank() || it.videoUri.isNotBlank() }
+    return listOf(
+        formatDuration(project.scenes.sumOf { it.duration }),
+        "${project.scenes.size} مشاهد",
+        "$ready/${project.scenes.size} وسائط جاهزة",
+        project.platform)
+}
+
+/** Short description shown for each new-project template kind. */
+fun templateDescription(kind: String): String = when (kind) {
+    "muluk" -> "٦ مشاهد وثائقية 16:9 بهوك منارة وخاتمة، ثم يُفتح المحرر قسم المشاهد."
+    "shorts" -> "٤ مشاهد عمودية 9:16 سريعة مع حرق ترجمة، ثم يُفتح المحرر قسم المشاهد."
+    "education" -> "٤ مشاهد تعليمية 16:9 مع حرق ترجمة، ثم يُفتح المحرر قسم المشاهد."
+    else -> "مشروع فارغ تختار منصته وأسلوبه، ثم يُفتح المحرر قسم المشاهد."
+}
 
 @Composable
 fun SectionHeader(icon: ImageVector, title: String, subtitle: String = "") {
@@ -1301,6 +1397,148 @@ fun EmptyState(icon: ImageVector, title: String, body: String,
                     Text(actionLabel) }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// 2.2 cohesion system: one design language shared by every screen.
+// Gold/charcoal tokens, one card shape/border, one cross-link button,
+// one dialog title, one editor context header. Incremental extraction:
+// existing screens keep their layout, new/shared pieces use these.
+// ---------------------------------------------------------------------------
+val StudioCardShape = RoundedCornerShape(22.dp)
+val StudioInnerShape = RoundedCornerShape(18.dp)
+
+@Composable
+fun studioBorder(highlighted: Boolean = false): BorderStroke =
+    if (highlighted) BorderStroke(1.dp, StudioGold.copy(alpha = 0.55f))
+    else BorderStroke(1.dp,
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+/** Shared card: same shape, border and inner rhythm on every screen. */
+@Composable
+fun StudioCard(modifier: Modifier = Modifier, highlighted: Boolean = false,
+               content: @Composable ColumnScope.() -> Unit) {
+    Card(modifier.fillMaxWidth(), shape = StudioCardShape,
+        border = studioBorder(highlighted)) {
+        Column(Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content)
+    }
+}
+
+/** Shared contextual cross-link button (scene<->subtitles, audio->scenes…). */
+@Composable
+fun CrossLinkButton(icon: ImageVector, label: String,
+                    onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(onClick = onClick, shape = StudioInnerShape,
+        modifier = modifier.heightIn(min = 48.dp)) {
+        Icon(icon, contentDescription = label,
+            tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(6.dp))
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Shared dialog title: gold icon tile + bold title, same everywhere. */
+@Composable
+fun StudioDialogTitle(icon: ImageVector, title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
+            .background(goldBrush()), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = title, tint = StudioCharcoal,
+                modifier = Modifier.size(22.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, maxLines = 2,
+            overflow = TextOverflow.Ellipsis)
+    }
+}
+
+fun sectionIcon(section: EditorSection): ImageVector = when (section) {
+    EditorSection.SCENES -> Icons.Default.Timeline
+    EditorSection.AUDIO -> Icons.Default.LibraryMusic
+    EditorSection.SUBTITLES -> Icons.Default.Subtitles
+    EditorSection.EXPORT -> Icons.Default.SmartDisplay
+    EditorSection.PREVIEW -> Icons.Default.Visibility
+}
+
+/**
+ * 2.2 editor context header, identical at the top of every editor
+ * section: breadcrumb back to home, project summary chips, and a
+ * section chip row mirroring the bottom navigation.
+ */
+@Composable
+fun EditorContextHeader(project: VideoProject, section: EditorSection,
+                        onNavigate: (EditorSection) -> Unit,
+                        onBackHome: () -> Unit) {
+    StudioCard(highlighted = true) {
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(onClick = onBackHome,
+                modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.ArrowBack,
+                    contentDescription = "رجوع إلى قائمة المشاريع",
+                    tint = MaterialTheme.colorScheme.primary)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(breadcrumbLabel(project.title, section),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(project.title.ifBlank { "مشروع بلا عنوان" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            MetaChip(section.label, sectionIcon(section))
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            projectSummaryLabels(project).forEach { label ->
+                MetaChip(label, Icons.Default.Info)
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            editorSections.forEach { item ->
+                FilterChip(selected = section == item,
+                    onClick = { onNavigate(item) },
+                    label = { Text(item.label,
+                        fontWeight = if (section == item)
+                            FontWeight.Bold else FontWeight.Normal) },
+                    leadingIcon = { Icon(sectionIcon(item),
+                        contentDescription = item.label,
+                        modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = StudioGoldBright,
+                        selectedLabelColor = StudioCharcoal,
+                        selectedLeadingIconColor = StudioCharcoal))
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+/** Previous/next section footer: the workflow order is always visible. */
+@Composable
+fun EditorFooterNav(section: EditorSection,
+                    onNavigate: (EditorSection) -> Unit) {
+    val previous = previousSection(section)
+    val next = nextSection(section)
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (previous != null) CrossLinkButton(
+            sectionIcon(previous), "السابق: ${previous.label}",
+            onClick = { onNavigate(previous) },
+            modifier = Modifier.weight(1f))
+        if (next != null) CrossLinkButton(
+            sectionIcon(next), "التالي: ${next.label}",
+            onClick = { onNavigate(next) },
+            modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(24.dp))
 }
 
 class MainActivity : ComponentActivity() {
@@ -1514,13 +1752,8 @@ fun StudioApp() {
                         NavigationBarItem(
                             selected = section == item,
                             onClick = { section = item },
-                            icon = { Icon(when (item) {
-                                EditorSection.SCENES -> Icons.Default.Timeline
-                                EditorSection.AUDIO -> Icons.Default.LibraryMusic
-                                EditorSection.SUBTITLES -> Icons.Default.Subtitles
-                                EditorSection.EXPORT -> Icons.Default.SmartDisplay
-                                EditorSection.PREVIEW -> Icons.Default.Visibility
-                            }, contentDescription = item.label) },
+                            icon = { Icon(sectionIcon(item),
+                                contentDescription = item.label) },
                             label = { Text(item.label,
                                 fontWeight = if (section == item)
                                     FontWeight.Bold else FontWeight.Normal) },
@@ -1631,6 +1864,7 @@ fun StudioApp() {
                                 changed.copy(updatedAt = System.currentTimeMillis()) else it
                         })
                     },
+                    onBackHome = { selectedId = null },
                     dismissedHints = dismissedHints,
                     onDismissHint = { sec ->
                         ux.dismissHint(sec); dismissedHints = ux.dismissedHints() },
@@ -1669,7 +1903,7 @@ fun StudioApp() {
                 crashInfo = "" },
             icon = { Icon(Icons.Default.Warning,
                 contentDescription = "استرداد بعد عطل") },
-            title = { Text("استرداد بعد إغلاق غير متوقع") },
+            title = { StudioDialogTitle(Icons.Default.Warning, "استرداد بعد إغلاق غير متوقع") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("أُغلق التطبيق فجأة في المرة الماضية. مشاريعك " +
                 "محفوظة محليًا بحفظ ذري مع نسخة احتياطية، ولم يُفقد شيء " +
@@ -1691,7 +1925,9 @@ fun StudioApp() {
         if (showSettings) SettingsDialog(ux,
             onThemeMode = { themeMode = it; ux.themeMode = it },
             onResetHints = { ux.resetHints(); dismissedHints = emptySet() },
-            onDismiss = { showSettings = false })
+            onDismiss = { showSettings = false },
+            onOpenGuide = { showSettings = false
+                onboardingReopened = true; showOnboarding = true })
       }
     }
 }
@@ -1725,6 +1961,11 @@ fun OnboardingDialog(onFinish: () -> Unit) {
                                 RoundedCornerShape(50)))
                     }
                 }
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    editorSections.forEach { item ->
+                        MetaChip(item.label, sectionIcon(item)) }
+                }
                 Text("خطوة ${slide + 1} من ${onboardingSlides.size}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1745,7 +1986,8 @@ fun OnboardingDialog(onFinish: () -> Unit) {
 
 @Composable
 fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
-                   onResetHints: () -> Unit, onDismiss: () -> Unit) {
+                   onResetHints: () -> Unit, onDismiss: () -> Unit,
+                   onOpenGuide: () -> Unit = {}) {
     var theme by remember { mutableStateOf(ux.themeMode) }
     var platform by remember { mutableStateOf(ux.defaultPlatform) }
     var resolution by remember { mutableStateOf(ux.defaultResolution) }
@@ -1753,7 +1995,7 @@ fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Settings, contentDescription = "الإعدادات") },
-        title = { Text("الإعدادات") },
+        title = { StudioDialogTitle(Icons.Default.Settings, "الإعدادات") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1776,6 +2018,10 @@ fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
                     Spacer(Modifier.width(6.dp))
                     Text("إعادة إظهار النصائح الإرشادية")
                 }
+                CrossLinkButton(Icons.Default.Help,
+                    "دليل الاستخدام (التعريف من جديد)",
+                    onClick = onOpenGuide,
+                    modifier = Modifier.fillMaxWidth())
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer)) {
@@ -1800,7 +2046,7 @@ fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, contentDescription = "حول التطبيق")
                     Column {
-                        Text("استوديو الفيديو العربي 2.1.0",
+                        Text("استوديو الفيديو العربي 2.2.0",
                             fontWeight = FontWeight.Bold)
                         Text("إنتاج محلي كامل على الهاتف دون خادم. " +
                             "دليل الاستخدام الكامل في README_AR.md داخل المستودع، " +
@@ -1823,8 +2069,8 @@ fun Dashboard(
     onNew: () -> Unit = {}
 ) {
     var pendingDelete by remember { mutableStateOf<VideoProject?>(null) }
-    var query by remember { mutableStateOf("") }
-    var sortMode by remember { mutableStateOf("recent") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sortMode by rememberSaveable { mutableStateOf("recent") }
     val visible = remember(projects, query, sortMode) {
         filterAndSortProjects(projects, query, sortMode) }
     Column(Modifier.fillMaxSize().padding(padding)
@@ -1867,7 +2113,21 @@ fun Dashboard(
                     MetaChip("${projects.size} مشروع", Icons.Default.VideoLibrary)
                     MetaChip("${projects.sumOf { it.scenes.size }} مشهد",
                         Icons.Default.Timeline)
-                    MetaChip("إنتاج محلي", Icons.Default.SmartDisplay)
+                    MetaChip(formatDuration(projects.sumOf { project ->
+                        project.scenes.sumOf { it.duration } }),
+                        Icons.Default.Speed)
+                    MetaChip("إنتاج محلي ١٠٠٪", Icons.Default.CloudOff)
+                }
+                // 2.2 workflow strip: the whole app in one glance.
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    editorSections.forEachIndexed { index, item ->
+                        if (index > 0) Text("‹",
+                            color = StudioGoldBright,
+                            fontWeight = FontWeight.Bold)
+                        MetaChip(item.label, sectionIcon(item))
+                    }
                 }
             }
         }
@@ -2011,6 +2271,28 @@ fun Dashboard(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis)
+                                if (p.scenes.isNotEmpty()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    LinearProgressIndicator(
+                                        progress = { p.scenes.count {
+                                            it.imageUri.isNotBlank() ||
+                                                it.videoUri.isNotBlank()
+                                        }.toFloat() / p.scenes.size },
+                                        modifier = Modifier.fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(50)),
+                                        color = StudioGold,
+                                        trackColor = MaterialTheme
+                                            .colorScheme.surfaceVariant)
+                                }
+                            }
+                            IconButton(onClick = { onOpen(p.id) },
+                                modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.PlayArrow,
+                                    contentDescription =
+                                        "فتح محرر ${p.title}",
+                                    tint = MaterialTheme
+                                        .colorScheme.primary)
                             }
                             IconButton(onClick = { onDuplicate(p.id) },
                                 modifier = Modifier.size(48.dp)) {
@@ -2032,7 +2314,7 @@ fun Dashboard(
             onDismissRequest = { pendingDelete = null },
             icon = { Icon(Icons.Default.Warning,
                 contentDescription = "تأكيد الحذف") },
-            title = { Text("حذف المشروع؟") },
+            title = { StudioDialogTitle(Icons.Default.Warning, "حذف المشروع؟") },
             text = { Text("سيُحذف «${target.title}» من التطبيق. " +
                 "ملفات الوسائط الأصلية على هاتفك لا تُمس.") },
             confirmButton = { TextButton(onClick = {
@@ -2138,7 +2420,7 @@ fun NewProjectDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Movie,
             contentDescription = "مشروع جديد") },
-        title = { Text("إنشاء مشروع فيديو") },
+        title = { StudioDialogTitle(Icons.Default.Movie, "إنشاء مشروع فيديو") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2159,6 +2441,9 @@ fun NewProjectDialog(
                                 selectedLabelColor = StudioCharcoal))
                     }
                 }
+                Text(templateDescription(template),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (template == "blank") {
                 Text("المنصة")
                 Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -2238,6 +2523,7 @@ fun ProjectEditor(
     dismissedHints: Set<String> = emptySet(),
     onDismissHint: (EditorSection) -> Unit = {},
     onUndoNotice: (String, () -> Unit) -> Unit = { _, _ -> },
+    onBackHome: () -> Unit = {},
     onChange: (VideoProject) -> Unit
 ) {
     val context = LocalContext.current
@@ -2351,7 +2637,10 @@ fun ProjectEditor(
     var pendingQuick by remember { mutableStateOf(false) }
     var qcReport by remember { mutableStateOf<String?>(null) }
     var selectedSceneId by remember { mutableStateOf<String?>(null) }
-    var timelineZoom by remember { mutableStateOf(1f) }
+    // 2.2: expanded scenes hoisted so switching sections keeps them open.
+    var expandedSceneIds by remember(project.id) {
+        mutableStateOf<Set<String>>(emptySet()) }
+    var timelineZoom by rememberSaveable { mutableStateOf(1f) }
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var previewLabel by remember { mutableStateOf("") }
 
@@ -2558,9 +2847,32 @@ fun ProjectEditor(
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
+    // 2.2: one scroll state per section, hoisted above the section
+    // switch so each section keeps its scroll position when revisited.
+    val scenesScroll = rememberScrollState()
+    val audioScroll = rememberScrollState()
+    val subtitlesScroll = rememberScrollState()
+    val exportScroll = rememberScrollState()
+    val previewScroll = rememberScrollState()
+    val sectionScroll = when (section) {
+        EditorSection.SCENES -> scenesScroll
+        EditorSection.AUDIO -> audioScroll
+        EditorSection.SUBTITLES -> subtitlesScroll
+        EditorSection.EXPORT -> exportScroll
+        EditorSection.PREVIEW -> previewScroll
+    }
+    // 2.2 cross-link target: select + expand a scene, then show scenes.
+    fun openSceneAt(index: Int) {
+        project.scenes.getOrNull(index)?.let { target ->
+            selectedSceneId = target.id
+            expandedSceneIds = expandedSceneIds + target.id
+        }
+        onNavigate(EditorSection.SCENES)
+    }
     Box(modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+    Column(Modifier.fillMaxSize().verticalScroll(sectionScroll)
         .padding(horizontal = adaptiveScreenPadding(), vertical = 16.dp)) {
+      EditorContextHeader(project, section, onNavigate, onBackHome)
       // 1.4 first-visit contextual tip per section (dismissible, persisted)
       if (section.name !in dismissedHints) {
           sectionHints[section]?.let { hint ->
@@ -2874,13 +3186,41 @@ fun ProjectEditor(
                     Spacer(Modifier.width(6.dp))
                     Text("تقرير ضبط الجودة قبل التصدير")
                 }
-                if (lastExportPath != null) OutlinedButton(
-                    onClick = { onNavigate(EditorSection.PREVIEW) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                ) {
-                    Icon(Icons.Default.Visibility, contentDescription = "المعاينة")
-                    Spacer(Modifier.width(6.dp))
-                    Text("معاينة آخر فيديو مُنتج")
+                val donePath = lastExportPath
+                if (donePath != null) StudioCard(highlighted = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.CheckCircle,
+                            contentDescription = "آخر إنتاج جاهز",
+                            tint = MaterialTheme.colorScheme.primary)
+                        Text("آخر فيديو مُنتج جاهز للمعاينة والمشاركة",
+                            Modifier.weight(1f),
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            onNavigate(EditorSection.PREVIEW) },
+                            modifier = Modifier.heightIn(min = 52.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = StudioGoldBright,
+                                contentColor = StudioCharcoal)) {
+                            Icon(Icons.Default.Visibility,
+                                contentDescription = "معاينة آخر فيديو")
+                            Spacer(Modifier.width(6.dp))
+                            Text("معاينة آخر فيديو")
+                        }
+                        CrossLinkButton(Icons.Default.Share, "مشاركة",
+                            onClick = {
+                                if (!shareVideoFile(context,
+                                        File(donePath), project.title))
+                                    exportMessage = "تعذّرت المشاركة"
+                            })
+                        CrossLinkButton(Icons.Default.History, "سجل التصدير",
+                            onClick = {
+                                onNavigate(EditorSection.PREVIEW) })
+                    }
                 }
                 if (exportMessage.isNotBlank()) Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2900,11 +3240,35 @@ fun ProjectEditor(
                 onDismissRequest = { pendingValidation = null },
                 icon = { Icon(Icons.Default.FactCheck,
                     contentDescription = "فحص ما قبل التصدير") },
-                title = { Text("فحص ما قبل التصدير") },
+                title = { StudioDialogTitle(Icons.Default.FactCheck, "فحص ما قبل التصدير") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        validation.warnings.forEach { Text("• $it") }
+                        validation.warnings.forEach { warning ->
+                            Row(verticalAlignment =
+                                    Alignment.CenterVertically,
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(6.dp)) {
+                                Text("• $warning", Modifier.weight(1f),
+                                    style = MaterialTheme
+                                        .typography.bodySmall)
+                                TextButton(onClick = {
+                                    val target =
+                                        sectionForQcIssue(warning)
+                                    val sceneIndex =
+                                        qcSceneIndex(warning)
+                                    pendingValidation = null
+                                    pendingBoth = false
+                                    pendingQuick = false
+                                    if (target == EditorSection.SCENES &&
+                                        sceneIndex != null)
+                                        openSceneAt(sceneIndex)
+                                    else onNavigate(target)
+                                }, modifier = Modifier
+                                    .heightIn(min = 48.dp)) {
+                                    Text("إصلاح") }
+                            }
+                        }
                         Text("يمكن المتابعة، وسيُتخطى ما لا يمكن قراءته.")
                     }
                 },
@@ -2924,11 +3288,14 @@ fun ProjectEditor(
                 },
                 dismissButton = {
                     TextButton(onClick = {
-                        val target = sectionForQcIssue(
-                            validation.warnings.firstOrNull() ?: "")
+                        val first = validation.warnings.firstOrNull() ?: ""
+                        val target = sectionForQcIssue(first)
+                        val sceneIndex = qcSceneIndex(first)
                         pendingValidation = null
                         pendingBoth = false; pendingQuick = false
-                        onNavigate(target)
+                        if (target == EditorSection.SCENES &&
+                            sceneIndex != null) openSceneAt(sceneIndex)
+                        else onNavigate(target)
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("إصلاح الآن") }
                 }
@@ -2939,7 +3306,7 @@ fun ProjectEditor(
                 onDismissRequest = { qcReport = null },
                 icon = { Icon(Icons.Default.FactCheck,
                     contentDescription = "تقرير ضبط الجودة") },
-                title = { Text("تقرير ضبط الجودة") },
+                title = { StudioDialogTitle(Icons.Default.FactCheck, "تقرير ضبط الجودة") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text(report, style = MaterialTheme.typography.bodySmall)
@@ -2952,9 +3319,17 @@ fun ProjectEditor(
                 },
                 dismissButton = {
                     TextButton(onClick = {
-                        qcReport = null; onNavigate(EditorSection.SCENES)
+                        val firstIssue = report.lineSequence()
+                            .firstOrNull { it.startsWith("• ") }
+                            ?.removePrefix("• ") ?: ""
+                        qcReport = null
+                        val target = sectionForQcIssue(firstIssue)
+                        val sceneIndex = qcSceneIndex(firstIssue)
+                        if (target == EditorSection.SCENES &&
+                            sceneIndex != null) openSceneAt(sceneIndex)
+                        else onNavigate(target)
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("إلى المشاهد للإصلاح") }
+                        Text("إصلاح أول مشكلة") }
                 }
             )
         }
@@ -3063,6 +3438,20 @@ fun ProjectEditor(
                     }
                 }
             }
+        }
+        // 2.2 preview next steps: back to editing or export again.
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CrossLinkButton(Icons.Default.Timeline, "تعديل المشاهد",
+                onClick = { onNavigate(EditorSection.SCENES) })
+            CrossLinkButton(Icons.Default.LibraryMusic, "تعديل الصوت",
+                onClick = { onNavigate(EditorSection.AUDIO) })
+            CrossLinkButton(Icons.Default.Subtitles, "تعديل الترجمة",
+                onClick = { onNavigate(EditorSection.SUBTITLES) })
+            CrossLinkButton(Icons.Default.SmartDisplay,
+                "تصدير نسخة أخرى",
+                onClick = { onNavigate(EditorSection.EXPORT) })
         }
         // 2.0 export history (persisted, real files)
         Spacer(Modifier.height(14.dp))
@@ -3229,6 +3618,42 @@ fun ProjectEditor(
                 }
             }
         }
+        // 2.2: narration/scenes duration mismatch -> scenes fix link.
+        val audioScenesSec = project.scenes.sumOf { it.duration }
+        val narrationMismatch = audioMismatchSeconds(
+            narrationTrackMs?.let { (it / 1000).toInt() }, audioScenesSec)
+        if (narrationMismatch != null) {
+            Spacer(Modifier.height(10.dp))
+            StudioCard(highlighted = true) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Warning,
+                        contentDescription = "اختلاف مدة الراوي عن المشاهد",
+                        tint = MaterialTheme.colorScheme.error)
+                    Text("مدة الراوي تختلف عن مدة المشاهد " +
+                        "بنحو $narrationMismatch ثانية",
+                        Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Text("عند التصدير يُقصّ الأطول على مدة الفيديو. " +
+                    "راجع مدد المشاهد أو أعد تسجيل التعليق.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                CrossLinkButton(Icons.Default.Timeline,
+                    "مراجعة المشاهد ومددها",
+                    onClick = { onNavigate(EditorSection.SCENES) })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CrossLinkButton(Icons.Default.Timeline, "إلى المشاهد",
+                onClick = { onNavigate(EditorSection.SCENES) })
+            CrossLinkButton(Icons.Default.Subtitles, "إلى الترجمة",
+                onClick = { onNavigate(EditorSection.SUBTITLES) })
+            CrossLinkButton(Icons.Default.SmartDisplay, "إلى التصدير",
+                onClick = { onNavigate(EditorSection.EXPORT) })
+        }
         SubHeader(Icons.Default.Tune, "اختيار الملفات والمعاينة")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { narrationPicker.launch(arrayOf("audio/*")) },
@@ -3375,6 +3800,8 @@ fun ProjectEditor(
         // ---- Subtitles (stage 8) ----
         SubtitleSection(project, onChange,
             onPreview = { onNavigate(EditorSection.PREVIEW) },
+            onOpenScene = { index -> openSceneAt(index) },
+            onOpenScenes = { onNavigate(EditorSection.SCENES) },
             onNotice = { exportMessage = it },
             onImport = { srtImporter.launch(arrayOf("text/*", "application/x-subrip", "*/*")) },
             onExport = { srtExporter.launch("${project.title.replace(" ", "_")}.srt") })
@@ -3572,6 +3999,27 @@ fun ProjectEditor(
                     Text("المسطرة أعلى الكتل تُظهر ثانية بدء كل مشهد، والسهم الذهبي عند المشهد المحدد. اضغط كتلة لتحديد المشهد، واضغط مطولًا ثم اسحب لإعادة الترتيب. الأحمر بلا وسائط.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val selectedIndex = project.scenes.indexOfFirst {
+                        it.id == selectedSceneId }
+                    if (selectedIndex >= 0) {
+                        val range = sceneTimeRangeMs(
+                            project.scenes, selectedIndex)
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement =
+                                Arrangement.spacedBy(8.dp)) {
+                            MetaChip("المحدد: المشهد " +
+                                "${selectedIndex + 1} من " +
+                                formatDuration((range?.first ?: 0L)
+                                    .div(1000).toInt()) + " إلى " +
+                                formatDuration((range?.second ?: 0L)
+                                    .div(1000).toInt()),
+                                Icons.Default.PlayArrow)
+                            CrossLinkButton(Icons.Default.Subtitles,
+                                "ترجمة هذا المشهد",
+                                onClick = { onNavigate(
+                                    EditorSection.SUBTITLES) })
+                        }
+                    }
                     // 1.1 audio bars: narration/music span vs scene timeline
                     val narrationMs = remember(project.narrationAudioUri) {
                         mediaDurationMs(context, project.narrationAudioUri) }
@@ -3637,6 +4085,10 @@ fun ProjectEditor(
                 onAction = { updateScenes(listOf(Scene(title = "مشهد 1"))) })
             Spacer(Modifier.height(10.dp))
         }
+        val sceneStarts = remember(project.scenes) {
+            sceneStartSeconds(project.scenes) }
+        val sceneCues = remember(project.subtitlesSrt) {
+            parseSrt(project.subtitlesSrt).first }
         project.scenes.forEachIndexed { index, scene ->
           key(scene.id) {
             SceneCard(index + 1, scene, project,
@@ -3689,6 +4141,19 @@ fun ProjectEditor(
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onUndoNotice("حُذف ${scene.title}") {
                         onChange(project.copy(scenes = before)) }
+                },
+                startSec = sceneStarts.getOrElse(index) { 0 },
+                cueCount = cueIndicesForScene(
+                    sceneCues, project.scenes, index).size,
+                expanded = scene.id in expandedSceneIds,
+                onExpandedChange = { open ->
+                    expandedSceneIds = if (open)
+                        expandedSceneIds + scene.id
+                    else expandedSceneIds - scene.id
+                },
+                onOpenSubtitles = {
+                    selectedSceneId = scene.id
+                    onNavigate(EditorSection.SUBTITLES)
                 })
             Spacer(Modifier.height(10.dp))
           }
@@ -3748,6 +4213,16 @@ fun ProjectEditor(
                                     MaterialTheme.colorScheme.error
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1)
+                        }
+                        TextButton(onClick = {
+                            val sceneIndex = project.scenes
+                                .indexOfFirst { it.id == entry.sceneId }
+                            if (entry.sceneId != null && sceneIndex >= 0)
+                                openSceneAt(sceneIndex)
+                            else onNavigate(sectionForMediaKind(entry.kind))
+                        }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(if (entry.sceneId != null)
+                                "المشهد" else "الصوت")
                         }
                         TextButton(onClick = {
                             pendingRelink = entry
@@ -3830,10 +4305,19 @@ fun ProjectEditor(
                         Spacer(Modifier.width(6.dp)); Text("حفظ ملف")
                     }
                 }
+                val firstMissing = project.scenes.indexOfFirst {
+                    it.imageUri.isBlank() && it.videoUri.isBlank() }
+                if (firstMissing >= 0) CrossLinkButton(
+                    Icons.Default.Timeline,
+                    "أول مشهد بلا وسائط: المشهد ${firstMissing + 1}",
+                    onClick = { openSceneAt(firstMissing) })
+                else if (project.scenes.isNotEmpty()) MetaChip(
+                    "كل المشاهد جاهزة الوسائط", Icons.Default.CheckCircle)
             }
         }
         Spacer(Modifier.height(96.dp))
       }
+      EditorFooterNav(section, onNavigate)
     }
     // 2.1 floating add-scene action, always reachable while scrolling scenes.
     if (section == EditorSection.SCENES) FloatingActionButton(
@@ -3869,7 +4353,7 @@ fun TeleprompterDialog(text: String, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ملقّن القراءة — سجّل تعليقك") },
+        title = { StudioDialogTitle(Icons.Default.RecordVoiceOver, "ملقّن القراءة — سجّل تعليقك") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3921,10 +4405,23 @@ fun SubtitleSection(
     onImport: () -> Unit,
     onExport: () -> Unit,
     onPreview: () -> Unit = {},
-    onNotice: (String) -> Unit = {}
+    onNotice: (String) -> Unit = {},
+    // 2.2 cross-links: cue -> its scene; empty state -> scenes
+    onOpenScene: (Int) -> Unit = {},
+    onOpenScenes: () -> Unit = {}
 ) {
     val (cues, errors) = remember(project.subtitlesSrt) { parseSrt(project.subtitlesSrt) }
     var pendingCueDelete by remember { mutableStateOf<Int?>(null) }
+    // 2.2 cohesion: same summary-chip language as every other section.
+    Row(Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        MetaChip("${cues.size} سطر ترجمة", Icons.Default.Subtitles)
+        MetaChip("${project.scenes.size} مشاهد",
+            Icons.Default.Timeline)
+        MetaChip(if (project.subtitleBurnIn) "الحرق مفعّل"
+            else "الحرق غير مفعّل", Icons.Default.CheckCircle)
+    }
+    Spacer(Modifier.height(8.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onImport,
@@ -4011,7 +4508,9 @@ fun SubtitleSection(
     }
     if (cues.isEmpty()) {
         EmptyState(Icons.Default.Subtitles, "لا أسطر ترجمة بعد",
-            "استورد ملف SRT أو ولّد الأسطر من نص التعليق أو أضف سطرًا يدويًا.")
+            "استورد ملف SRT أو ولّد الأسطر من نص التعليق أو أضف سطرًا يدويًا.",
+            actionLabel = "إلى المشاهد ونص التعليق",
+            onAction = onOpenScenes)
     }
     if (errors.isNotEmpty()) {
         Text("أخطاء في الترجمة: " + errors.joinToString("؛ "),
@@ -4069,6 +4568,11 @@ fun SubtitleSection(
                     MetaChip("المدة " +
                         "${(cue.endMs - cue.startMs) / 1000.0}ث",
                         Icons.Default.Speed)
+                    val cueScene = sceneIndexForCue(cue, project.scenes)
+                    if (cueScene != null) CrossLinkButton(
+                        Icons.Default.Timeline,
+                        "المشهد ${cueScene + 1}",
+                        onClick = { onOpenScene(cueScene) })
                 }
                 OutlinedTextField(cue.text, { value ->
                     val updated = cues.toMutableList()
@@ -4083,7 +4587,7 @@ fun SubtitleSection(
             onDismissRequest = { pendingCueDelete = null },
             icon = { Icon(Icons.Default.Warning,
                 contentDescription = "تأكيد حذف سطر الترجمة") },
-            title = { Text("حذف سطر الترجمة؟") },
+            title = { StudioDialogTitle(Icons.Default.Warning, "حذف سطر الترجمة؟") },
             text = { Text("سيُحذف السطر ${cueIndex + 1} من الترجمة.") },
             confirmButton = { TextButton(onClick = {
                 onChange(project.copy(subtitlesSrt = formatSrt(
@@ -4189,11 +4693,16 @@ fun SceneCard(
     onSplit: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
     onApplyMotionToAll: () -> Unit = {},
     onApplyFilterToAll: () -> Unit = {},
-    onCopySettingsToAll: () -> Unit = {}
+    onCopySettingsToAll: () -> Unit = {},
+    // 2.2 cross-links + hoisted expansion (survives section switches)
+    startSec: Int = 0,
+    cueCount: Int = 0,
+    expanded: Boolean = false,
+    onExpandedChange: (Boolean) -> Unit = {},
+    onOpenSubtitles: () -> Unit = {}
 ) {
-    var expanded by remember(scene.id) { mutableStateOf(selected) }
     var confirmDelete by remember(scene.id) { mutableStateOf(false) }
-    LaunchedEffect(selected) { if (selected) expanded = true }
+    LaunchedEffect(selected) { if (selected) onExpandedChange(true) }
     val context = LocalContext.current
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri ->
@@ -4248,11 +4757,16 @@ fun SceneCard(
                             scene.videoUri.isNotBlank())
                             MetaChip("وسائط جاهزة", Icons.Default.CheckCircle)
                         else MetaChip("بلا وسائط", Icons.Default.Warning)
+                        MetaChip("يبدأ ${formatDuration(startSec)}",
+                            Icons.Default.Timeline)
+                        if (cueCount > 0)
+                            MetaChip("$cueCount سطر ترجمة",
+                                Icons.Default.Subtitles)
                         if (scene.status.isNotBlank())
                             MetaChip(scene.status, Icons.Default.Info)
                     }
                 }
-                IconButton(onClick = { expanded = !expanded },
+                IconButton(onClick = { onExpandedChange(!expanded) },
                     modifier = Modifier.size(48.dp)) {
                     Icon(if (expanded) Icons.Default.ExpandLess
                         else Icons.Default.ExpandMore,
@@ -4292,12 +4806,15 @@ fun SceneCard(
                     Spacer(Modifier.width(4.dp))
                     Text(if (scene.videoUri.isBlank()) "فيديو" else "تغيير الفيديو")
                 }
+                CrossLinkButton(Icons.Default.Subtitles,
+                    "الترجمة عند ${formatDuration(startSec)}",
+                    onClick = onOpenSubtitles)
             }
             if (confirmDelete) AlertDialog(
                 onDismissRequest = { confirmDelete = false },
                 icon = { Icon(Icons.Default.Warning,
                     contentDescription = "تأكيد حذف المشهد") },
-                title = { Text("حذف المشهد؟") },
+                title = { StudioDialogTitle(Icons.Default.Warning, "حذف المشهد؟") },
                 text = { Text("سيُحذف «${scene.title}» من المشروع، " +
                     "ويمكن التراجع فورًا من شريط الإشعار.") },
                 confirmButton = { TextButton(onClick = {

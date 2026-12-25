@@ -707,4 +707,132 @@ class StudioLogicTest {
         assertEquals(listOf("image", "video", "narration", "music",
             "watermark"), kinds)
     }
+
+    // ---------- 2.2 interlinking: scene <-> cue time mapping ----------
+
+    private fun threeScenes() = listOf(
+        Scene(title = "أ", duration = 8),
+        Scene(title = "ب", duration = 10),
+        Scene(title = "ج", duration = 5))
+
+    @Test
+    fun sceneStartSeconds_cumulative() {
+        assertEquals(listOf(0, 8, 18), sceneStartSeconds(threeScenes()))
+        assertTrue(sceneStartSeconds(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun sceneTimeRangeMs_bounds() {
+        assertEquals(0L to 8000L, sceneTimeRangeMs(threeScenes(), 0))
+        assertEquals(8000L to 18000L, sceneTimeRangeMs(threeScenes(), 1))
+        assertEquals(18000L to 23000L, sceneTimeRangeMs(threeScenes(), 2))
+        assertNull(sceneTimeRangeMs(threeScenes(), 3))
+        assertNull(sceneTimeRangeMs(threeScenes(), -1))
+    }
+
+    @Test
+    fun sceneIndexAtTimeMs_clampsAndBoundaries() {
+        val scenes = threeScenes()
+        assertEquals(0, sceneIndexAtTimeMs(scenes, 0))
+        assertEquals(0, sceneIndexAtTimeMs(scenes, 7999))
+        assertEquals(1, sceneIndexAtTimeMs(scenes, 8000))
+        assertEquals(2, sceneIndexAtTimeMs(scenes, 22999))
+        assertEquals(2, sceneIndexAtTimeMs(scenes, 999999))
+        assertEquals(0, sceneIndexAtTimeMs(scenes, -500))
+        assertNull(sceneIndexAtTimeMs(emptyList(), 1000))
+    }
+
+    @Test
+    fun cueSceneMapping_bothDirections() {
+        val scenes = threeScenes()
+        val cues = listOf(
+            SubtitleCue(1000, 3000, "أ"),
+            SubtitleCue(7000, 9000, "يعبر حد المشهد"),
+            SubtitleCue(10000, 12000, "ب"),
+            SubtitleCue(20000, 21000, "ج"))
+        assertEquals(0, sceneIndexForCue(cues[0], scenes))
+        assertEquals(1, sceneIndexForCue(cues[2], scenes))
+        assertEquals(2, sceneIndexForCue(cues[3], scenes))
+        // Overlapping cue belongs to both neighbouring scenes' ranges.
+        assertEquals(listOf(0, 1), cueIndicesForScene(cues, scenes, 0))
+        assertEquals(listOf(1, 2), cueIndicesForScene(cues, scenes, 1))
+        assertEquals(listOf(3), cueIndicesForScene(cues, scenes, 2))
+        assertTrue(cueIndicesForScene(cues, scenes, 9).isEmpty())
+    }
+
+    // ---------- 2.2 QC routing / media kind / mismatch ----------
+
+    @Test
+    fun sectionForQcIssue_routesToFixSection() {
+        assertEquals(EditorSection.SUBTITLES,
+            sectionForQcIssue("ترجمة: سطر بلا توقيت"))
+        assertEquals(EditorSection.AUDIO,
+            sectionForQcIssue("تعذّرت قراءة ملف الموسيقى"))
+        assertEquals(EditorSection.AUDIO,
+            sectionForQcIssue("مدة الراوي تختلف عن مدة المشاهد"))
+        assertEquals(EditorSection.AUDIO,
+            sectionForQcIssue("الشعار غير مقروء"))
+        assertEquals(EditorSection.EXPORT,
+            sectionForQcIssue("المساحة الحرة لا تكفي"))
+        assertEquals(EditorSection.SCENES,
+            sectionForQcIssue("المشهد 2 بلا صورة أو فيديو"))
+    }
+
+    @Test
+    fun qcSceneIndex_parsesSceneNumber() {
+        assertEquals(1, qcSceneIndex("المشهد 2 (المعركة) بلا وسائط"))
+        assertEquals(11, qcSceneIndex("المشهد 12: المقطع أقصر"))
+        assertNull(qcSceneIndex("لا يوجد تعليق صوتي"))
+        assertNull(qcSceneIndex("المشهد 0 غير صالح"))
+    }
+
+    @Test
+    fun sectionForMediaKind_ownsEntry() {
+        assertEquals(EditorSection.SCENES, sectionForMediaKind("image"))
+        assertEquals(EditorSection.SCENES, sectionForMediaKind("video"))
+        assertEquals(EditorSection.AUDIO, sectionForMediaKind("narration"))
+        assertEquals(EditorSection.AUDIO, sectionForMediaKind("music"))
+        assertEquals(EditorSection.AUDIO, sectionForMediaKind("watermark"))
+    }
+
+    @Test
+    fun audioMismatchSeconds_threshold() {
+        assertNull(audioMismatchSeconds(null, 60))
+        assertNull(audioMismatchSeconds(60, 0))
+        assertNull(audioMismatchSeconds(61, 60))
+        assertEquals(15, audioMismatchSeconds(75, 60))
+        assertEquals(15, audioMismatchSeconds(45, 60))
+    }
+
+    // ---------- 2.2 breadcrumb / summary / section order ----------
+
+    @Test
+    fun breadcrumbAndSummaryLabels() {
+        assertEquals("المشاريع / حلقة أبرهة / الصوت",
+            breadcrumbLabel("حلقة أبرهة", EditorSection.AUDIO))
+        assertEquals("المشاريع / مشروع بلا عنوان / المشاهد",
+            breadcrumbLabel("", EditorSection.SCENES))
+        val project = VideoProject(title = "p", scenes = listOf(
+            Scene(duration = 30, imageUri = "content://i"),
+            Scene(duration = 30)))
+        assertEquals(listOf("01:00", "2 مشاهد", "1/2 وسائط جاهزة",
+            "YouTube 16:9"), projectSummaryLabels(project))
+    }
+
+    @Test
+    fun sectionOrder_nextPrevious() {
+        assertEquals(EditorSection.AUDIO, nextSection(EditorSection.SCENES))
+        assertNull(nextSection(EditorSection.PREVIEW))
+        assertEquals(EditorSection.EXPORT,
+            previousSection(EditorSection.PREVIEW))
+        assertNull(previousSection(EditorSection.SCENES))
+        assertEquals(editorSections.size, 5)
+    }
+
+    @Test
+    fun templateDescription_coversAllKinds() {
+        templateKinds.forEach { (kind, _) ->
+            assertTrue(templateDescription(kind).isNotBlank()) }
+        assertTrue(templateDescription("muluk").contains("المشاهد"))
+    }
 }
