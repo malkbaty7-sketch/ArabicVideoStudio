@@ -227,7 +227,16 @@ data class Scene(
     // 3.4 generation state machine (empty = migrate from legacy status)
     val genState: String = "",
     val genPlatform: String = "",
-    val genSentAt: Long = 0L
+    val genSentAt: Long = 0L,
+    // 3.5 references + style lock (defaulted; old saves keep loading)
+    val needsCharacter: Boolean = false,
+    val refCharacterUri: String = "",
+    val refPlaceUri: String = "",
+    val refStyleUri: String = "",
+    val genSeed: String = "",
+    val genModel: String = "",
+    val genAspect: String = "",
+    val genDurationSec: Int = 0
 )
 
 data class VideoProject(
@@ -305,7 +314,15 @@ data class VideoProject(
     val voiceGate: Boolean = true,
     val voiceCompress: Boolean = true,
     val voiceDeEss: Boolean = false,
-    val voiceSegmentsJson: String = ""
+    val voiceSegmentsJson: String = "",
+    // 3.5 character references + style lock (defaulted)
+    val characterRefUrisJson: String = "",
+    val styleLock: String = "",
+    val colorPalette: String = "",
+    val eraEnvironment: String = "",
+    val forbiddenElements: String = "",
+    val projectSeed: String = "",
+    val genModelDefault: String = ""
 )
 
 fun serializeProjects(projects: List<VideoProject>): String {
@@ -333,7 +350,14 @@ fun serializeProjects(projects: List<VideoProject>): String {
                 .put("voicePreset", s.voicePreset)
                 .put("genState", s.genState)
                 .put("genPlatform", s.genPlatform)
-                .put("genSentAt", s.genSentAt))
+                .put("genSentAt", s.genSentAt)
+                .put("needsCharacter", s.needsCharacter)
+                .put("refCharacterUri", s.refCharacterUri)
+                .put("refPlaceUri", s.refPlaceUri)
+                .put("refStyleUri", s.refStyleUri)
+                .put("genSeed", s.genSeed).put("genModel", s.genModel)
+                .put("genAspect", s.genAspect)
+                .put("genDurationSec", s.genDurationSec))
         }
         arr.put(JSONObject().put("id", p.id).put("title", p.title)
             .put("platform", p.platform).put("style", p.style)
@@ -390,7 +414,14 @@ fun serializeProjects(projects: List<VideoProject>): String {
             .put("voiceGate", p.voiceGate)
             .put("voiceCompress", p.voiceCompress)
             .put("voiceDeEss", p.voiceDeEss)
-            .put("voiceSegmentsJson", p.voiceSegmentsJson))
+            .put("voiceSegmentsJson", p.voiceSegmentsJson)
+            .put("characterRefUrisJson", p.characterRefUrisJson)
+            .put("styleLock", p.styleLock)
+            .put("colorPalette", p.colorPalette)
+            .put("eraEnvironment", p.eraEnvironment)
+            .put("forbiddenElements", p.forbiddenElements)
+            .put("projectSeed", p.projectSeed)
+            .put("genModelDefault", p.genModelDefault))
     }
     return arr.toString()
 }
@@ -430,7 +461,15 @@ fun parseProjects(json: String?): List<VideoProject> {
                 voicePreset = x.optString("voicePreset"),
                 genState = x.optString("genState"),
                 genPlatform = x.optString("genPlatform"),
-                genSentAt = x.optLong("genSentAt", 0L)
+                genSentAt = x.optLong("genSentAt", 0L),
+                needsCharacter = x.optBoolean("needsCharacter", false),
+                refCharacterUri = x.optString("refCharacterUri"),
+                refPlaceUri = x.optString("refPlaceUri"),
+                refStyleUri = x.optString("refStyleUri"),
+                genSeed = x.optString("genSeed"),
+                genModel = x.optString("genModel"),
+                genAspect = x.optString("genAspect"),
+                genDurationSec = x.optInt("genDurationSec", 0).coerceIn(0, 600)
             )
         }
         VideoProject(
@@ -510,7 +549,14 @@ fun parseProjects(json: String?): List<VideoProject> {
             voiceGate = o.optBoolean("voiceGate", true),
             voiceCompress = o.optBoolean("voiceCompress", true),
             voiceDeEss = o.optBoolean("voiceDeEss", false),
-            voiceSegmentsJson = o.optString("voiceSegmentsJson")
+            voiceSegmentsJson = o.optString("voiceSegmentsJson"),
+            characterRefUrisJson = o.optString("characterRefUrisJson"),
+            styleLock = o.optString("styleLock"),
+            colorPalette = o.optString("colorPalette"),
+            eraEnvironment = o.optString("eraEnvironment"),
+            forbiddenElements = o.optString("forbiddenElements"),
+            projectSeed = o.optString("projectSeed"),
+            genModelDefault = o.optString("genModelDefault")
         )
     }
 }
@@ -711,6 +757,7 @@ fun buildImagePrompt(project: VideoProject, scene: Scene): String {
     val orientation = if (project.platform.contains("9:16")) "vertical 9:16" else "wide 16:9"
     return "${scene.title}, ${project.style}, $orientation, cinematic lighting, " +
         "rich detail, historical accuracy, no text, no watermark" +
+        styleLockSuffix(project) +
         if (scene.notes.isNotBlank()) ", ${scene.notes}" else ""
 }
 
@@ -724,7 +771,8 @@ fun buildVideoPrompt(project: VideoProject, scene: Scene): String {
         else -> "gentle camera movement"
     }
     return "${scene.title}, ${project.style}, $motionText, ${scene.duration} seconds, " +
-        "smooth motion, consistent characters and setting, no text, no watermark"
+        "smooth motion, consistent characters and setting, no text, no watermark" +
+        styleLockSuffix(project)
 }
 
 fun buildNarrationDraft(project: VideoProject): String {
@@ -833,6 +881,18 @@ fun buildPromptPack(project: VideoProject): String {
         sb.appendLine("== ورقة ثبات الشخصية (تُستخدم في كل مشهد) ==")
         sb.appendLine(sheet)
     }
+    val lockText = styleLockText(project)
+    if (lockText.isNotBlank()) {
+        sb.appendLine()
+        sb.appendLine("== قفل الأسلوب (يُحقن في كل برومبت) ==")
+        sb.appendLine(lockText)
+    }
+    val refList = referenceListText(project)
+    if (refList.isNotBlank()) {
+        sb.appendLine()
+        sb.appendLine("== الصور المرجعية (ارفعها للمنصة مع كل مشهد معني) ==")
+        sb.appendLine(refList)
+    }
     project.scenes.forEachIndexed { index, scene ->
         sb.appendLine()
         sb.appendLine("== المشهد ${index + 1}: ${scene.title} (${scene.duration}ث) ==")
@@ -847,9 +907,11 @@ fun buildPromptPack(project: VideoProject): String {
         sb.appendLine(scene.imagePrompt.ifBlank { buildImagePrompt(project, scene) })
         sb.appendLine("برومبت الفيديو:")
         sb.appendLine(scene.videoPrompt.ifBlank { buildVideoPrompt(project, scene) })
-        sb.appendLine("البرومبت السلبي: " +
-            "blurry, deformed hands, extra fingers, modern clothing, " +
-            "western elements, text, watermark, logo, low quality")
+        sb.appendLine("إعدادات التوليد: " + generationSettingsText(project, scene))
+        val sceneRefs = sceneReferenceText(project, scene)
+        if (sceneRefs.isNotBlank())
+            sb.appendLine("مراجع هذا المشهد: $sceneRefs")
+        sb.appendLine("البرومبت السلبي: " + negativePromptText(project))
         if (scene.notes.isNotBlank()) sb.appendLine("ملاحظات: ${scene.notes}")
     }
     if (project.narration.isNotBlank()) {
@@ -3703,7 +3765,11 @@ fun ProjectEditor(
                 { onChange(project.copy(characterVoiceNotes = it)) },
                 label = { Text("ملاحظات الصوت") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
+            CharacterReferencesRow(project, onChange,
+                onMessage = { exportMessage = it })
         }
+        Spacer(Modifier.height(8.dp))
+        StyleLockCard(project, onChange)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(project.narration, { onChange(project.copy(narration = it)) },
             label = { Text("نص التعليق الصوتي") }, modifier = Modifier.fillMaxWidth(),
@@ -6372,6 +6438,8 @@ fun SceneCard(
                 }
                 GenerationScenePanel(scene, onChange,
                     onMessage = { panelMessage = it })
+                SceneReferencesPanel(scene, onChange,
+                    onMessage = { panelMessage = it })
                 if (panelMessage.isNotBlank()) Text(panelMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error)
@@ -6431,6 +6499,23 @@ fun mediaBinEntries(project: VideoProject): List<MediaBinEntry> {
         "music", "الموسيقى", project.musicAudioUri)
     if (project.watermarkUri.isNotBlank()) entries += MediaBinEntry(
         "watermark", "الشعار", project.watermarkUri)
+    characterReferenceUris(project).forEachIndexed { i, uri ->
+        entries += MediaBinEntry("reference",
+            "مرجع شخصية ${i + 1} — مصدر: مرجعي/حالة: " +
+                if (project.scenes.any { it.needsCharacter })
+                    "مطلوب لمشاهد شخصية" else "محفوظ",
+            uri)
+    }
+    project.scenes.forEachIndexed { index, scene ->
+        listOf("شخصية" to scene.refCharacterUri,
+            "مكان" to scene.refPlaceUri,
+            "أسلوب" to scene.refStyleUri).forEach { (role, uri) ->
+            if (uri.isNotBlank()) entries += MediaBinEntry("reference",
+                "مشهد ${index + 1} — مرجع $role — مصدر: مرجعي/حالة: " +
+                    genStateLabel(effectiveGenState(scene)),
+                uri, scene.id)
+        }
+    }
     return entries
 }
 
@@ -6790,6 +6875,12 @@ fun validateExport(context: Context, project: VideoProject): ExportValidation {
     if (project.narrationAudioUri.isBlank() && project.musicAudioUri.isBlank()) {
         warnings += "لا يوجد تعليق صوتي ولا موسيقى؛ سيخرج الفيديو صامتًا."
     }
+    val missingRefs = scenesMissingCharacterReference(project)
+    if (missingRefs.isNotEmpty()) {
+        warnings += "مراجع: ${missingRefs.size} مشهد شخصية بلا صورة مرجعية " +
+            "(المشاهد ${missingRefs.joinToString("، ") { (it + 1).toString() }})؛ " +
+            "أرفق مرجع شخصية لثبات المظهر قبل التوليد."
+    }
     val approved = approvedSceneCount(project.scenes)
     if (approved < project.scenes.size) {
         warnings += "توليد: ${generationProgressLabel(project.scenes)}؛ " +
@@ -6817,6 +6908,8 @@ fun buildQcReport(context: Context, project: VideoProject): String {
         generationCounts(project.scenes).entries
             .filter { it.value > 0 }
             .joinToString("، ") { "${genStateLabel(it.key)} ${it.value}" })
+    sb.appendLine("المراجع وقفل الأسلوب: " + referenceReadinessLabel(project) +
+        if (project.styleLock.isNotBlank()) " — الأسلوب مقفل" else " — لا قفل أسلوب")
     sb.appendLine("الحركة: ${project.scenes.count { it.motion != "none" }} مشهد متحرك، " +
         "انتقالات تلاشي: ${project.scenes.count { it.transition == "fade" }}")
     val narrationMs = mediaDurationMs(context, project.narrationAudioUri)

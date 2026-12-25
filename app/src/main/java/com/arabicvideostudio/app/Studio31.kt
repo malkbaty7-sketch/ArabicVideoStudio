@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
@@ -343,7 +344,12 @@ data class AppSettings(
     // Accessibility
     val haptics: Boolean = true,
     val largerTouch: Boolean = false,
-    val reduceMotion: Boolean = false
+    val reduceMotion: Boolean = false,
+    // 3.5 generation defaults (new projects)
+    val defaultGenPlatform: String = "",
+    val defaultGenModel: String = "",
+    val defaultStyleLock: String = "",
+    val defaultForbiddenElements: String = ""
 )
 
 fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
@@ -421,6 +427,10 @@ fun serializeSettings(s: AppSettings): String {
         .put("exportHistoryLimit", n.exportHistoryLimit)
         .put("haptics", n.haptics).put("largerTouch", n.largerTouch)
         .put("reduceMotion", n.reduceMotion)
+        .put("defaultGenPlatform", n.defaultGenPlatform)
+        .put("defaultGenModel", n.defaultGenModel)
+        .put("defaultStyleLock", n.defaultStyleLock)
+        .put("defaultForbiddenElements", n.defaultForbiddenElements)
         .toString()
 }
 
@@ -481,7 +491,15 @@ fun parseSettings(json: String?): AppSettings? {
             "exportHistoryLimit", d.exportHistoryLimit),
         haptics = o.optBoolean("haptics", d.haptics),
         largerTouch = o.optBoolean("largerTouch", d.largerTouch),
-        reduceMotion = o.optBoolean("reduceMotion", d.reduceMotion)))
+        reduceMotion = o.optBoolean("reduceMotion", d.reduceMotion),
+        defaultGenPlatform = o.optString(
+            "defaultGenPlatform", d.defaultGenPlatform),
+        defaultGenModel = o.optString(
+            "defaultGenModel", d.defaultGenModel),
+        defaultStyleLock = o.optString(
+            "defaultStyleLock", d.defaultStyleLock),
+        defaultForbiddenElements = o.optString(
+            "defaultForbiddenElements", d.defaultForbiddenElements)))
 }
 
 /** Settings sections for the control centre + search + per-section reset. */
@@ -491,6 +509,7 @@ val settingsSections: List<Pair<String, String>> = listOf(
     "audio" to "الصوت الافتراضي",
     "subtitles" to "الترجمة الافتراضية",
     "scenes" to "المشاهد الافتراضية",
+    "generation" to "التوليد والمراجع وقفل الأسلوب",
     "storage" to "التخزين والنسخ الاحتياطي",
     "accessibility" to "إمكانية الوصول",
     "about" to "حول ودليل ونقل الإعدادات")
@@ -501,6 +520,7 @@ private val settingsKeywords: Map<String, String> = mapOf(
     "audio" to "صوت راوٍ موسيقى تلاشي خفض aac مستوى صوت شخصية طبقة سرعة معادل",
     "subtitles" to "ترجمة حرق موضع حجم لون أسلوب هورموزي",
     "scenes" to "مشهد مدة حركة انتقال زوم تلاشي",
+    "generation" to "توليد مرجع مراجع شخصية أسلوب قفل بذرة seed منصة نموذج ممنوعات",
     "storage" to "نسخ احتياطي تذكير سجل تصدير ذاكرة تنظيف تخزين",
     "accessibility" to "اهتزاز لمس حركة خط وصول",
     "about" to "حول دليل إصدار تصدير استيراد إعدادات إعادة ضبط")
@@ -545,6 +565,11 @@ fun resetSettingsSection(s: AppSettings, sectionId: String): AppSettings {
             defaultSceneDurationSec = d.defaultSceneDurationSec,
             defaultSceneMotion = d.defaultSceneMotion,
             defaultSceneTransition = d.defaultSceneTransition)
+        "generation" -> s.copy(
+            defaultGenPlatform = d.defaultGenPlatform,
+            defaultGenModel = d.defaultGenModel,
+            defaultStyleLock = d.defaultStyleLock,
+            defaultForbiddenElements = d.defaultForbiddenElements)
         "storage" -> s.copy(backupReminder = d.backupReminder,
             backupIntervalDays = d.backupIntervalDays,
             exportHistoryLimit = d.exportHistoryLimit)
@@ -573,7 +598,15 @@ fun applyAppSettingsToProject(project: VideoProject,
         voicePreset = s.defaultVoicePreset,
         voicePitch = s.defaultVoicePitch,
         voiceRate = s.defaultVoiceRate,
-        voiceEq = s.defaultVoiceEq)
+        voiceEq = s.defaultVoiceEq,
+        styleLock = s.defaultStyleLock,
+        forbiddenElements = s.defaultForbiddenElements,
+        genModelDefault = s.defaultGenModel,
+        scenes = project.scenes.map { scene ->
+            if (scene.genPlatform.isBlank() &&
+                s.defaultGenPlatform.isNotBlank())
+                scene.copy(genPlatform = s.defaultGenPlatform)
+            else scene })
     if (s.defaultSubtitleStyle != "custom")
         p = applySubtitleStylePreset(p, s.defaultSubtitleStyle)
     // The user's explicit subtitle choices sit on top of the preset base.
@@ -1106,6 +1139,38 @@ fun SettingsControlCenter(
                         "cut" to "قطع", "fade" to "تلاشٍ للأسود"),
                         settings.defaultSceneTransition) {
                         update(settings.copy(defaultSceneTransition = it)) }
+                }
+
+                if (sectionVisible("generation")) SettingsSectionCard(
+                    "generation", Icons.Default.AutoAwesome,
+                    "التوليد والمراجع وقفل الأسلوب",
+                    isOpen("generation"),
+                    onToggle = { expanded = if ("generation" in expanded)
+                        expanded - "generation" else expanded + "generation" },
+                    onReset = { pendingReset = "generation" }) {
+                    Text("تُطبَّق على كل مشروع جديد؛ المراجع والبذرة " +
+                        "لكل مشروع من بطاقة قفل الأسلوب في المشاهد.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(settings.defaultGenPlatform,
+                        { update(settings.copy(defaultGenPlatform = it)) },
+                        label = { Text("منصة التوليد الافتراضية") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true)
+                    OutlinedTextField(settings.defaultGenModel,
+                        { update(settings.copy(defaultGenModel = it)) },
+                        label = { Text("نموذج التوليد الافتراضي") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true)
+                    OutlinedTextField(settings.defaultStyleLock,
+                        { update(settings.copy(defaultStyleLock = it)) },
+                        label = { Text("قفل الأسلوب الافتراضي") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    OutlinedTextField(settings.defaultForbiddenElements,
+                        { update(settings.copy(
+                            defaultForbiddenElements = it)) },
+                        label = { Text("الممنوعات الافتراضية") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2)
                 }
 
                 if (sectionVisible("storage")) SettingsSectionCard(

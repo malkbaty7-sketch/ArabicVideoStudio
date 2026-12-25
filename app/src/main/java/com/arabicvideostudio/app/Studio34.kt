@@ -232,6 +232,16 @@ fun pendingPromptsText(project: VideoProject): String {
         sb.appendLine("== ورقة ثبات الشخصية ==")
         sb.appendLine(sheet)
     }
+    val lockText = styleLockText(project)
+    if (lockText.isNotBlank()) {
+        sb.appendLine("== قفل الأسلوب ==")
+        sb.appendLine(lockText)
+    }
+    val refList = referenceListText(project)
+    if (refList.isNotBlank()) {
+        sb.appendLine("== الصور المرجعية (ارفعها للمنصة) ==")
+        sb.appendLine(refList)
+    }
     pending.forEach { index ->
         val scene = project.scenes[index]
         sb.appendLine()
@@ -243,8 +253,12 @@ fun pendingPromptsText(project: VideoProject): String {
         sb.appendLine("برومبت الفيديو:")
         sb.appendLine(scene.videoPrompt.ifBlank {
             buildVideoPrompt(project, scene) })
-        if (scene.genPlatform.isNotBlank())
-            sb.appendLine("المنصة المقصودة: ${scene.genPlatform}")
+        sb.appendLine("إعدادات التوليد: " +
+            generationSettingsText(project, scene))
+        val sceneRefs = sceneReferenceText(project, scene)
+        if (sceneRefs.isNotBlank())
+            sb.appendLine("مراجع هذا المشهد: $sceneRefs")
+        sb.appendLine("البرومبت السلبي: " + negativePromptText(project))
     }
     return sb.toString()
 }
@@ -297,6 +311,17 @@ fun GenerationBoard(
                 modifier = Modifier.weight(1f))
             MetaChip(generationProgressLabel(project.scenes),
                 Icons.Default.CheckCircle)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(if (scenesMissingCharacterReference(project).isEmpty())
+                    Icons.Default.CheckCircle else Icons.Default.Warning,
+                contentDescription = "جاهزية المراجع",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp))
+            Text(referenceReadinessLabel(project),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (project.scenes.isNotEmpty()) {
             LinearProgressIndicator(
@@ -400,7 +425,9 @@ fun GenerationBoard(
                             style = MaterialTheme.typography.bodyMedium)
                         Text("${genStateLabel(task.state)} · مهمة ${task.kind}" +
                             if (scene.genPlatform.isNotBlank())
-                                " · ${scene.genPlatform}" else "",
+                                " · ${scene.genPlatform}" else "" +
+                            if (!sceneReferenceReady(project, scene))
+                                " · مرجع شخصية ناقص" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant)

@@ -1802,4 +1802,132 @@ class StudioLogicTest {
         assertTrue(qcCheckResults(project).any {
             it.first.contains("معتمدة توليديًا") && !it.second })
     }
+
+    @Test
+    fun references_capRolesAndReadiness() {
+        var project = VideoProject(title = "ملوك اليمن", scenes = listOf(
+            Scene(id = "a", needsCharacter = true),
+            Scene(id = "b")))
+        assertEquals(listOf(0), scenesMissingCharacterReference(project))
+        assertFalse(sceneReferenceReady(project, project.scenes[0]))
+        assertTrue(sceneReferenceReady(project, project.scenes[1]))
+        repeat(4) { i ->
+            project = projectWithCharacterReference(
+                project, "file:///ref$i.jpg")!! }
+        assertEquals(4, characterReferenceUris(project).size)
+        assertEquals(null, projectWithCharacterReference(
+            project, "file:///extra.jpg"))
+        assertTrue(scenesMissingCharacterReference(project).isEmpty())
+        assertTrue(referenceReadinessLabel(project).contains("جاهزة"))
+        val scene = sceneWithReference(project.scenes[0],
+            "place", "file:///place.jpg")
+        assertEquals("file:///place.jpg",
+            sceneReferenceUri(scene, "place"))
+        assertEquals("مكان", referenceRoleLabel("place"))
+        project = projectWithoutCharacterReference(
+            project, "file:///ref0.jpg")
+        assertEquals(3, characterReferenceUris(project).size)
+        assertEquals(emptyList<String>(), parseUriListJson("broken"))
+    }
+
+    @Test
+    fun styleLock_injectsIntoPromptsAndNegative() {
+        val project = VideoProject(title = "حلقة",
+            styleLock = "yemeni cinematic gold",
+            colorPalette = "sand and bronze",
+            eraEnvironment = "ancient Yemen",
+            forbiddenElements = "cars, neon",
+            scenes = listOf(Scene(title = "هوك")))
+        val image = buildImagePrompt(project, project.scenes[0])
+        assertTrue(image.contains("locked style"))
+        assertTrue(image.contains("yemeni cinematic gold"))
+        assertTrue(buildVideoPrompt(project, project.scenes[0])
+            .contains("ancient Yemen"))
+        assertTrue(negativePromptText(project).contains("cars, neon"))
+        assertTrue(styleLockText(project).contains("قفل") ||
+            styleLockText(project).contains("الأسلوب المقفل"))
+        assertEquals("", styleLockSuffix(VideoProject(title = "x")))
+    }
+
+    @Test
+    fun generationSettings_sceneOverridesProject() {
+        val project = VideoProject(title = "حلقة",
+            platform = "Shorts 9:16", projectSeed = "42",
+            genModelDefault = "model-a",
+            scenes = listOf(
+                Scene(id = "a", duration = 5),
+                Scene(id = "b", duration = 8, genSeed = "7",
+                    genModel = "model-b", genAspect = "1:1",
+                    genDurationSec = 10, genPlatform = "Pavo")))
+        assertEquals("42", effectiveSeed(project, project.scenes[0]))
+        assertEquals("7", effectiveSeed(project, project.scenes[1]))
+        assertEquals("model-a",
+            effectiveGenModel(project, project.scenes[0]))
+        assertEquals("9:16",
+            effectiveGenAspect(project, project.scenes[0]))
+        assertEquals("1:1",
+            effectiveGenAspect(project, project.scenes[1]))
+        assertEquals(5, effectiveGenDurationSec(project.scenes[0]))
+        assertEquals(10, effectiveGenDurationSec(project.scenes[1]))
+        val text = generationSettingsText(project, project.scenes[1])
+        assertTrue(text.contains("Pavo") && text.contains("seed: 7"))
+    }
+
+    @Test
+    fun references_persistAndPackAndMediaBin() {
+        val project = VideoProject(title = "ملوك اليمن",
+            characterName = "إفريقيس",
+            characterRefUrisJson = uriListToJson(
+                listOf("file:///face.jpg")),
+            styleLock = "golden documentary",
+            projectSeed = "99",
+            scenes = listOf(Scene(id = "a", title = "هوك",
+                needsCharacter = true,
+                refPlaceUri = "file:///palace.jpg",
+                genSeed = "5", genModel = "m1")))
+        val parsed = parseProjects(
+            serializeProjects(listOf(project)))[0]
+        assertEquals(listOf("file:///face.jpg"),
+            characterReferenceUris(parsed))
+        assertEquals("golden documentary", parsed.styleLock)
+        assertEquals("99", parsed.projectSeed)
+        assertTrue(parsed.scenes[0].needsCharacter)
+        assertEquals("file:///palace.jpg",
+            parsed.scenes[0].refPlaceUri)
+        val pack = buildPromptPack(parsed)
+        assertTrue(pack.contains("character-reference-1.jpg"))
+        assertTrue(pack.contains("scene-1-place-reference.jpg"))
+        assertTrue(pack.contains("seed: 5"))
+        assertTrue(pack.contains("قفل الأسلوب"))
+        assertTrue(pendingPromptsText(parsed)
+            .contains("الصور المرجعية"))
+        val bin = mediaBinEntries(parsed)
+        assertTrue(bin.any { it.kind == "reference" &&
+            it.label.contains("مرجع شخصية") })
+        assertTrue(bin.any { it.kind == "reference" &&
+            it.label.contains("مرجع مكان") })
+    }
+
+    @Test
+    fun settings_generationDefaultsApplyToNewProject() {
+        val settings = AppSettings(defaultGenPlatform = "Pavo",
+            defaultGenModel = "m1", defaultStyleLock = "locked",
+            defaultForbiddenElements = "cars")
+        val project = applyAppSettingsToProject(
+            VideoProject(title = "جديد",
+                scenes = listOf(Scene(title = "أ"),
+                    Scene(title = "ب", genPlatform = "Other"))),
+            settings)
+        assertEquals("locked", project.styleLock)
+        assertEquals("cars", project.forbiddenElements)
+        assertEquals("m1", project.genModelDefault)
+        assertEquals("Pavo", project.scenes[0].genPlatform)
+        assertEquals("Other", project.scenes[1].genPlatform)
+        val parsed = parseSettings(serializeSettings(settings))!!
+        assertEquals("Pavo", parsed.defaultGenPlatform)
+        assertEquals("locked", parsed.defaultStyleLock)
+        assertEquals("", resetSettingsSection(
+            settings, "generation").defaultGenPlatform)
+        assertTrue(settingsSectionMatches("generation", "بذرة"))
+    }
 }
