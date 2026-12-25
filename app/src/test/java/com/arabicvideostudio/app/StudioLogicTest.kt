@@ -556,4 +556,155 @@ class StudioLogicTest {
         assertEquals(editorSections.toSet(), sectionHints.keys)
         assertTrue(sectionHints.values.all { it.isNotBlank() })
     }
+
+    // ---------- 2.0 real-app logic ----------
+
+    @Test
+    fun estimateExportBytes_explicitBitrate() {
+        // 8 Mbps video + 128 kbps audio, 10 s
+        assertEquals((8_000_000L + 128_000L) * 10 / 8,
+            estimateExportBytes(10, 8, 1920, 1080, 30))
+    }
+
+    @Test
+    fun estimateExportBytes_autoScalesWithPixels() {
+        val hd = estimateExportBytes(60, 0, 1920, 1080, 30)
+        val sd = estimateExportBytes(60, 0, 1280, 720, 30)
+        assertTrue(hd > sd)
+        assertTrue(sd > 0)
+    }
+
+    @Test
+    fun formatBytes_units() {
+        assertEquals("512 بايت", formatBytes(512))
+        assertTrue(formatBytes(2048).contains("KB"))
+        assertTrue(formatBytes(5L * 1024 * 1024).contains("MB"))
+        assertTrue(formatBytes(3L * 1024 * 1024 * 1024).contains("GB"))
+        assertEquals("غير معروف", formatBytes(-1))
+    }
+
+    @Test
+    fun speakingEstimate_arabicRate() {
+        val words135 = (1..135).joinToString(" ") { "كلمة" }
+        assertEquals(135, countWords(words135))
+        assertEquals(60, estimateSpeakingSeconds(words135))
+        assertEquals(0, estimateSpeakingSeconds(""))
+        assertTrue(estimateSpeakingSeconds("كلمة واحدة") >= 1)
+    }
+
+    @Test
+    fun nudgeCues_shiftsAndClamps() {
+        val cues = listOf(SubtitleCue(1000, 3000, "أ"), SubtitleCue(4000, 5000, "ب"))
+        val forward = nudgeCues(cues, 500)
+        assertEquals(1500L, forward[0].startMs)
+        assertEquals(3500L, forward[0].endMs)
+        val back = nudgeCues(cues, -5000)
+        assertEquals(0L, back[0].startMs)
+        assertEquals(2000L, back[0].endMs) // duration preserved
+    }
+
+    @Test
+    fun replaceCounted_textAndCues() {
+        val (text, count) = replaceTextCounted("ملك ملك ملك", "ملك", "سلطان")
+        assertEquals("سلطان سلطان سلطان", text)
+        assertEquals(3, count)
+        assertEquals(0, replaceTextCounted("نص", "غير موجود", "x").second)
+        val cues = listOf(SubtitleCue(0, 1000, "أبرهة ذو المنار"),
+            SubtitleCue(1000, 2000, "أبرهة"))
+        val (updated, cueCount) = replaceInCues(cues, "أبرهة", "الملك أبرهة")
+        assertEquals(2, cueCount)
+        assertEquals("الملك أبرهة ذو المنار", updated[0].text)
+    }
+
+    @Test
+    fun integrity_healthyAndCorrupt() {
+        val project = templateProject("muluk", "اختبار")
+        assertTrue(projectsIntegrityProblems(
+            serializeProjects(listOf(project))).isEmpty())
+        assertTrue(projectsIntegrityProblems("{broken").isNotEmpty())
+        val dup = listOf(project, project)
+        assertTrue(projectsIntegrityProblems(
+            serializeProjects(dup)).isNotEmpty())
+    }
+
+    @Test
+    fun atomicWrite_replacesAndBacksUp() {
+        val dir = java.io.File.createTempFile("studio", "dir")
+        dir.delete(); dir.mkdirs()
+        try {
+            val target = java.io.File(dir, "projects.json")
+            assertTrue(atomicWriteText(target, "one"))
+            assertEquals("one", target.readText())
+            assertTrue(atomicWriteText(target, "two"))
+            assertEquals("two", target.readText())
+            assertEquals("one",
+                java.io.File(dir, "projects.json.bak").readText())
+            assertFalse(java.io.File(dir, "projects.json.tmp").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun sceneNewFields_roundTripAndDefaults() {
+        val scene = Scene(title = "م", trimStartSec = 3.5f,
+            videoVolume = 0.4f, muteVideoAudio = true,
+            focusX = 0.2f, focusY = 0.8f)
+        val project = VideoProject(title = "p", scenes = listOf(scene))
+        val parsed = parseProjects(serializeProjects(listOf(project))).first()
+        val s = parsed.scenes.first()
+        assertEquals(3.5f, s.trimStartSec, 0.001f)
+        assertEquals(0.4f, s.videoVolume, 0.001f)
+        assertTrue(s.muteVideoAudio)
+        assertEquals(0.2f, s.focusX, 0.001f)
+        assertEquals(0.8f, s.focusY, 0.001f)
+        // Old payload without the fields still loads with defaults.
+        val old = parseProjects(
+            "[{\"title\":\"قديم\",\"scenes\":[{\"title\":\"م\"}]}]").first()
+        assertEquals(0f, old.scenes.first().trimStartSec, 0.001f)
+        assertEquals(1f, old.scenes.first().videoVolume, 0.001f)
+        assertFalse(old.scenes.first().muteVideoAudio)
+    }
+
+    @Test
+    fun promptPack_containsScenesAndNarration() {
+        val project = templateProject("shorts", "شورتس")
+            .copy(narration = "نص التعليق هنا")
+        val pack = buildPromptPack(project)
+        assertTrue(pack.contains("برومبت الصورة"))
+        assertTrue(pack.contains("برومبت الفيديو"))
+        assertTrue(pack.contains("نص التعليق هنا"))
+        assertTrue(pack.contains("دون أي اتصال"))
+    }
+
+    @Test
+    fun exportHistory_roundTrip() {
+        val record = ExportRecord("حلقة", "/cache/a.mp4", "content://x",
+            123456L, 60, 1920, 1080, 999L)
+        val parsed = parseExportHistory(serializeExportHistory(listOf(record)))
+        assertEquals(listOf(record), parsed)
+        assertTrue(parseExportHistory("broken").isEmpty())
+    }
+
+    @Test
+    fun probeVerdict_passAndFail() {
+        val pass = probeVerdict(60, 1920, 1080, 60500, 1920, 1080, 8000000)
+        assertTrue(pass.all { it.startsWith("✓") })
+        val fail = probeVerdict(60, 1920, 1080, 30000, 1280, 720, null)
+        assertTrue(fail.all { it.startsWith("✗") })
+        val missing = probeVerdict(60, 1920, 1080, null, null, null, null)
+        assertTrue(missing.all { it.startsWith("✗") })
+    }
+
+    @Test
+    fun mediaBin_listsAllAttached() {
+        val project = VideoProject(title = "p",
+            narrationAudioUri = "content://n", musicAudioUri = "content://m",
+            watermarkUri = "content://w",
+            scenes = listOf(Scene(imageUri = "content://i",
+                videoUri = "content://v"), Scene()))
+        val kinds = mediaBinEntries(project).map { it.kind }
+        assertEquals(listOf("image", "video", "narration", "music",
+            "watermark"), kinds)
+    }
 }

@@ -6,6 +6,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -16,7 +19,13 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import android.media.MediaPlayer
+import android.os.Environment
+import android.os.StatFs
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -32,6 +41,8 @@ import android.view.WindowManager
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -96,6 +107,13 @@ import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -111,6 +129,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -183,6 +202,12 @@ data class Scene(
     val brightness: Float = 0f,
     val contrast: Float = 1f,
     val saturation: Float = 1f,
+    // 2.0 real editing: video trim start, scene audio, image focus point
+    val trimStartSec: Float = 0f,
+    val videoVolume: Float = 1f,
+    val muteVideoAudio: Boolean = false,
+    val focusX: Float = 0.5f,
+    val focusY: Float = 0.5f,
     val status: String = "قيد التخطيط"
 )
 
@@ -244,6 +269,11 @@ fun serializeProjects(projects: List<VideoProject>): String {
                 .put("brightness", s.brightness.toDouble())
                 .put("contrast", s.contrast.toDouble())
                 .put("saturation", s.saturation.toDouble())
+                .put("trimStartSec", s.trimStartSec.toDouble())
+                .put("videoVolume", s.videoVolume.toDouble())
+                .put("muteVideoAudio", s.muteVideoAudio)
+                .put("focusX", s.focusX.toDouble())
+                .put("focusY", s.focusY.toDouble())
                 .put("status", s.status))
         }
         arr.put(JSONObject().put("id", p.id).put("title", p.title)
@@ -301,6 +331,11 @@ fun parseProjects(json: String?): List<VideoProject> {
                 brightness = x.optDouble("brightness", 0.0).toFloat().coerceIn(-1f, 1f),
                 contrast = x.optDouble("contrast", 1.0).toFloat().coerceIn(0f, 2f),
                 saturation = x.optDouble("saturation", 1.0).toFloat().coerceIn(0f, 2f),
+                trimStartSec = x.optDouble("trimStartSec", 0.0).toFloat().coerceIn(0f, 3600f),
+                videoVolume = x.optDouble("videoVolume", 1.0).toFloat().coerceIn(0f, 1f),
+                muteVideoAudio = x.optBoolean("muteVideoAudio", false),
+                focusX = x.optDouble("focusX", 0.5).toFloat().coerceIn(0f, 1f),
+                focusY = x.optDouble("focusY", 0.5).toFloat().coerceIn(0f, 1f),
                 status = x.optString("status", "قيد التخطيط")
             )
         }
@@ -343,10 +378,61 @@ fun parseProjects(json: String?): List<VideoProject> {
     }
 }
 
+/**
+ * 2.0 atomic write: write to a temp file in the same directory, fsync-ish
+ * close, keep the previous file as .bak, then rename over the target.
+ * A crash mid-write can never leave a half-written main file.
+ */
+fun atomicWriteText(target: File, text: String): Boolean {
+    val dir = target.parentFile ?: return false
+    if (!dir.exists()) dir.mkdirs()
+    val tmp = File(dir, target.name + ".tmp")
+    return try {
+        tmp.writeText(text, Charsets.UTF_8)
+        if (target.exists()) {
+            val bak = File(dir, target.name + ".bak")
+            runCatching { target.copyTo(bak, overwrite = true) }
+        }
+        if (!tmp.renameTo(target)) {
+            // Some filesystems refuse rename-over; fall back to copy+delete.
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+        true
+    } catch (_: Exception) {
+        runCatching { tmp.delete() }
+        false
+    }
+}
+
+/** Integrity check for a serialized projects payload (pure, unit-tested):
+ *  parses, project ids unique/non-blank, scene ids unique per project,
+ *  durations sane. Returns Arabic problems; empty = healthy. */
+fun projectsIntegrityProblems(json: String?): List<String> {
+    val problems = mutableListOf<String>()
+    val projects = try {
+        parseProjects(json)
+    } catch (_: Exception) {
+        return listOf("ملف المشاريع تالف ولا يمكن قراءته")
+    }
+    val ids = projects.map { it.id }
+    if (ids.any { it.isBlank() }) problems += "مشروع بلا معرّف"
+    if (ids.distinct().size != ids.size) problems += "معرّفات مشاريع مكررة"
+    projects.forEach { project ->
+        val sceneIds = project.scenes.map { it.id }
+        if (sceneIds.distinct().size != sceneIds.size)
+            problems += "مشاهد مكررة المعرّف في «${project.title}»"
+        if (project.scenes.any { it.duration !in 1..600 })
+            problems += "مدة مشهد غير صالحة في «${project.title}»"
+    }
+    return problems
+}
+
 class ProjectStore(context: Context) {
     private val prefs = context.getSharedPreferences("studio_projects", Context.MODE_PRIVATE)
-    // 1.2: single background thread serializes + writes, so typing/sliders
-    // never block the UI thread; order of saves is preserved.
+    private val mainFile = File(context.filesDir, "projects.json")
+    private val backupFile = File(context.filesDir, "projects.json.bak")
+    // Single background thread serializes + writes (1.2), now atomically (2.0).
     private val writer = Executors.newSingleThreadExecutor()
     @Volatile private var lastSavedJson: String? = null
 
@@ -354,30 +440,42 @@ class ProjectStore(context: Context) {
         private set
 
     fun load(): List<VideoProject> {
-        val stored = prefs.getString("projects", "[]")
-        return try {
-            parseProjects(stored).also { lastSavedJson = stored }
-        } catch (_: Exception) {
-            try {
-                parseProjects(prefs.getString("projects_backup", "[]"))
-                    .also { restoredFromBackup = it.isNotEmpty() }
-            } catch (_: Exception) { emptyList() }
+        // 2.0: file first (atomic), then .bak, then legacy SharedPreferences
+        // copies from <=1.5 so existing installs migrate without data loss.
+        val candidates = listOf(
+            runCatching { if (mainFile.exists()) mainFile.readText(Charsets.UTF_8) else null }.getOrNull(),
+            runCatching { if (backupFile.exists()) backupFile.readText(Charsets.UTF_8) else null }.getOrNull(),
+            prefs.getString("projects", null),
+            prefs.getString("projects_backup", null)
+        )
+        candidates.forEachIndexed { index, json ->
+            if (json.isNullOrBlank()) return@forEachIndexed
+            if (projectsIntegrityProblems(json).isEmpty()) {
+                val parsed = parseProjects(json)
+                lastSavedJson = json
+                if (index > 0 && parsed.isNotEmpty()) restoredFromBackup = true
+                return parsed
+            }
         }
+        return emptyList()
     }
 
     fun save(projects: List<VideoProject>) {
         val snapshot = projects
         writer.execute {
             val json = serializeProjects(snapshot)
-            // Dirty check: identical content is not rewritten.
             if (!shouldSaveProjects(lastSavedJson, json)) return@execute
+            if (projectsIntegrityProblems(json).isNotEmpty()) return@execute
+            val ok = atomicWriteText(mainFile, json)
+            // Mirror into SharedPreferences too: extra recovery copy and
+            // downgrade compatibility with <=1.5 builds.
             val editor = prefs.edit()
             val previous = prefs.getString("projects", null)
             if (!previous.isNullOrBlank() && previous != json) {
                 editor.putString("projects_backup", previous)
             }
             editor.putString("projects", json).apply()
-            lastSavedJson = json
+            if (ok) lastSavedJson = json
         }
     }
 }
@@ -519,6 +617,146 @@ fun projectToJson(p: VideoProject): String {
 }
 
 
+
+
+// ---------------------------------------------------------------------------
+// 2.0 real-app pure logic (unit-tested)
+// ---------------------------------------------------------------------------
+
+/** Estimated MP4 size. Explicit bitrate wins; otherwise a conservative
+ *  H.264 estimate from pixels*fps (~0.12 bits/pixel/frame) + 128kbps audio. */
+fun estimateExportBytes(durationSec: Int, bitrateMbps: Int,
+                        width: Int, height: Int, fps: Int): Long {
+    val seconds = durationSec.coerceAtLeast(1).toLong()
+    val videoBps = if (bitrateMbps > 0) bitrateMbps * 1_000_000L
+        else (width.toLong() * height * fps.coerceIn(1, 60) * 12L / 100L)
+    val audioBps = 128_000L
+    return (videoBps + audioBps) * seconds / 8L
+}
+
+fun formatBytes(bytes: Long): String = when {
+    bytes < 0 -> "غير معروف"
+    bytes < 1024 -> "$bytes بايت"
+    bytes < 1024 * 1024 -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+    bytes < 1024L * 1024 * 1024 ->
+        String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
+    else -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
+}
+
+fun countWords(text: String): Int =
+    text.split(Regex("\\s+")).count { it.isNotBlank() }
+
+/** Arabic documentary narration runs ~120-150 words/minute; 135 default. */
+fun estimateSpeakingSeconds(text: String, wordsPerMinute: Int = 135): Int {
+    val words = countWords(text)
+    if (words == 0) return 0
+    return max(1, (words * 60 + wordsPerMinute - 1) / wordsPerMinute)
+}
+
+/** Shift every cue by [deltaMs], clamped at zero, durations preserved. */
+fun nudgeCues(cues: List<SubtitleCue>, deltaMs: Long): List<SubtitleCue> =
+    cues.map { cue ->
+        val start = max(0L, cue.startMs + deltaMs)
+        val length = max(100L, cue.endMs - cue.startMs)
+        cue.copy(startMs = start, endMs = start + length)
+    }
+
+/** Find/replace returning new text + replacement count (0 = not found). */
+fun replaceTextCounted(text: String, find: String, replace: String): Pair<String, Int> {
+    if (find.isEmpty() || !text.contains(find)) return text to 0
+    val count = text.split(find).size - 1
+    return text.replace(find, replace) to count
+}
+
+fun replaceInCues(cues: List<SubtitleCue>, find: String,
+                  replace: String): Pair<List<SubtitleCue>, Int> {
+    var total = 0
+    val updated = cues.map { cue ->
+        val (newText, count) = replaceTextCounted(cue.text, find, replace)
+        total += count
+        cue.copy(text = newText)
+    }
+    return updated to total
+}
+
+/** All copyable prompts for a project (image + video per scene). */
+fun buildPromptPack(project: VideoProject): String {
+    val sb = StringBuilder()
+    sb.appendLine("حزمة برومبتات: ${project.title}")
+    sb.appendLine("المنصة: ${project.platform} — الأسلوب: ${project.style}")
+    sb.appendLine("وُلّدت محليًا داخل التطبيق دون أي اتصال.")
+    project.scenes.forEachIndexed { index, scene ->
+        sb.appendLine()
+        sb.appendLine("== المشهد ${index + 1}: ${scene.title} (${scene.duration}ث) ==")
+        sb.appendLine("برومبت الصورة:")
+        sb.appendLine(scene.imagePrompt.ifBlank { buildImagePrompt(project, scene) })
+        sb.appendLine("برومبت الفيديو:")
+        sb.appendLine(scene.videoPrompt.ifBlank { buildVideoPrompt(project, scene) })
+        if (scene.notes.isNotBlank()) sb.appendLine("ملاحظات: ${scene.notes}")
+    }
+    if (project.narration.isNotBlank()) {
+        sb.appendLine()
+        sb.appendLine("== نص التعليق ==")
+        sb.appendLine(project.narration)
+    }
+    return sb.toString()
+}
+
+data class ExportRecord(
+    val projectTitle: String, val filePath: String, val mediaUri: String,
+    val sizeBytes: Long, val durationSec: Int, val width: Int, val height: Int,
+    val timestampMs: Long
+)
+
+fun serializeExportHistory(records: List<ExportRecord>): String {
+    val arr = JSONArray()
+    records.forEach { r ->
+        arr.put(JSONObject().put("projectTitle", r.projectTitle)
+            .put("filePath", r.filePath).put("mediaUri", r.mediaUri)
+            .put("sizeBytes", r.sizeBytes).put("durationSec", r.durationSec)
+            .put("width", r.width).put("height", r.height)
+            .put("timestampMs", r.timestampMs))
+    }
+    return arr.toString()
+}
+
+fun parseExportHistory(json: String?): List<ExportRecord> = try {
+    val arr = JSONArray(json ?: "[]")
+    (0 until arr.length()).map { i ->
+        val o = arr.getJSONObject(i)
+        ExportRecord(o.optString("projectTitle"), o.optString("filePath"),
+            o.optString("mediaUri"), o.optLong("sizeBytes"),
+            o.optInt("durationSec"), o.optInt("width"), o.optInt("height"),
+            o.optLong("timestampMs"))
+    }
+} catch (_: Exception) { emptyList() }
+
+/** Pass/fail lines comparing an actual exported file to expectations. */
+fun probeVerdict(expectedDurationSec: Int, expectedWidth: Int, expectedHeight: Int,
+                 actualDurationMs: Long?, actualWidth: Int?, actualHeight: Int?,
+                 actualBitrate: Int?): List<String> {
+    val lines = mutableListOf<String>()
+    if (actualDurationMs == null) lines += "✗ المدة: تعذّرت قراءتها من الملف"
+    else {
+        val actualSec = actualDurationMs / 1000.0
+        val ok = kotlin.math.abs(actualSec - expectedDurationSec) <= 1.5
+        lines += (if (ok) "✓" else "✗") +
+            " المدة: ${String.format(Locale.US, "%.1f", actualSec)}ث" +
+            " (المتوقع $expectedDurationSecث)"
+    }
+    if (actualWidth == null || actualHeight == null)
+        lines += "✗ الأبعاد: تعذّرت قراءتها من الملف"
+    else {
+        val ok = actualWidth == expectedWidth && actualHeight == expectedHeight
+        lines += (if (ok) "✓" else "✗") +
+            " الأبعاد: $actualWidth×$actualHeight" +
+            " (المتوقع $expectedWidth×$expectedHeight)"
+    }
+    if (actualBitrate == null || actualBitrate <= 0)
+        lines += "✗ معدل البت: غير موجود/غير مقروء"
+    else lines += "✓ معدل البت: ${actualBitrate / 1000} kbps"
+    return lines
+}
 
 // ---------------------------------------------------------------------------
 // 1.1 pure logic (unit-tested)
@@ -774,7 +1012,9 @@ fun copySceneSettings(source: Scene, target: Scene): Scene = target.copy(
     duration = source.duration, motion = source.motion,
     transition = source.transition, brightness = source.brightness,
     contrast = source.contrast, saturation = source.saturation,
-    preferredMedia = source.preferredMedia)
+    preferredMedia = source.preferredMedia, trimStartSec = source.trimStartSec,
+    videoVolume = source.videoVolume, muteVideoAudio = source.muteVideoAudio,
+    focusX = source.focusX, focusY = source.focusY)
 
 fun recentProjects(projects: List<VideoProject>, limit: Int = 5): List<VideoProject> =
     projects.sortedByDescending { it.updatedAt }.take(limit.coerceAtLeast(0))
@@ -804,6 +1044,9 @@ class UxPrefs(context: Context) {
             dismissedHints() + section.name).apply()
     }
     fun resetHints() { prefs.edit().remove("dismissed_hints").apply() }
+    var lastProjectId: String
+        get() = prefs.getString("last_project_id", "") ?: ""
+        set(value) { prefs.edit().putString("last_project_id", value).apply() }
 }
 
 
@@ -954,6 +1197,7 @@ fun EmptyState(icon: ImageVector, title: String, body: String,
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashRecovery.install(applicationContext)
         if (intent?.getBooleanExtra(EXTRA_OPEN_PREVIEW, false) == true)
             ExportState.previewRequested = true
         setContent { StudioApp() }
@@ -986,6 +1230,11 @@ fun StudioApp() {
     var showOnboarding by remember { mutableStateOf(!ux.onboardingDone) }
     var onboardingReopened by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var crashInfo by remember { mutableStateOf(
+        runCatching {
+            val f = CrashRecovery.crashFile(context)
+            if (f.exists()) f.readText(Charsets.UTF_8) else ""
+        }.getOrDefault("")) }
     var dismissedHints by remember { mutableStateOf(ux.dismissedHints()) }
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -1002,6 +1251,9 @@ fun StudioApp() {
     }
     // System back: editor -> home (never exits the app from the editor).
     BackHandler(enabled = selectedId != null) { selectedId = null }
+    LaunchedEffect(selectedId) {
+        if (selectedId != null) ux.lastProjectId = selectedId!!
+    }
     val selected = remember(projects, selectedId) {
         projects.firstOrNull { it.id == selectedId } }
 
@@ -1301,6 +1553,30 @@ fun StudioApp() {
             onFinish = {
                 ux.onboardingDone = true
                 onboardingReopened = false; showOnboarding = false })
+        if (crashInfo.isNotBlank()) AlertDialog(
+            onDismissRequest = {
+                runCatching { CrashRecovery.crashFile(context).delete() }
+                crashInfo = "" },
+            icon = { Icon(Icons.Default.Warning,
+                contentDescription = "استرداد بعد عطل") },
+            title = { Text("استرداد بعد إغلاق غير متوقع") },
+            text = { Text("أُغلق التطبيق فجأة في المرة الماضية. مشاريعك " +
+                "محفوظة محليًا بحفظ ذري مع نسخة احتياطية، ولم يُفقد شيء " +
+                "بإذن الله.\n\n" + crashInfo.lineSequence().take(2)
+                    .joinToString("\n")) },
+            confirmButton = {
+                val lastId = ux.lastProjectId
+                if (projects.any { it.id == lastId }) TextButton(onClick = {
+                    selectedId = lastId
+                    runCatching { CrashRecovery.crashFile(context).delete() }
+                    crashInfo = "" },
+                    modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("فتح آخر مشروع") }
+            },
+            dismissButton = { TextButton(onClick = {
+                runCatching { CrashRecovery.crashFile(context).delete() }
+                crashInfo = "" },
+                modifier = Modifier.heightIn(min = 48.dp)) { Text("حسنًا") } })
         if (showSettings) SettingsDialog(ux,
             onThemeMode = { themeMode = it; ux.themeMode = it },
             onResetHints = { ux.resetHints(); dismissedHints = emptySet() },
@@ -1388,11 +1664,31 @@ fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
                     Spacer(Modifier.width(6.dp))
                     Text("إعادة إظهار النصائح الإرشادية")
                 }
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Row(Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.CloudOff,
+                            contentDescription = "محلي بالكامل",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Column {
+                            Text("محلي ١٠٠٪ — دون إنترنت",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("لا إذن إنترنت في التطبيق أصلًا، ولا خوادم " +
+                                "ولا حسابات؛ كل الإنتاج والحفظ على هاتفك.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, contentDescription = "حول التطبيق")
                     Column {
-                        Text("استوديو الفيديو العربي 1.5.0",
+                        Text("استوديو الفيديو العربي 2.0.0",
                             fontWeight = FontWeight.Bold)
                         Text("إنتاج محلي كامل على الهاتف دون خادم. " +
                             "دليل الاستخدام الكامل في README_AR.md داخل المستودع، " +
@@ -1756,6 +2052,40 @@ fun ProjectEditor(
             onChange(project.copy(watermarkUri = uri.toString()))
         }
     }
+    // 2.0 re-link: when a media URI loses permission/file, pick it again.
+    var pendingRelink by remember { mutableStateOf<MediaBinEntry?>(null) }
+    val relinkPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        val entry = pendingRelink
+        pendingRelink = null
+        if (uri != null && entry != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val newUri = uri.toString()
+            onChange(when (entry.kind) {
+                "image" -> project.copy(scenes = project.scenes.map {
+                    if (it.id == entry.sceneId) it.copy(imageUri = newUri) else it })
+                "video" -> project.copy(scenes = project.scenes.map {
+                    if (it.id == entry.sceneId) it.copy(videoUri = newUri) else it })
+                "narration" -> project.copy(narrationAudioUri = newUri)
+                "music" -> project.copy(musicAudioUri = newUri)
+                else -> project.copy(watermarkUri = newUri)
+            })
+            exportMessage = "أُعيد ربط ${entry.label} بنجاح"
+        }
+    }
+    val promptFileSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(buildPromptPack(project).toByteArray(Charsets.UTF_8))
+                } ?: error("no stream")
+            }.isSuccess
+            exportMessage = if (ok) "حُفظ ملف البرومبتات على الهاتف"
+                else "تعذر حفظ ملف البرومبتات"
+        }
+    }
     // 1.4 bulk add: pick many images, one scene each.
     val bulkImagesPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -1791,6 +2121,9 @@ fun ProjectEditor(
     }
 
     var completedExportPath by remember { mutableStateOf<String?>(null) }
+    val historyStore = remember { ExportHistoryStore(context) }
+    var exportHistory by remember { mutableStateOf(historyStore.load()) }
+    var probeLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var lastExportPath by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var exportProgress by remember { mutableStateOf<Int?>(null) }
@@ -1846,13 +2179,19 @@ fun ProjectEditor(
              .onFailure { exportMessage = "فشل نسخ الفيديو: ${it.localizedMessage}" }
         }
         completedExportPath = null
-        val next = exportQueue.firstOrNull()
-        if (next != null) {
-            exportQueue = exportQueue.drop(1)
-            beginExportHolder[0]?.invoke(next)
-        }
     }
-    fun beginExport(target: VideoProject = project) {
+    fun beginExport(targetIn: VideoProject = project) {
+        // 2.0 real preflight: storage + codec, with 720p fallback.
+        val preflight = preflightExport(context, targetIn)
+        val target = preflight.adjustedProject
+        if (preflight.availableBytes in 0 until (preflight.estimatedBytes * 12 / 10)) {
+            exportMessage = preflight.notes.joinToString("\n")
+            exportQueue = emptyList()
+            return
+        }
+        if (preflight.notes.isNotEmpty()) {
+            exportMessage = preflight.notes.joinToString("\n")
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             runCatching {
                 notificationPermission.launch(
@@ -1907,11 +2246,43 @@ fun ProjectEditor(
                         lastExportPath = path
                         haptics.performHapticFeedback(
                             HapticFeedbackType.LongPress)
-                        exportMessage = "اكتمل إنتاج الفيديو بنجاح" 
-                        mp4Exporter.launch(
-                            "${target.title.replace(" ", "_")}_" +
-                                if (target.platform.contains("9:16"))
-                                    "9x16.mp4" else "16x9.mp4")
+                        val outFile = File(path)
+                        val displayName = target.title.replace(" ", "_") +
+                            "_" + if (target.platform.contains("9:16"))
+                                "9x16.mp4" else "16x9.mp4"
+                        val (pw, ph) = outputSizeFor(
+                            target.platform, target.resolution)
+                        val expectedSec = target.scenes.filter {
+                            it.imageUri.isNotBlank() || it.videoUri.isNotBlank()
+                        }.sumOf { it.duration }
+                        probeLines = probeExportedFile(
+                            path, expectedSec, pw, ph)
+                        exportMessage = "اكتمل إنتاج الفيديو، جارٍ حفظه " +
+                            "في معرض الهاتف (Movies/ArabicVideoStudio)..."
+                        Thread {
+                            val mediaUri = saveToMediaStore(
+                                context, outFile, displayName)
+                            val record = ExportRecord(
+                                projectTitle = target.title,
+                                filePath = path,
+                                mediaUri = mediaUri?.toString() ?: "",
+                                sizeBytes = outFile.length(),
+                                durationSec = expectedSec,
+                                width = pw, height = ph,
+                                timestampMs = System.currentTimeMillis())
+                            exportHistory = historyStore.add(record)
+                            exportMessage = if (mediaUri != null)
+                                "اكتمل الإنتاج وحُفظ في المعرض: " +
+                                    "Movies/ArabicVideoStudio/$displayName"
+                            else "اكتمل الإنتاج؛ احفظ نسخة من قسم " +
+                                "المعاينة (الحفظ التلقائي للمعرض " +
+                                "يتطلب أندرويد 10+)"
+                        }.start()
+                        val next = exportQueue.firstOrNull()
+                        if (next != null) {
+                            exportQueue = exportQueue.drop(1)
+                            beginExportHolder[0]?.invoke(next)
+                        }
                     }
                     ExportState.error != null -> {
                         val message = ExportState.error!!
@@ -2019,6 +2390,54 @@ fun ProjectEditor(
             Spacer(Modifier.width(6.dp))
             Text("مسودة تعليق من المشاهد (محلي)")
         }
+        // 2.0 narration tools: word count, speaking estimate, teleprompter,
+        // find/replace in the script.
+        val narrationWords = remember(project.narration) {
+            countWords(project.narration) }
+        val speakingSec = remember(project.narration) {
+            estimateSpeakingSeconds(project.narration) }
+        val scenesSec = remember(project.scenes) {
+            project.scenes.sumOf { it.duration } }
+        Text("نص التعليق: $narrationWords كلمة • قراءته نحو " +
+            "${formatDuration(speakingSec)} بسرعة وثائقية" +
+            if (scenesSec > 0) " • مدة المشاهد ${formatDuration(scenesSec)}"
+            else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        var showTeleprompter by remember { mutableStateOf(false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { showTeleprompter = true },
+                enabled = project.narration.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp)) {
+                Icon(Icons.Default.RecordVoiceOver,
+                    contentDescription = "ملقّن القراءة")
+                Spacer(Modifier.width(6.dp)); Text("ملقّن القراءة للتسجيل")
+            }
+        }
+        if (showTeleprompter) TeleprompterDialog(
+            text = project.narration,
+            onDismiss = { showTeleprompter = false })
+        var scriptFind by remember { mutableStateOf("") }
+        var scriptReplace by remember { mutableStateOf("") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(scriptFind, { scriptFind = it },
+                label = { Text("بحث في النص") },
+                modifier = Modifier.weight(1f), singleLine = true)
+            OutlinedTextField(scriptReplace, { scriptReplace = it },
+                label = { Text("استبدال بـ") },
+                modifier = Modifier.weight(1f), singleLine = true)
+            OutlinedButton(onClick = {
+                val (newText, count) = replaceTextCounted(
+                    project.narration, scriptFind, scriptReplace)
+                if (count > 0) {
+                    onChange(project.copy(narration = newText))
+                    exportMessage = "استُبدل $count موضع في نص التعليق"
+                } else exportMessage = "لم يُعثر على النص المطلوب"
+            }, enabled = scriptFind.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("استبدال الكل")
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
       }
@@ -2032,6 +2451,27 @@ fun ProjectEditor(
                 Text("إنتاج الفيديو محلياً", style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold)
                 val (outW, outH) = outputSizeFor(project.platform, project.resolution)
+                val preflight = remember(project.platform, project.resolution,
+                    project.fps, project.bitrateMbps,
+                    project.scenes.sumOf { it.duration }) {
+                    preflightExport(context, project) }
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Storage,
+                        contentDescription = "فحص التخزين والمرمّز",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp))
+                    Text("الحجم التقديري ${formatBytes(preflight.estimatedBytes)}" +
+                        " • الحر ${formatBytes(preflight.availableBytes)}" +
+                        " • المرمّز: " + (preflight.encoderName
+                            ?: "غير مؤكد الدعم"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                preflight.notes.forEach { note ->
+                    Text("⚠ $note", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error)
+                }
                 Text("إخراج MP4 بأبعاد $outW×$outH و${project.fps} إطار/ثانية، " +
                     "مع حركة المشاهد وانتقالاتها والصوت والترجمة حسب إعداداتك.",
                     style = MaterialTheme.typography.bodySmall,
@@ -2286,7 +2726,128 @@ fun ProjectEditor(
             Text("اضغط على الفيديو للتشغيل والإيقاف.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    if (!shareVideoFile(context, File(previewPath), project.title))
+                        exportMessage = "تعذّرت المشاركة"
+                }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Default.Share, contentDescription = "مشاركة الفيديو")
+                    Spacer(Modifier.width(6.dp)); Text("مشاركة")
+                }
+                OutlinedButton(onClick = {
+                    completedExportPath = previewPath
+                    mp4Exporter.launch(
+                        project.title.replace(" ", "_") + ".mp4")
+                }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Default.Save,
+                        contentDescription = "حفظ نسخة بمكان آخر")
+                    Spacer(Modifier.width(6.dp)); Text("حفظ نسخة...")
+                }
+                OutlinedButton(onClick = {
+                    val (pw, ph) = outputSizeFor(
+                        project.platform, project.resolution)
+                    probeLines = probeExportedFile(previewPath,
+                        project.scenes.filter {
+                            it.imageUri.isNotBlank() ||
+                                it.videoUri.isNotBlank()
+                        }.sumOf { it.duration }, pw, ph)
+                }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Default.FactCheck,
+                        contentDescription = "فحص الملف المُصدَّر")
+                    Spacer(Modifier.width(6.dp)); Text("فحص الملف")
+                }
+            }
+            if (probeLines.isNotEmpty()) {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
+                    Column(Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("فحص الملف المُصدَّر فعليًا",
+                            fontWeight = FontWeight.Bold)
+                        probeLines.forEach { Text(it,
+                            style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
         }
+        // 2.0 export history (persisted, real files)
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.History, contentDescription = "سجل التصدير",
+                tint = MaterialTheme.colorScheme.primary)
+            Text("سجل التصدير (${exportHistory.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold)
+        }
+        if (exportHistory.isEmpty()) Text(
+            "لا صادرات بعد؛ كل فيديو تنتجه يُسجَّل هنا بحجمه وأبعاده.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        exportHistory.forEach { record ->
+            val exists = File(record.filePath).exists() ||
+                record.mediaUri.isNotBlank()
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))) {
+                Column(Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(record.projectTitle, fontWeight = FontWeight.Bold)
+                    Text("${record.width}×${record.height} • " +
+                        "${record.durationSec}ث • " +
+                        formatBytes(record.sizeBytes) + " • " +
+                        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                            .format(Date(record.timestampMs)) +
+                        if (record.mediaUri.isNotBlank())
+                            " • في المعرض" else " • نسخة التطبيق فقط",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            val ok = if (record.mediaUri.isNotBlank())
+                                shareVideoUri(context, record.mediaUri,
+                                    record.projectTitle)
+                            else shareVideoFile(context,
+                                File(record.filePath), record.projectTitle)
+                            if (!ok) exportMessage = "تعذّرت مشاركة هذا الفيديو"
+                        }, enabled = exists,
+                            modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(Icons.Default.Share,
+                                contentDescription = "مشاركة")
+                            Spacer(Modifier.width(4.dp)); Text("مشاركة")
+                        }
+                        if (File(record.filePath).exists())
+                            OutlinedButton(onClick = {
+                                lastExportPath = record.filePath
+                                probeLines = probeExportedFile(
+                                    record.filePath, record.durationSec,
+                                    record.width, record.height)
+                            }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Icon(Icons.Default.Visibility,
+                                    contentDescription = "معاينة وفحص")
+                                Spacer(Modifier.width(4.dp))
+                                Text("معاينة وفحص")
+                            }
+                        IconButton(onClick = {
+                            runCatching { File(record.filePath).delete() }
+                            exportHistory = historyStore.remove(record)
+                        }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Delete,
+                                contentDescription = "حذف من السجل ونسخة التطبيق")
+                        }
+                    }
+                    if (!exists) Text(
+                        "الملف لم يعد موجودًا على الهاتف.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        if (exportMessage.isNotBlank()) Text(exportMessage,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(14.dp))
 
       }
@@ -2672,38 +3233,210 @@ fun ProjectEditor(
           }
         }
 
-        // ---- AI optional (stage 11) ----
+        // ---- 2.0 media bin: real attached files, sizes, missing flags,
+        // re-link and remove; storage usage for this project. ----
+        Spacer(Modifier.height(8.dp))
+        val binEntries = remember(project) { mediaBinEntries(project) }
+        val binUris = binEntries.map { it.uriString }
+        val binSizes = remember(binUris) {
+            binEntries.map { uriSizeBytes(context, it.uriString) } }
+        val binMissing = remember(binUris) {
+            binEntries.map { !uriReadable(context, it.uriString) } }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
+            Column(Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.FolderOpen,
+                        contentDescription = "مكتبة وسائط المشروع",
+                        tint = MaterialTheme.colorScheme.primary)
+                    Text("مكتبة وسائط المشروع (${binEntries.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold)
+                }
+                val knownBytes = binSizes.filter { it >= 0 }.sum()
+                Text("حجم الوسائط المرتبطة المعروف: ${formatBytes(knownBytes)}" +
+                    " • مفقود/غير مقروء: ${binMissing.count { it }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (binEntries.isEmpty()) Text(
+                    "لا وسائط مرتبطة بعد؛ أرفق صورة أو فيديو لأي مشهد.",
+                    style = MaterialTheme.typography.bodySmall)
+                binEntries.forEachIndexed { i, entry ->
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(if (binMissing[i]) Icons.Default.LinkOff
+                            else Icons.Default.CheckCircle,
+                            contentDescription = if (binMissing[i])
+                                "وسيط مفقود" else "وسيط جاهز",
+                            tint = if (binMissing[i])
+                                MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.label, fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodySmall)
+                            Text(uriDisplayName(context, entry.uriString) +
+                                " • " + formatBytes(binSizes[i]) +
+                                if (binMissing[i])
+                                    " • مفقود أو انتهت صلاحيته" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (binMissing[i])
+                                    MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1)
+                        }
+                        TextButton(onClick = {
+                            pendingRelink = entry
+                            relinkPicker.launch(arrayOf(
+                                when (entry.kind) {
+                                    "image", "watermark" -> "image/*"
+                                    "video" -> "video/*"
+                                    else -> "audio/*"
+                                }))
+                        }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("إعادة ربط")
+                        }
+                        IconButton(onClick = {
+                            onChange(when (entry.kind) {
+                                "image" -> project.copy(
+                                    scenes = project.scenes.map {
+                                        if (it.id == entry.sceneId)
+                                            it.copy(imageUri = "") else it })
+                                "video" -> project.copy(
+                                    scenes = project.scenes.map {
+                                        if (it.id == entry.sceneId)
+                                            it.copy(videoUri = "") else it })
+                                "narration" ->
+                                    project.copy(narrationAudioUri = "")
+                                "music" -> project.copy(musicAudioUri = "")
+                                else -> project.copy(watermarkUri = "")
+                            })
+                        }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Delete,
+                                contentDescription = "فك ارتباط الوسيط")
+                        }
+                    }
+                }
+            }
+        }
+        // ---- 2.0 prompt pack (replaces display-only BYOK fields: the app
+        // is local-only, so no provider fields implying sending) ----
         Spacer(Modifier.height(8.dp))
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp,
                 MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("مساعد البرومبتات والذكاء الاختياري",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold)
-                Text("زر «توليد برومبتات» داخل كل مشهد يعمل محليًا دون إنترنت. " +
-                    "الحقول التالية اختيارية لمزودك الخاص (BYOK) وتُحفظ على هاتفك فقط؛ " +
-                    "التطبيق لا يرسلها ولا يتصل بأي خدمة، والتوليد نفسه يبقى خارجيًا " +
-                    "ثم تستورد النتائج من أزرار إرفاق الوسائط.",
+            Column(Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.AutoAwesome,
+                        contentDescription = "مساعد البرومبتات المحلي",
+                        tint = MaterialTheme.colorScheme.primary)
+                    Text("مساعد البرومبتات المحلي",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold)
+                }
+                Text("يولّد برومبت صورة وفيديو لكل مشهد على الهاتف دون " +
+                    "إنترنت. انسخ الحزمة كاملة أو احفظها ملفًا، ولّد " +
+                    "الوسائط بأداتك الخارجية إن أردت، ثم أرفقها هنا. " +
+                    "التطبيق نفسه لا يتصل بأي خدمة.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(project.aiEndpoint,
-                    { onChange(project.copy(aiEndpoint = it)) },
-                    label = { Text("رابط المزود (اختياري)") },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(project.aiModel,
-                    { onChange(project.copy(aiModel = it)) },
-                    label = { Text("اسم النموذج (اختياري)") },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(project.aiKey,
-                    { onChange(project.copy(aiKey = it)) },
-                    label = { Text("مفتاحك الخاص (يبقى على الهاتف)") },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val clipboard = context.getSystemService(
+                            ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(ClipData.newPlainText(
+                            "برومبتات ${project.title}",
+                            buildPromptPack(project)))
+                        exportMessage = "نُسخت حزمة البرومبتات كاملة"
+                    }, enabled = project.scenes.isNotEmpty(),
+                        modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Default.ContentPaste,
+                            contentDescription = "نسخ البرومبتات")
+                        Spacer(Modifier.width(6.dp)); Text("نسخ الكل")
+                    }
+                    OutlinedButton(onClick = {
+                        promptFileSaver.launch(
+                            project.title.replace(" ", "_") + "_prompts.txt")
+                    }, enabled = project.scenes.isNotEmpty(),
+                        modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Default.Save,
+                            contentDescription = "حفظ ملف البرومبتات")
+                        Spacer(Modifier.width(6.dp)); Text("حفظ ملف")
+                    }
+                }
             }
         }
         Spacer(Modifier.height(30.dp))
       }
     }
+}
+
+/** 2.0 teleprompter: large auto-scrolling narration for recording the
+ *  voiceover on the phone. Speed and font size adjustable, tap to pause. */
+@Composable
+fun TeleprompterDialog(text: String, onDismiss: () -> Unit) {
+    var playing by remember { mutableStateOf(false) }
+    var speed by remember { mutableStateOf(1f) }
+    var fontSize by remember { mutableStateOf(30f) }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(playing, speed) {
+        while (playing) {
+            delay(50)
+            val next = scrollState.value + (speed * 2).toInt().coerceAtLeast(1)
+            if (next >= scrollState.maxValue) {
+                playing = false
+            } else scrollState.scrollTo(next)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ملقّن القراءة — سجّل تعليقك") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.fillMaxWidth().height(320.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.Black)
+                    .clickable { playing = !playing }
+                    .padding(16.dp)) {
+                    Text(text,
+                        modifier = Modifier.verticalScroll(scrollState),
+                        color = Color.White,
+                        fontSize = fontSize.sp,
+                        lineHeight = (fontSize * 1.6f).sp,
+                        fontWeight = FontWeight.SemiBold)
+                }
+                Text("سرعة التمرير", style = MaterialTheme.typography.bodySmall)
+                GoldSlider(value = speed, onValueChange = { speed = it },
+                    valueRange = 0.3f..3f, modifier = Modifier.fillMaxWidth())
+                Text("حجم الخط", style = MaterialTheme.typography.bodySmall)
+                GoldSlider(value = fontSize, onValueChange = { fontSize = it },
+                    valueRange = 20f..44f, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { playing = !playing },
+                        modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(if (playing) Icons.Default.Pause
+                            else Icons.Default.PlayArrow,
+                            contentDescription = "تشغيل التمرير")
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (playing) "إيقاف" else "بدء التمرير")
+                    }
+                    val teleScope = rememberCoroutineScope()
+                    OutlinedButton(onClick = {
+                        playing = false
+                        teleScope.launch { scrollState.scrollTo(0) }
+                    }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("إعادة من الأعلى")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss,
+            modifier = Modifier.heightIn(min = 48.dp)) { Text("إغلاق") } })
 }
 
 @Composable
@@ -2751,6 +3484,45 @@ fun SubtitleSection(
         Icon(Icons.Default.AutoAwesome, contentDescription = "توليد الترجمة")
         Spacer(Modifier.width(6.dp))
         Text("توليد الترجمة من نص التعليق (تقسيم جمل وتوقيت تقديري)")
+    }
+    // 2.0: shift all cues and find/replace inside subtitles.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = {
+            onChange(project.copy(
+                subtitlesSrt = formatSrt(nudgeCues(cues, -500))))
+            onNotice("أُزيحت الترجمة نصف ثانية للخلف")
+        }, enabled = cues.isNotEmpty(),
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("إزاحة الكل −٠٫٥ث")
+        }
+        OutlinedButton(onClick = {
+            onChange(project.copy(
+                subtitlesSrt = formatSrt(nudgeCues(cues, 500))))
+            onNotice("أُزيحت الترجمة نصف ثانية للأمام")
+        }, enabled = cues.isNotEmpty(),
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("إزاحة الكل +٠٫٥ث")
+        }
+    }
+    var cueFind by remember { mutableStateOf("") }
+    var cueReplace by remember { mutableStateOf("") }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(cueFind, { cueFind = it },
+            label = { Text("بحث في الترجمة") },
+            modifier = Modifier.weight(1f), singleLine = true)
+        OutlinedTextField(cueReplace, { cueReplace = it },
+            label = { Text("استبدال بـ") },
+            modifier = Modifier.weight(1f), singleLine = true)
+        OutlinedButton(onClick = {
+            val (updated, count) = replaceInCues(cues, cueFind, cueReplace)
+            if (count > 0) {
+                onChange(project.copy(subtitlesSrt = formatSrt(updated)))
+                onNotice("استُبدل $count موضع في الترجمة")
+            } else onNotice("لم يُعثر على النص في الترجمة")
+        }, enabled = cueFind.isNotEmpty() && cues.isNotEmpty(),
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("استبدال الكل")
+        }
     }
     OutlinedButton(onClick = onPreview) {
         Icon(Icons.Default.Visibility, contentDescription = "معاينة الفيديو")
@@ -3127,10 +3899,277 @@ fun SceneCard(
                             label = { Text("استخدام الصورة") })
                     }
                 }
+                // 2.0 real scene editing: trim, scene audio, focus point.
+                if (scene.videoUri.isNotBlank()) {
+                    Text("قصّ الفيديو: يبدأ من " +
+                        "${"%.1f".format(scene.trimStartSec)}ث ويستمر " +
+                        "${scene.duration}ث",
+                        style = MaterialTheme.typography.bodySmall)
+                    GoldSlider(value = scene.trimStartSec,
+                        onValueChange = {
+                            onChange(scene.copy(trimStartSec = it)) },
+                        valueRange = 0f..60f, modifier = Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = scene.muteVideoAudio,
+                            onCheckedChange = {
+                                onChange(scene.copy(muteVideoAudio = it)) })
+                        Text("كتم صوت مقطع الفيديو",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!scene.muteVideoAudio) {
+                        Text("مستوى صوت المقطع: " +
+                            "${(scene.videoVolume * 100).toInt()}٪",
+                            style = MaterialTheme.typography.bodySmall)
+                        GoldSlider(value = scene.videoVolume,
+                            onValueChange = {
+                                onChange(scene.copy(videoVolume = it)) },
+                            valueRange = 0f..1f,
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                if (scene.imageUri.isNotBlank()) {
+                    Text("نقطة تركيز الصورة (تبقى داخل الإطار عند القصّ): " +
+                        "أفقي ${(scene.focusX * 100).toInt()}٪ • " +
+                        "عمودي ${(scene.focusY * 100).toInt()}٪",
+                        style = MaterialTheme.typography.bodySmall)
+                    GoldSlider(value = scene.focusX,
+                        onValueChange = { onChange(scene.copy(focusX = it)) },
+                        valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
+                    GoldSlider(value = scene.focusY,
+                        onValueChange = { onChange(scene.copy(focusY = it)) },
+                        valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
+                    if (scene.focusX != 0.5f || scene.focusY != 0.5f)
+                        TextButton(onClick = {
+                            onChange(scene.copy(focusX = 0.5f, focusY = 0.5f))
+                        }) { Text("إعادة التركيز للوسط") }
+                }
                 OutlinedTextField(scene.status, { onChange(scene.copy(status = it)) },
                     label = { Text("حالة المشهد") },
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
             }
+        }
+    }
+}
+
+
+// ---------------------------------------------------------------------------
+// 2.0 real local services: media info, MediaStore, share, preflight, probe
+// ---------------------------------------------------------------------------
+
+fun uriDisplayName(context: Context, uriString: String): String {
+    if (uriString.isBlank()) return ""
+    val uri = Uri.parse(uriString)
+    val queried = runCatching {
+        context.contentResolver.query(uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+    return queried ?: uri.lastPathSegment ?: uriString
+}
+
+fun uriSizeBytes(context: Context, uriString: String): Long {
+    if (uriString.isBlank()) return -1
+    val uri = Uri.parse(uriString)
+    val queried = runCatching {
+        context.contentResolver.query(uri,
+            arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+        }
+    }.getOrNull() ?: -1L
+    if (queried >= 0) return queried
+    return runCatching {
+        DocumentFile.fromSingleUri(context, uri)?.length() ?: -1L
+    }.getOrDefault(-1L)
+}
+
+data class MediaBinEntry(
+    val kind: String, val label: String, val uriString: String,
+    val sceneId: String? = null
+)
+
+fun mediaBinEntries(project: VideoProject): List<MediaBinEntry> {
+    val entries = mutableListOf<MediaBinEntry>()
+    project.scenes.forEachIndexed { index, scene ->
+        if (scene.imageUri.isNotBlank()) entries += MediaBinEntry(
+            "image", "مشهد ${index + 1} — صورة", scene.imageUri, scene.id)
+        if (scene.videoUri.isNotBlank()) entries += MediaBinEntry(
+            "video", "مشهد ${index + 1} — فيديو", scene.videoUri, scene.id)
+    }
+    if (project.narrationAudioUri.isNotBlank()) entries += MediaBinEntry(
+        "narration", "التعليق الصوتي", project.narrationAudioUri)
+    if (project.musicAudioUri.isNotBlank()) entries += MediaBinEntry(
+        "music", "الموسيقى", project.musicAudioUri)
+    if (project.watermarkUri.isNotBlank()) entries += MediaBinEntry(
+        "watermark", "الشعار", project.watermarkUri)
+    return entries
+}
+
+/** Save a copy into Movies/ArabicVideoStudio via MediaStore (Android 10+,
+ *  no permission needed for own media). Returns the content Uri or null. */
+fun saveToMediaStore(context: Context, source: File, displayName: String): Uri? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+    return runCatching {
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH,
+                Environment.DIRECTORY_MOVIES + "/ArabicVideoStudio")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        try {
+            resolver.openOutputStream(uri)?.use { output ->
+                source.inputStream().use { it.copyTo(output) }
+            } ?: error("no output stream")
+            values.clear()
+            values.put(MediaStore.Video.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            uri
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+    }.getOrNull()
+}
+
+fun shareVideoFile(context: Context, file: File, title: String): Boolean =
+    runCatching {
+        val uri = FileProvider.getUriForFile(
+            context, context.packageName + ".fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TITLE, title)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "مشاركة الفيديو"))
+        true
+    }.getOrDefault(false)
+
+fun shareVideoUri(context: Context, uriString: String, title: String): Boolean =
+    runCatching {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, Uri.parse(uriString))
+            putExtra(Intent.EXTRA_TITLE, title)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "مشاركة الفيديو"))
+        true
+    }.getOrDefault(false)
+
+fun availableStorageBytes(context: Context): Long = runCatching {
+    StatFs(context.cacheDir.absolutePath).availableBytes
+}.getOrDefault(-1L)
+
+/** Name of an H.264 encoder supporting w×h on this device, or null. */
+fun h264EncoderFor(width: Int, height: Int): String? = runCatching {
+    val format = MediaFormat.createVideoFormat(
+        MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
+    MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format)
+}.getOrNull()
+
+data class ExportPreflight(
+    val estimatedBytes: Long, val availableBytes: Long,
+    val encoderName: String?, val adjustedProject: VideoProject,
+    val notes: List<String>
+)
+
+/** Real preflight: storage estimate vs free space + codec support with
+ *  automatic 1080p -> 720p fallback when the device encoder cannot do it. */
+fun preflightExport(context: Context, project: VideoProject): ExportPreflight {
+    val notes = mutableListOf<String>()
+    var adjusted = project
+    var (w, h) = outputSizeFor(project.platform, project.resolution)
+    var encoder = h264EncoderFor(w, h)
+    if (encoder == null && project.resolution == "1080") {
+        val (w720, h720) = outputSizeFor(project.platform, "720")
+        val encoder720 = h264EncoderFor(w720, h720)
+        if (encoder720 != null) {
+            adjusted = project.copy(resolution = "720")
+            w = w720; h = h720; encoder = encoder720
+            notes += "مرمّز الهاتف لا يدعم 1080p لهذه الأبعاد؛ " +
+                "خُفّض التصدير تلقائيًا إلى 720p."
+        }
+    }
+    if (encoder == null) notes +=
+        "تحذير: لم يُعثر على مرمّز H.264 يدعم $w×$h؛ قد يفشل التصدير."
+    val durationSec = project.scenes
+        .filter { it.imageUri.isNotBlank() || it.videoUri.isNotBlank() }
+        .sumOf { it.duration }.coerceAtLeast(1)
+    val estimated = estimateExportBytes(
+        durationSec, adjusted.bitrateMbps, w, h, adjusted.fps)
+    val available = availableStorageBytes(context)
+    if (available in 0 until (estimated * 12 / 10)) notes +=
+        "مساحة التخزين الحرة ${formatBytes(available)} أقل من الحاجة " +
+            "التقديرية ${formatBytes(estimated)}؛ حرّر مساحة أو اختر 720p."
+    return ExportPreflight(estimated, available, encoder, adjusted, notes)
+}
+
+/** Probe an actual exported MP4 and compare with expectations (real QC). */
+fun probeExportedFile(path: String, expectedDurationSec: Int,
+                      expectedWidth: Int, expectedHeight: Int): List<String> {
+    val file = File(path)
+    if (!file.exists()) return listOf("✗ الملف غير موجود على الهاتف")
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(path)
+        val duration = retriever.extractMetadata(
+            MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        val width = retriever.extractMetadata(
+            MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+        val height = retriever.extractMetadata(
+            MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+        val bitrate = retriever.extractMetadata(
+            MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()
+        listOf("حجم الملف: ${formatBytes(file.length())}") + probeVerdict(
+            expectedDurationSec, expectedWidth, expectedHeight,
+            duration, width, height, bitrate)
+    } catch (_: Exception) {
+        listOf("✗ تعذّرت قراءة بيانات الملف المُصدَّر")
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+class ExportHistoryStore(context: Context) {
+    private val prefs =
+        context.getSharedPreferences("studio_exports", Context.MODE_PRIVATE)
+    fun load(): List<ExportRecord> =
+        parseExportHistory(prefs.getString("history", "[]"))
+    fun add(record: ExportRecord): List<ExportRecord> {
+        val next = (listOf(record) + load()).take(50)
+        prefs.edit().putString("history", serializeExportHistory(next)).apply()
+        return next
+    }
+    fun remove(record: ExportRecord): List<ExportRecord> {
+        val next = load().filterNot {
+            it.timestampMs == record.timestampMs && it.filePath == record.filePath }
+        prefs.edit().putString("history", serializeExportHistory(next)).apply()
+        return next
+    }
+}
+
+/** 2.0 crash safety: persist crash info + last open project so the next
+ *  launch can explain and recover instead of silently restarting. */
+object CrashRecovery {
+    fun crashFile(context: Context) = File(context.filesDir, "crash_recovery.txt")
+    fun install(context: Context) {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                    .format(Date())
+                atomicWriteText(crashFile(context),
+                    "$stamp\n${error.javaClass.simpleName}: " +
+                        "${error.localizedMessage ?: ""}\n" +
+                        error.stackTrace.take(8)
+                            .joinToString("\n") { it.toString() })
+            }
+            previous?.uncaughtException(thread, error)
         }
     }
 }
@@ -3304,6 +4343,18 @@ fun buildQcReport(context: Context, project: VideoProject): String {
         sb.appendLine("\nتحذيرات:")
         validation.warnings.forEach { sb.appendLine("• $it") }
     }
+    val preflight = preflightExport(context, project)
+    sb.appendLine("فحص الجهاز: الحجم التقديري " +
+        "${formatBytes(preflight.estimatedBytes)}، الحر " +
+        "${formatBytes(preflight.availableBytes)}، المرمّز: " +
+        (preflight.encoderName ?: "غير مؤكد الدعم"))
+    preflight.notes.forEach { sb.appendLine("• $it") }
+    val integrity = projectsIntegrityProblems(serializeProjects(listOf(project)))
+    sb.appendLine("سلامة بيانات المشروع: " +
+        if (integrity.isEmpty()) "سليمة ✓" else integrity.joinToString("؛ "))
+    val missing = mediaBinEntries(project).count {
+        !uriReadable(context, it.uriString) }
+    sb.appendLine("وسائط مفقودة/غير مقروءة: $missing")
     if (validation.blockers.isEmpty() && validation.warnings.isEmpty()) {
         sb.appendLine("\nلا موانع ولا تحذيرات. جاهز للتصدير.")
     }
@@ -3367,9 +4418,9 @@ private class FadeAudioProcessor(
 }
 
 @OptIn(UnstableApi::class)
-private fun audioEffects(
+private fun audioProcessorsFor(
     volume: Float, totalMs: Long, fadeInSec: Float, fadeOutSec: Float
-): Effects {
+): List<AudioProcessor> {
     val processors = mutableListOf<AudioProcessor>()
     if (volume < 0.999f) {
         val processor = ChannelMixingAudioProcessor()
@@ -3383,8 +4434,14 @@ private fun audioEffects(
         processors += FadeAudioProcessor(
             totalMs, (fadeInSec * 1000).toLong(), (fadeOutSec * 1000).toLong())
     }
-    return Effects(processors, emptyList())
+    return processors
 }
+
+@OptIn(UnstableApi::class)
+private fun audioEffects(
+    volume: Float, totalMs: Long, fadeInSec: Float, fadeOutSec: Float
+): Effects = Effects(audioProcessorsFor(volume, totalMs, fadeInSec, fadeOutSec),
+    emptyList())
 
 /** Stage 5 motion: timestamp-driven matrix per documented MatrixTransformation. */
 @OptIn(UnstableApi::class)
@@ -3417,6 +4474,21 @@ private fun motionEffect(motion: String, durationMs: Long): MatrixTransformation
             }
         }
         matrix
+    }
+}
+
+/** 2.0 image focus point: gentle scale + shift so the chosen point stays
+ *  in frame when the image is cropped to the output aspect. */
+@OptIn(UnstableApi::class)
+private fun focusEffect(scene: Scene): MatrixTransformation? {
+    if (scene.focusX == 0.5f && scene.focusY == 0.5f) return null
+    val shiftX = (0.5f - scene.focusX) * 0.3f
+    val shiftY = (scene.focusY - 0.5f) * 0.3f
+    return MatrixTransformation { _ ->
+        Matrix().apply {
+            postScale(1.15f, 1.15f)
+            postTranslate(shiftX, shiftY)
+        }
     }
 }
 
@@ -3571,11 +4643,15 @@ fun startLocalMp4Export(
         val videoItems = usableScenes.mapIndexed { index, (scene, choice) ->
             val durationMs = scene.duration.coerceIn(1, 600) * 1000L
             val item = if (choice == "video") {
+                // 2.0: real trim — start offset + scene duration window.
+                val trimStartMs = (scene.trimStartSec * 1000).toLong()
+                    .coerceAtLeast(0L)
                 MediaItem.Builder()
                     .setUri(Uri.parse(scene.videoUri))
                     .setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder()
-                            .setEndPositionMs(durationMs).build())
+                            .setStartPositionMs(trimStartMs)
+                            .setEndPositionMs(trimStartMs + durationMs).build())
                     .build()
             } else {
                 MediaItem.Builder()
@@ -3598,6 +4674,7 @@ fun startLocalMp4Export(
                     .build()
             }
             if (choice == "image") {
+                focusEffect(scene)?.let { videoEffects += it }
                 motionEffect(scene.motion, durationMs)?.let { videoEffects += it }
             }
             val fadeIn = scene.transition == "fade"
@@ -3609,10 +4686,22 @@ fun startLocalMp4Export(
             }
             val builder = EditedMediaItem.Builder(item)
                 .setFrameRate(project.fps.coerceIn(1, 60))
-            // 1.2: identity scenes get no Effects object at all.
-            if (sceneNeedsVideoEffects(scene, choice, fadeIn, fadeOut) &&
-                videoEffects.isNotEmpty()) {
-                builder.setEffects(Effects(emptyList(), videoEffects))
+            // 2.0: per-scene video audio — mute removes the track,
+            // volume < 100% adds a gain processor.
+            val sceneAudio = if (choice == "video" && !scene.muteVideoAudio &&
+                scene.videoVolume < 0.999f)
+                audioProcessorsFor(scene.videoVolume, durationMs, 0f, 0f)
+            else emptyList()
+            if (choice == "video" && scene.muteVideoAudio) {
+                builder.setRemoveAudio(true)
+            }
+            val needsVideo = sceneNeedsVideoEffects(scene, choice, fadeIn, fadeOut) ||
+                (choice == "image" &&
+                    (scene.focusX != 0.5f || scene.focusY != 0.5f))
+            if ((needsVideo && videoEffects.isNotEmpty()) ||
+                sceneAudio.isNotEmpty()) {
+                builder.setEffects(Effects(sceneAudio,
+                    if (needsVideo) videoEffects else emptyList()))
             }
             builder.build()
         }
