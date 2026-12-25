@@ -53,6 +53,7 @@ import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.effect.TextureOverlay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -510,7 +511,7 @@ fun motionEffectsForScene38(
     if (!sceneHasAdvancedMotion(scene) || durationMs <= 0) return emptyList()
     val effects = mutableListOf<Effect>()
     motionEffect38(scene, durationMs)?.let { effects += it }
-    val overlays = mutableListOf<BitmapOverlay>()
+    val overlays = mutableListOf<TextureOverlay>()
     val wantsParallax = scene.motionParallax > 0.01f ||
         scene.motion == "parallax"
     if (wantsParallax && scene.imageUri.isNotBlank()) {
