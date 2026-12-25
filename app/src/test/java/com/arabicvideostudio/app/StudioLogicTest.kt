@@ -835,4 +835,411 @@ class StudioLogicTest {
             assertTrue(templateDescription(kind).isNotBlank()) }
         assertTrue(templateDescription("muluk").contains("المشاهد"))
     }
+
+    // ---------- 2.3 tags / archive / clone / stats ----------
+
+    @Test
+    fun parseTags_splitsTrimsDedupes() {
+        assertEquals(listOf("ملوك اليمن", "تاريخ", "وثائقي"),
+            parseTags("ملوك اليمن, تاريخ، وثائقي , تاريخ"))
+        assertTrue(parseTags("").isEmpty())
+        assertTrue(parseTags(" , ، ").isEmpty())
+    }
+
+    @Test
+    fun visibleProjects_hidesArchivedUnlessShown() {
+        val projects = listOf(
+            VideoProject(title = "a"),
+            VideoProject(title = "b", archived = true))
+        assertEquals(listOf("a"),
+            visibleProjects(projects, false).map { it.title })
+        assertEquals(2, visibleProjects(projects, true).size)
+    }
+
+    @Test
+    fun cloneProject_newIdsAndCopyTitle() {
+        val source = VideoProject(title = "حلقة", archived = true,
+            scenes = listOf(Scene(title = "s", imageUri = "content://i")))
+        val clone = cloneProject(source)
+        assertEquals("حلقة (نسخة)", clone.title)
+        assertNotEquals(source.id, clone.id)
+        assertNotEquals(source.scenes[0].id, clone.scenes[0].id)
+        assertFalse(clone.archived)
+        assertEquals("content://i", clone.scenes[0].imageUri)
+    }
+
+    @Test
+    fun projectStats_countsEverything() {
+        val project = VideoProject(title = "p", scenes = listOf(
+            Scene(duration = 10, imageUri = "content://i"),
+            Scene(duration = 5)),
+            subtitlesSrt = formatSrt(listOf(
+                SubtitleCue(0, 1000, "أ"), SubtitleCue(1000, 2000, "ب"))))
+        val stats = projectStats(project, 3)
+        assertEquals(2, stats.scenes)
+        assertEquals(1, stats.readyMedia)
+        assertEquals(1, stats.missingMedia)
+        assertEquals(15, stats.durationSec)
+        assertEquals(2, stats.subtitleCues)
+        assertEquals(3, stats.exportsCount)
+        assertEquals(2, exportsCountForProject(listOf(
+            ExportRecord("p", "f", "", 1, 1, 1, 1, 1),
+            ExportRecord("p", "g", "", 1, 1, 1, 1, 2),
+            ExportRecord("q", "h", "", 1, 1, 1, 1, 3)), "p"))
+    }
+
+    // ---------- 2.3 scene batch tools ----------
+
+    @Test
+    fun batchSetDuration_skipsLocked() {
+        val scenes = listOf(Scene(duration = 5),
+            Scene(duration = 9, locked = true))
+        val result = batchSetDuration(scenes, 7)
+        assertEquals(7, result[0].duration)
+        assertEquals(9, result[1].duration)
+        assertEquals(600, batchSetDuration(scenes, 9999)[0].duration)
+    }
+
+    @Test
+    fun distributeDurations_proportionalExactTotalMinOne() {
+        val scenes = listOf(
+            Scene(title = "أ", notes = "كلمة كلمة كلمة كلمة"),
+            Scene(title = "ب", notes = "كلمة"))
+        val result = distributeDurations(scenes, 50)
+        assertEquals(50, result.sumOf { it.duration })
+        assertTrue(result[0].duration > result[1].duration)
+        assertTrue(result.all { it.duration >= 1 })
+    }
+
+    @Test
+    fun distributeDurations_lockedKeepsDuration() {
+        val scenes = listOf(
+            Scene(title = "مقفل", duration = 20, locked = true),
+            Scene(title = "حر", notes = "نص"))
+        val result = distributeDurations(scenes, 30)
+        assertEquals(20, result[0].duration)
+        assertEquals(10, result[1].duration)
+        assertEquals(scenes, distributeDurations(
+            listOf(Scene(locked = true)), 10))
+    }
+
+    @Test
+    fun insertSceneAfter_andCanMoveScene() {
+        val scenes = listOf(Scene(title = "1"), Scene(title = "2"))
+        val inserted = insertSceneAfter(scenes, 0, Scene(title = "x"))
+        assertEquals(listOf("1", "x", "2"), inserted.map { it.title })
+        assertEquals("x", insertSceneAfter(scenes, -1,
+            Scene(title = "x")).first().title)
+        assertTrue(canMoveScene(scenes, 0, 1))
+        assertFalse(canMoveScene(
+            listOf(Scene(locked = true), Scene()), 0, 1))
+        assertFalse(canMoveScene(
+            listOf(Scene(), Scene(locked = true)), 0, 1))
+        assertFalse(canMoveScene(scenes, 0, 5))
+    }
+
+    @Test
+    fun sceneLabelColorArgb_knownAndNone() {
+        assertEquals(0xFFD9A441L, sceneLabelColorArgb("gold"))
+        assertNull(sceneLabelColorArgb("none"))
+        assertNull(sceneLabelColorArgb("unknown"))
+    }
+
+    // ---------- 2.3 motion/filter presets ----------
+
+    @Test
+    fun applyMotionPreset_patterns() {
+        val scenes = List(4) { Scene() }
+        assertEquals(listOf("zoom_in", "none", "zoom_in", "none"),
+            applyMotionPreset(scenes, "documentary").map { it.motion })
+        assertEquals(listOf("pan_right", "zoom_in", "pan_left",
+            "zoom_out"),
+            applyMotionPreset(scenes, "energetic").map { it.motion })
+        assertTrue(applyMotionPreset(scenes, "cinematic")
+            .all { it.motion == "ken_burns" })
+    }
+
+    @Test
+    fun filterPresets_valuesAndApply() {
+        assertEquals(Triple(0f, 1.1f, 0f), filterPresetValues("bw"))
+        assertNull(filterPresetValues("nope"))
+        val bw = applyFilterPresetToScene(Scene(), "bw")
+        assertEquals(0f, bw.saturation, 0.001f)
+        val warm = applyFilterPreset(listOf(Scene(), Scene()), "warm")
+        assertTrue(warm.all { it.saturation == 1.2f })
+        assertEquals(Scene(), applyFilterPresetToScene(Scene(), "nope"))
+    }
+
+    @Test
+    fun pasteAdjustmentsToAll_lockedKeepsDuration() {
+        val source = Scene(title = "src", duration = 12,
+            motion = "zoom_in", saturation = 0f)
+        val scenes = listOf(source, Scene(title = "a", duration = 3),
+            Scene(title = "b", duration = 4, locked = true))
+        val result = pasteAdjustmentsToAll(scenes, source)
+        assertEquals(12, result[1].duration)
+        assertEquals("zoom_in", result[1].motion)
+        assertEquals(4, result[2].duration)
+        assertEquals(0f, result[2].saturation, 0.001f)
+    }
+
+    @Test
+    fun transitionFadeMs_capsAtHalfScene() {
+        assertEquals(600L, transitionFadeMs(0.6f, 8000))
+        assertEquals(1000L, transitionFadeMs(1.5f, 2000))
+        assertEquals(200L, transitionFadeMs(0.01f, 8000))
+    }
+
+    // ---------- 2.3 audio ----------
+
+    @Test
+    fun narrationSegments_rangesAndWords() {
+        val project = VideoProject(title = "p", scenes = listOf(
+            Scene(title = "الأول", duration = 10, notes = "ثلاث كلمات هنا"),
+            Scene(title = "الثاني", duration = 5)))
+        val segments = narrationSegments(project)
+        assertEquals(2, segments.size)
+        assertEquals(0, segments[0].startSec)
+        assertEquals(10, segments[0].endSec)
+        assertEquals(10, segments[1].startSec)
+        assertEquals(15, segments[1].endSec)
+        assertTrue(segments[0].words >= 3)
+    }
+
+    @Test
+    fun audioCheckLines_honestAndWarns() {
+        val lines = audioCheckLines(80, 60, 60, 1f, 0.5f, 5, 3)
+        assertTrue(lines.any { it.contains("تختلف") })
+        assertTrue(lines.any { it.contains("نهاية قصّ") })
+        assertTrue(lines.any { it.contains("تحليل موجة") })
+        val calm = audioCheckLines(60, 60, 60, 1f, 1f, 0, 0)
+        assertFalse(calm.any { it.startsWith("⚠") })
+    }
+
+    @Test
+    fun musicSegmentGain_blendsIntroOutro() {
+        assertEquals(0.5f, musicSegmentGain(0, 60000, 3000, 3000,
+            0.5f, 0.2f), 0.001f)
+        assertEquals(1f, musicSegmentGain(30000, 60000, 3000, 3000,
+            0.5f, 0.2f), 0.001f)
+        assertEquals(0.2f, musicSegmentGain(60000, 60000, 3000, 3000,
+            0.5f, 0.2f), 0.001f)
+        assertEquals(1f, musicSegmentGain(0, 0, 3000, 3000,
+            0.5f, 0.2f), 0.001f)
+    }
+
+    // ---------- 2.3 subtitles ----------
+
+    @Test
+    fun subtitleStylePresets_andPositionAnchor() {
+        val base = VideoProject(title = "p")
+        val hormozi = applySubtitleStylePreset(base, "hormozi")
+        assertEquals("yellow", hormozi.subtitleColor)
+        assertEquals(1.6f, hormozi.subtitleScale, 0.001f)
+        assertTrue(hormozi.subtitleBurnIn)
+        assertEquals("white",
+            applySubtitleStylePreset(base, "documentary").subtitleColor)
+        val cinematic = applySubtitleStylePreset(base, "cinematic")
+        assertEquals("cyan", cinematic.subtitleColor)
+        assertFalse(cinematic.subtitleBackground)
+        assertEquals(-0.82f, subtitlePositionAnchorY("bottom"), 0.001f)
+        assertEquals(0f, subtitlePositionAnchorY("center"), 0.001f)
+        assertEquals(0.82f, subtitlePositionAnchorY("top"), 0.001f)
+    }
+
+    @Test
+    fun splitMergeShiftCues() {
+        val cues = listOf(SubtitleCue(0, 4000, "واحد اثنان ثلاثة أربعة"),
+            SubtitleCue(4000, 6000, "خمسة"))
+        val split = splitCue(cues, 0)
+        assertEquals(3, split.size)
+        assertEquals(2000L, split[0].endMs)
+        assertEquals(2000L, split[1].startMs)
+        assertEquals("واحد اثنان", split[0].text)
+        val merged = mergeCueWithNext(cues, 0)
+        assertEquals(1, merged.size)
+        assertEquals(6000L, merged[0].endMs)
+        assertTrue(merged[0].text.contains("خمسة"))
+        assertEquals(cues, mergeCueWithNext(cues, 1))
+        val shifted = shiftCuesFrom(cues, 1, 500)
+        assertEquals(0L, shifted[0].startMs)
+        assertEquals(4500L, shifted[1].startMs)
+        assertEquals(0L, shiftCuesFrom(cues, 0, -500)[0].startMs)
+    }
+
+    @Test
+    fun formatVttAndTxt() {
+        val cues = listOf(SubtitleCue(0, 1500, "مرحبا"),
+            SubtitleCue(3661000, 3662500, "بالعالم"))
+        val vtt = formatVtt(cues)
+        assertTrue(vtt.startsWith("WEBVTT"))
+        assertTrue(vtt.contains("00:00:00.000 --> 00:00:01.500"))
+        assertTrue(vtt.contains("01:01:01.000 --> 01:01:02.500"))
+        assertEquals("مرحبا\nبالعالم\n", formatSubtitleTxt(cues))
+        assertEquals("", formatSubtitleTxt(emptyList()))
+    }
+
+    // ---------- 2.3 export presets / history / filename ----------
+
+    @Test
+    fun applyPlatformPreset_values() {
+        val base = VideoProject(title = "p")
+        val yt = applyPlatformPreset(base, "youtube")
+        assertEquals("YouTube 16:9", yt.platform)
+        assertEquals("1080", yt.resolution)
+        assertEquals(30, yt.fps)
+        val tt = applyPlatformPreset(base, "tiktok")
+        assertEquals("TikTok 9:16", tt.platform)
+        assertEquals(1080 to 1920, outputSizeFor(tt.platform,
+            tt.resolution))
+        val fb = applyPlatformPreset(base, "facebook")
+        assertEquals("720", fb.resolution)
+        assertEquals(base, applyPlatformPreset(base, "nope"))
+    }
+
+    @Test
+    fun exportHistoryStats_andFileName() {
+        val history = listOf(
+            ExportRecord("a", "f", "", 1000, 10, 1920, 1080, 5000),
+            ExportRecord("b", "g", "", 2000, 10, 1080, 1920, 9000))
+        val stats = exportHistoryStats(history)
+        assertEquals(2, stats.count)
+        assertEquals(3000L, stats.totalBytes)
+        assertEquals(9000L, stats.lastTimestampMs)
+        assertEquals(0L, exportHistoryStats(emptyList()).lastTimestampMs)
+        val project = VideoProject(title = "حلقة أبرهة/الأولى")
+        assertEquals("حلقة_أبرهة_الأولى_20261225",
+            exportFileName(project, "project_date", "20261225"))
+        assertEquals("حلقة_أبرهة_الأولى",
+            exportFileName(project, "project", "20261225"))
+        assertEquals("20261225_حلقة_أبرهة_الأولى",
+            exportFileName(project, "date_project", "20261225"))
+        assertEquals("حلقة_أبرهة_الأولى_16x9",
+            exportFileName(project, "project_platform", "20261225"))
+    }
+
+    // ---------- 2.3 QC / publishing / character ----------
+
+    @Test
+    fun qcScore_checksAndLines() {
+        val empty = VideoProject(title = "p")
+        assertTrue(qcScorePercent(qcCheckResults(empty)) < 50)
+        val full = VideoProject(title = "p", narration = "نص",
+            narrationAudioUri = "content://n",
+            musicAudioUri = "content://m", tags = "تاريخ",
+            scenes = listOf(Scene(imageUri = "content://i")))
+        assertEquals(100, qcScorePercent(qcCheckResults(full)))
+        assertEquals(66, qcScoreFromLines(
+            listOf("✓ أ", "✓ ب", "✗ ج", "سطر آخر")))
+        assertEquals(0, qcScoreFromLines(emptyList()))
+    }
+
+    @Test
+    fun buildPublishingText_titleDescriptionHashtags() {
+        val project = VideoProject(title = "أبرهة ذو المنار",
+            narration = "قصة الملك اليمني العظيم",
+            tags = "ملوك اليمن, تاريخ اليمن",
+            scenes = listOf(Scene(title = "الهوك")))
+        val text = buildPublishingText(project)
+        assertTrue(text.startsWith("أبرهة ذو المنار"))
+        assertTrue(text.contains("قصة الملك"))
+        assertTrue(text.contains("#ملوك_اليمن"))
+        assertTrue(text.contains("#يوتيوب"))
+    }
+
+    @Test
+    fun characterSheet_inPromptPack() {
+        val project = VideoProject(title = "p",
+            characterName = "أبرهة", characterClothing = "عباءة ذهبية",
+            scenes = listOf(Scene(title = "مشهد")))
+        assertTrue(characterSheetText(project).contains("أبرهة"))
+        assertTrue(buildPromptPack(project).contains("ورقة ثبات الشخصية"))
+        assertEquals("", characterSheetText(VideoProject(title = "x")))
+    }
+
+    // ---------- 2.3 templates / backup / import / cache ----------
+
+    @Test
+    fun newTemplates_cityCuriosityProduct() {
+        val city = templateProject("city_yemen", "")
+        assertEquals(12, city.scenes.size)
+        assertEquals(30, city.scenes.sumOf { it.duration })
+        assertTrue(city.platform.contains("9:16"))
+        val curiosity = templateProject("curiosity", "فضول")
+        assertEquals(6, curiosity.scenes.size)
+        assertTrue(curiosity.scenes.first().title.contains("هوك"))
+        val ad = templateProject("product_ad", "")
+        assertEquals(5, ad.scenes.size)
+        templateKinds.forEach { (kind, _) ->
+            assertTrue(templateDescription(kind).isNotBlank()) }
+    }
+
+    @Test
+    fun backupReminderDue_weekRule() {
+        val now = 100L * 24 * 60 * 60 * 1000
+        assertFalse(backupReminderDue(false, 0, now))
+        assertTrue(backupReminderDue(true, 0, now))
+        assertFalse(backupReminderDue(true, now - 1000, now))
+        assertTrue(backupReminderDue(true,
+            now - 8L * 24 * 60 * 60 * 1000, now))
+    }
+
+    @Test
+    fun parseImportedProjects_singleAndLegacy() {
+        val project = VideoProject(title = "مفرد", tags = "أ, ب",
+            scenes = listOf(Scene(title = "s", locked = true,
+                colorLabel = "red")))
+        val roundTrip = parseImportedProjects(
+            serializeSingleProject(project))
+        assertEquals(1, roundTrip.size)
+        assertEquals("مفرد", roundTrip[0].title)
+        assertEquals("أ, ب", roundTrip[0].tags)
+        assertTrue(roundTrip[0].scenes[0].locked)
+        assertEquals("red", roundTrip[0].scenes[0].colorLabel)
+        val legacy = parseImportedProjects(projectToJson(project))
+        assertEquals("مفرد", legacy[0].title)
+        assertEquals(1, legacy[0].scenes.size)
+    }
+
+    @Test
+    fun serializeParse_newFieldsRoundTripAndOldDefaults() {
+        val project = VideoProject(title = "p", tags = "x",
+            archived = true, transitionDurationSec = 1.2f,
+            musicTrimStartSec = 5, musicTrimEndSec = 40,
+            musicIntroLevelPercent = 60, musicOutroLevelPercent = 30,
+            subtitlePosition = "top", filenameTemplate = "project",
+            characterName = "أبرهة")
+        val parsed = parseProjects(serializeProjects(listOf(project)))[0]
+        assertEquals("x", parsed.tags)
+        assertTrue(parsed.archived)
+        assertEquals(1.2f, parsed.transitionDurationSec, 0.001f)
+        assertEquals(5, parsed.musicTrimStartSec)
+        assertEquals(60, parsed.musicIntroLevelPercent)
+        assertEquals("top", parsed.subtitlePosition)
+        assertEquals("أبرهة", parsed.characterName)
+        // Old save without the new fields loads with defaults.
+        val old = parseProjects(
+            """[{"id":"1","title":"قديم","scenes":[]}]""")[0]
+        assertEquals("", old.tags)
+        assertFalse(old.archived)
+        assertEquals(0.6f, old.transitionDurationSec, 0.001f)
+        assertEquals("bottom", old.subtitlePosition)
+    }
+
+    @Test
+    fun directorySizeAndClear() {
+        val dir = java.io.File.createTempFile("avs", "dir")
+        dir.delete(); dir.mkdirs()
+        try {
+            java.io.File(dir, "a.txt").writeText("12345")
+            val sub = java.io.File(dir, "sub"); sub.mkdirs()
+            java.io.File(sub, "b.txt").writeText("123")
+            assertEquals(8L, directorySizeBytes(dir))
+            assertEquals(2, clearDirectoryContents(dir))
+            assertEquals(0L, directorySizeBytes(dir))
+            assertTrue(dir.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
