@@ -14,8 +14,8 @@ android {
         targetSdk = 35
         // 1.2: keep only Arabic/English resources from libraries.
         resourceConfigurations += listOf("ar", "en")
-        versionCode = 33
-        versionName = "3.3.0"
+        versionCode = 34
+        versionName = "3.3.1"
     }
 
     buildTypes {

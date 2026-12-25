@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
@@ -81,8 +82,8 @@ val StudioBronze: Color get() = StudioPalette.tokens.bronze
 
 /** Arch shape echoing Sanaa tower-house windows: fully rounded top. */
 val StudioArchShape = RoundedCornerShape(
-    topStartPercent = 50, topEndPercent = 50,
-    bottomStart = 18.dp, bottomEnd = 18.dp)
+    topStart = CornerSize(percent = 50), topEnd = CornerSize(percent = 50),
+    bottomStart = CornerSize(18.dp), bottomEnd = CornerSize(18.dp))
 
 /** Floating navigation pill corner (pure token, unit-tested). */
 fun navPillCornerDp(): Int = 32
