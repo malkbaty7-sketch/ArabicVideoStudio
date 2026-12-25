@@ -453,7 +453,7 @@ class StudioLogicTest {
 
     @Test
     fun timelineBlockWidthDp_scalesWithZoomAndFloor() {
-        assertEquals(44f, timelineBlockWidthDp(1, 0.5f), 0.001f)
+        assertEquals(48f, timelineBlockWidthDp(1, 0.5f), 0.001f)
         assertEquals(112f, timelineBlockWidthDp(8, 1f), 0.001f)
         assertEquals(224f, timelineBlockWidthDp(8, 2f), 0.001f)
     }
@@ -489,5 +489,71 @@ class StudioLogicTest {
     fun backTarget_editorReturnsHome() {
         assertEquals(null, backTarget("project-1"))
         assertEquals(null, backTarget(null))
+    }
+
+    // ---------- 1.4 UX logic ----------
+
+    @Test
+    fun exportEtaSeconds_estimatesRemaining() {
+        assertEquals(10, exportEtaSeconds(10_000, 50))
+        assertEquals(30, exportEtaSeconds(10_000, 25))
+        assertEquals(null, exportEtaSeconds(10_000, null))
+        assertEquals(null, exportEtaSeconds(10_000, 0))
+        assertEquals(null, exportEtaSeconds(10_000, 100))
+        assertEquals(null, exportEtaSeconds(0, 50))
+    }
+
+    @Test
+    fun shouldShowOnboarding_onceUnlessReopened() {
+        assertTrue(shouldShowOnboarding(done = false, reopened = false))
+        assertFalse(shouldShowOnboarding(done = true, reopened = false))
+        assertTrue(shouldShowOnboarding(done = true, reopened = true))
+        assertEquals(3, onboardingSlides.size)
+    }
+
+    @Test
+    fun scenesFromImageUris_bulkCreatesNumberedScenes() {
+        val scenes = scenesFromImageUris(
+            listOf("content://a", "", "content://b"), startIndex = 2)
+        assertEquals(2, scenes.size)
+        assertEquals("مشهد 3", scenes[0].title)
+        assertEquals("مشهد 4", scenes[1].title)
+        assertEquals("image", scenes[0].preferredMedia)
+        assertEquals("content://b", scenes[1].imageUri)
+        assertTrue(scenesFromImageUris(emptyList(), 0).isEmpty())
+    }
+
+    @Test
+    fun applyToAll_motionFilterAndCopySettings() {
+        val a = Scene(title = "أ", motion = "zoom_in", brightness = 0.2f,
+            contrast = 1.2f, saturation = 0.8f, duration = 5,
+            transition = "fade", imageUri = "content://x")
+        val b = Scene(title = "ب", imageUri = "content://y")
+        assertTrue(applyMotionToAll(listOf(a, b), "pan_left")
+            .all { it.motion == "pan_left" })
+        val filtered = applyFilterToAll(listOf(a, b), a)
+        assertEquals(0.2f, filtered[1].brightness, 0.001f)
+        val copied = copySceneSettings(a, b)
+        assertEquals("ب", copied.title)
+        assertEquals("content://y", copied.imageUri)
+        assertEquals(5, copied.duration)
+        assertEquals("zoom_in", copied.motion)
+        assertEquals("fade", copied.transition)
+    }
+
+    @Test
+    fun recentProjects_newestFirstLimited() {
+        val old = VideoProject(title = "قديم", updatedAt = 1)
+        val mid = VideoProject(title = "وسط", updatedAt = 5)
+        val new = VideoProject(title = "جديد", updatedAt = 9)
+        assertEquals(listOf("جديد", "وسط"),
+            recentProjects(listOf(old, new, mid), 2).map { it.title })
+        assertTrue(recentProjects(listOf(old), 0).isEmpty())
+    }
+
+    @Test
+    fun sectionHints_coverEverySection() {
+        assertEquals(editorSections.toSet(), sectionHints.keys)
+        assertTrue(sectionHints.values.all { it.isNotBlank() })
     }
 }
