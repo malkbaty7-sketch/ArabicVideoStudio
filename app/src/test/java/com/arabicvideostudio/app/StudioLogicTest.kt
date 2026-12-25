@@ -2416,4 +2416,11 @@ class StudioLogicTest {
         assertEquals("ثان", storyboardCueAt(cues, 4000L)?.text)
         assertEquals(null, storyboardCueAt(cues, 10000L))
     }
+
+    // ---------- 4.0 consolidation ----------
+
+    @Test
+    fun appVersion_is400() {
+        assertEquals("4.0.0", APP_VERSION)
+    }
 }

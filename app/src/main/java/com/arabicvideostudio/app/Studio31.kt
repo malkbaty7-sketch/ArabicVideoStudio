@@ -106,6 +106,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+const val APP_VERSION = "4.0.0"
+
 // --- Themes -----------------------------------------------------------------
 
 /** One complete theme: accent family + dark/light surfaces. */
@@ -1397,7 +1399,7 @@ fun SettingsControlCenter(
                             contentDescription = "محلي بالكامل",
                             tint = MaterialTheme.colorScheme.primary)
                         Column {
-                            Text("استوديو الفيديو العربي 3.2.0 — محلي ١٠٠٪",
+                            Text("استوديو الفيديو العربي $APP_VERSION — محلي ١٠٠٪",
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodySmall)
                             Text("لا إنترنت ولا خوادم ولا حسابات؛ " +

@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
@@ -1181,7 +1180,5 @@ private fun VoiceTakes33Card(
             Text("ابقَ داخل التطبيق أثناء التسجيل",
                 style = MaterialTheme.typography.labelSmall)
         }
-        // keep Pause import used for future pause control parity
-        if (false) Icon(Icons.Default.Pause, contentDescription = null)
     }
 }
