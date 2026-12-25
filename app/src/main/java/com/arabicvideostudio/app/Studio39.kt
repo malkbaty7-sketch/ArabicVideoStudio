@@ -85,7 +85,14 @@ data class RecipeDef(
     val platform: String
 )
 
+// 4.1 global: generic recipes first; Yemeni recipes optional after.
 val recipeKinds: List<RecipeDef> = listOf(
+    RecipeDef("recipe_documentary", "وصفة: وثائقي عام",
+        "وثائقي لأي موضوع أو بلد: هوك، سياق، تحول، أثر، خاتمة، برومبتات وحالات توليد وقفل أسلوب محايد وصوت وثائقي وترجمة موقوتة.",
+        "YouTube 16:9"),
+    RecipeDef("recipe_travel30", "وصفة: مدينة/سفر 30ث",
+        "١٢ مشهدًا عموديًا بمجموع ٣٠ ثانية لأي مدينة في العالم، هوك وحلقة فضول وترجمة محروقة.",
+        "Shorts 9:16"),
     RecipeDef("recipe_muluk", "وصفة: وثائقي ملوك اليمن",
         "هوك منارة ثم منارات متسلسلة وخاتمة، برومبتات وحالات توليد وقفل أسلوب يمني وصوت وثائقي وترجمة موقوتة.",
         "YouTube 16:9"),
@@ -116,6 +123,47 @@ private data class RecipeSceneSpec(
 
 private fun recipeSceneSpecs(kind: String, title: String): List<RecipeSceneSpec> =
     when (kind) {
+        "recipe_travel30" -> (1..12).map { i ->
+            RecipeSceneSpec("لقطة مدينة $i", if (i % 2 == 1) 3 else 2,
+                if (i == 1) "مدينةٌ تخطف القلب من أول نظرة… فما سرها؟"
+                else "لقطة $i من $title",
+                "beautiful city travel scene $i, golden light, vertical 9:16, cinematic",
+                "smooth camera move through city scene $i, vertical 9:16",
+                listOf("zoom_in", "ken_burns", "pan_right", "pan_left",
+                    "zoom_out")[(i - 1) % 5],
+                transition = if (i % 4 == 0) "fade" else "cut")
+        }
+        "recipe_documentary" -> listOf(
+            RecipeSceneSpec("الهوك الافتتاحي", 8,
+                "قصةٌ لم تُروَ كما يجب… حتى اليوم.",
+                "cinematic documentary opening, dramatic landscape, wide 16:9",
+                "slow aerial push-in, documentary mood, wide 16:9",
+                "ken_burns", notes = "سؤال يفتح حلقة فضول"),
+            RecipeSceneSpec("الموضوع وسياقه", 15,
+                "هذا $title، وحكايته تبدأ من هنا.",
+                "documentary subject in context, natural light, wide 16:9",
+                "subject walks through scene, documentary, wide 16:9",
+                "zoom_in", transition = "fade", needsCharacter = true),
+            RecipeSceneSpec("المكان والحياة", 15,
+                "المكان هنا ليس خلفية، بل بطلٌ صامت.",
+                "place and daily life, rich detail, wide 16:9",
+                "sweeping view of place and life, wide 16:9", "pan_right"),
+            RecipeSceneSpec("التحول أو الإنجاز", 15,
+                "ثم جاءت اللحظة التي غيّرت كل شيء.",
+                "turning point moment, dramatic light, wide 16:9",
+                "dramatic turning point, epic scale, wide 16:9",
+                "arc_left", transition = "fade", needsCharacter = true),
+            RecipeSceneSpec("الأثر والمعنى", 12,
+                "وبقي الأثر شاهدًا على ما حدث.",
+                "lasting legacy and traces today, wide 16:9",
+                "slow pan across legacy traces, wide 16:9", "pan_left"),
+            RecipeSceneSpec("الخاتمة", 8,
+                "قصةٌ تنتهي، وأخرى تبدأ… تابعنا.",
+                "documentary closing panorama at dusk, wide 16:9",
+                "camera retreats over panorama, wide 16:9",
+                "zoom_out", transition = "fade",
+                notes = "هوك الحلقة التالية")
+        )
         "recipe_city30" -> listOf(
             RecipeSceneSpec("هوك: مدينة فوق السحاب؟", 3,
                 "مدينةٌ يمنيةٌ تعانق السحاب… فكيف بقيت شامخةً ألف عام؟",
@@ -302,8 +350,10 @@ fun recipeProject(kind: String, title: String): VideoProject {
     val cleanTitle = title.ifBlank {
         when (def.kind) {
             "recipe_city30" -> "مدينة يمنية"
+            "recipe_travel30" -> "مدينة تستحق الزيارة"
+            "recipe_documentary" -> "فيلم وثائقي"
             "recipe_curiosity" -> "حلقة فضول"
-            "recipe_story" -> "حكاية يمنية"
+            "recipe_story" -> "حكاية"
             else -> "حلقة ملوك اليمن"
         }
     }
@@ -330,17 +380,21 @@ fun recipeProject(kind: String, title: String): VideoProject {
     val base = VideoProject(
         title = cleanTitle, platform = def.platform,
         style = when (def.kind) {
+            "recipe_travel30" -> "عمودي سينمائي، مدينة وسفر، ألوان طبيعية"
+            "recipe_documentary" -> "وثائقي سينمائي عام، إضاءة طبيعية، هوية محايدة"
             "recipe_city30" -> "عمودي سينمائي، مدينة يمنية تاريخية، هوية يمنية أصيلة"
             "recipe_curiosity" -> "عمودي سريع، هوكات متسلسلة، إثارة فضول مستمرة"
-            "recipe_story" -> "قصصي سينمائي دافئ، قرية يمنية وجبال ومدرجات"
+            "recipe_story" -> "قصصي سينمائي دافئ، بيئة طبيعية وضوء ذهبي"
             else -> "وثائقي تاريخي يمني فخم، هوية يمنية أصيلة، إضاءة سينمائية"
         },
         narration = scenes.joinToString("\n") { it.voiceText },
         scenes = scenes,
         tags = when (def.kind) {
+            "recipe_travel30" -> "سفر, مدينة, سياحة"
+            "recipe_documentary" -> "وثائقي, ثقافة, تاريخ"
             "recipe_city30" -> "مدينة يمنية, تاريخ اليمن, اليمن"
             "recipe_curiosity" -> "فضول, حقائق, هل تعلم"
-            "recipe_story" -> "قصة, حكاية يمنية"
+            "recipe_story" -> "قصة, حكاية"
             else -> "ملوك اليمن, تاريخ اليمن, وثائقي"
         },
         ducking = true, musicVolume = 0.35f,
@@ -368,12 +422,12 @@ fun recipeProject(kind: String, title: String): VideoProject {
         characterName = if (def.kind == "recipe_muluk") cleanTitle else "",
         characterAppearance = when (def.kind) {
             "recipe_muluk" -> "ملك يمني قديم مهيب، لحية مشذبة، ملامح عربية أصيلة"
-            "recipe_story" -> "بطل يمني شاب، ملامح عربية، عزيمة في عينيه"
+            "recipe_story" -> "بطل شاب، ملامح طبيعية، عزيمة في عينيه"
             else -> ""
         },
         characterClothing = when (def.kind) {
             "recipe_muluk" -> "زي ملكي يمني قديم فخم، عباءة مطرزة، تاج أو عمامة ملكية"
-            "recipe_story" -> "ثوب يمني تقليدي وجنبية وشال"
+            "recipe_story" -> "ملابس بسيطة مناسبة للبيئة والعصر"
             else -> ""
         },
         characterVoiceNotes = when (def.kind) {
@@ -382,19 +436,24 @@ fun recipeProject(kind: String, title: String): VideoProject {
             else -> "راوٍ وثائقي عميق مهيب"
         },
         styleLock = when (def.kind) {
+            "recipe_travel30" ->
+                "beautiful city travel film, golden cinematic light, natural colors, vertical composition"
+            "recipe_documentary" ->
+                "general cinematic documentary, natural light, neutral visual identity, majestic scale"
             "recipe_city30" ->
                 "historic Yemeni city, stone tower houses, qamariya windows, golden cinematic light, purely Yemeni identity"
             "recipe_curiosity" ->
                 "mysterious ancient Yemen, dramatic contrast, fast vertical cinematic hooks"
             "recipe_story" ->
-                "warm Yemeni village story, terraced mountains, golden hour, emotional cinematic"
+                "warm human story, natural environment, golden hour, emotional cinematic"
             else ->
                 "ancient Yemeni kingdom documentary, era-accurate Yemeni identity, majestic cinematic light"
         },
         colorPalette = "ذهبي دافئ، حجري، سماوي عميق",
         eraEnvironment = when (def.kind) {
             "recipe_muluk" -> "اليمن القديم قبل الإسلام، قصور وسدود ومعابد وقوافل"
-            "recipe_story" -> "قرية يمنية جبلية ومدرجات زراعية"
+            "recipe_story" -> "بيئة طبيعية دافئة وقت الغروب"
+            "recipe_travel30", "recipe_documentary" -> "مكان حقيقي بإضاءة طبيعية"
             else -> "مدينة يمنية تاريخية حية"
         },
         forbiddenElements =
@@ -565,7 +624,7 @@ fun RecipeApplyCard(project: VideoProject,
                         selectedLabelColor = StudioCharcoal))
             }
         }
-        Text(recipeKinds.first { it.kind == selected }.description,
+        Text(recipeKinds.firstOrNull { it.kind == selected }?.description ?: "",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.horizontalScroll(rememberScrollState()),

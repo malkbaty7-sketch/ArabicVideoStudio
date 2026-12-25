@@ -485,14 +485,15 @@ fun VideoEngine24Card(
 ) {
     val context = LocalContext.current
     val (outW, outH) = outputSizeFor(project.platform, project.resolution)
-    val encoders = remember(outW, outH) { h264EncodersFor(outW, outH) }
+    val encoders = remember(outW, outH) {
+        runCatching { h264EncodersFor(outW, outH) }.getOrDefault(emptyList()) }
     val durationSec = project.scenes.filter {
         it.imageUri.isNotBlank() || it.videoUri.isNotBlank()
     }.sumOf { it.duration }
     var mediaSizes by remember(project.id) {
         mutableStateOf<List<Long>>(emptyList()) }
     LaunchedEffect(project) {
-        Thread {
+        Thread { runCatching {
             val sizes = (project.scenes.flatMap {
                 listOf(it.imageUri, it.videoUri) } +
                 listOf(project.narrationAudioUri, project.musicAudioUri))
@@ -501,7 +502,7 @@ fun VideoEngine24Card(
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 mediaSizes = sizes
             }
-        }.start()
+        } }.start()
     }
     val hash = remember(project, mediaSizes) {
         renderInputHash(project, mediaSizes) }
@@ -513,7 +514,7 @@ fun VideoEngine24Card(
     }
     var promptsOpen by remember { mutableStateOf(false) }
     LaunchedEffect(project.id) {
-        Thread { warmMediaCaches(context, project) }.start()
+        Thread { runCatching { warmMediaCaches(context, project) } }.start()
     }
     StudioCard {
         Row(verticalAlignment = Alignment.CenterVertically,
@@ -571,7 +572,7 @@ fun VideoEngine24Card(
             }
         }
         OutlinedButton(onClick = {
-                Thread { warmMediaCaches(context, project) }.start()
+                Thread { runCatching { warmMediaCaches(context, project) } }.start()
                 onMessage("جارٍ تجهيز ذاكرة الوسائط في الخلفية")
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
             Icon(Icons.Default.Speed,
@@ -690,7 +691,9 @@ fun AudioMax24Card(
         }
         analyzing = kind
         Thread {
-            val result = timed("تحليل الصوت") { analyzeAudioUri(context, uri) }
+            val result = runCatching {
+                timed("تحليل الصوت") { analyzeAudioUri(context, uri) }
+            }.getOrNull()
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 analyzing = ""
                 if (result == null) {
@@ -1039,8 +1042,8 @@ private fun VoiceRecorder24Card(
             rec.setAudioSamplingRate(44_100)
             rec.setAudioChannels(1)
             rec.setOutputFile(file.absolutePath)
-            rec.prepare()
-            rec.start()
+            try { rec.prepare(); rec.start() } catch (e: Exception) {
+                runCatching { rec.release() }; throw e }
             rec
         }.getOrNull()
         if (created == null) {
@@ -1115,7 +1118,7 @@ private fun VoiceRecorder24Card(
                             context, Manifest.permission.RECORD_AUDIO) ==
                             PackageManager.PERMISSION_GRANTED
                         if (granted) startRecording()
-                        else permissionLauncher.launch(
+                        else permissionLauncher.safeLaunch(
                             Manifest.permission.RECORD_AUDIO)
                     }, modifier = Modifier.weight(1f)
                         .heightIn(min = 52.dp),

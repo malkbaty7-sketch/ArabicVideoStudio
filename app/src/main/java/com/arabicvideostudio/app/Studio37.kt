@@ -546,7 +546,7 @@ fun GenerationDashboard(
                 Text("نسخ التقرير")
             }
             OutlinedButton(onClick = {
-                    reportSaver.launch(
+                    reportSaver.safeLaunch(
                         "generation-report-${project.title}.txt")
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.Save,

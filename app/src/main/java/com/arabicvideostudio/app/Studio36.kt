@@ -602,7 +602,7 @@ fun probeClipQuality(context: Context, scene: Scene): ClipQuality {
                     } finally {
                         if (scaled !== frame) scaled.recycle()
                     }
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                     // One bad frame never fails the whole check.
                 } finally {
                     runCatching { frame.recycle() }
@@ -611,7 +611,7 @@ fun probeClipQuality(context: Context, scene: Scene): ClipQuality {
         }
         evaluateClipQuality(uri, now, effectiveGenDurationSec(scene),
             durationMs, width, height, fps, bitrate, frames)
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
         evaluateClipQuality(uri, now, effectiveGenDurationSec(scene),
             0L, 0, 0, 0f, 0, emptyList())
     } finally {
@@ -668,7 +668,7 @@ fun SmartImportButton(
             loading = true
             onMessage("جارٍ مطابقة ${uris.size} مقطعًا بالمشاهد المعلّقة...")
             val scenesSnapshot = project.scenes
-            Thread {
+            Thread { runCatching {
                 val candidates = uris.map { uri ->
                     ImportClipCandidate(uri.toString(),
                         uriDisplayName(context, uri.toString()),
@@ -682,10 +682,13 @@ fun SmartImportButton(
                     loading = false
                     reviewing = true
                 }
+            }.onFailure { Handler(Looper.getMainLooper()).post {
+                loading = false
+                onMessage("تعذّرت مطابقة المقاطع على هذا الهاتف") } }
             }.start()
         }
     }
-    OutlinedButton(onClick = { picker.launch(arrayOf("video/*")) },
+    OutlinedButton(onClick = { picker.safeLaunch(arrayOf("video/*")) },
         enabled = !loading,
         modifier = Modifier.heightIn(min = 52.dp)) {
         Icon(Icons.Default.VideoLibrary,
@@ -818,7 +821,7 @@ fun QualityCheckAllButton(
                     busy = true
                     done = 0
                     val snapshot = project
-                    Thread {
+                    Thread { runCatching {
                         val checked = snapshot.scenes.map { scene ->
                             if (scene.videoUri.isBlank()) scene else {
                                 val quality = probeClipQuality(
@@ -840,6 +843,9 @@ fun QualityCheckAllButton(
                             onMessage("اكتمل فحص الجودة: " +
                                 qualityCountsLabel(updated))
                         }
+                    }.onFailure { Handler(Looper.getMainLooper()).post {
+                        busy = false
+                        onMessage("تعذّر فحص جودة المقاطع") } }
                     }.start()
                 }
             }, enabled = !busy,
@@ -921,7 +927,7 @@ fun ClipQualityPanel(
                 OutlinedButton(onClick = {
                         busy = true
                         val snapshot = scene
-                        Thread {
+                        Thread { runCatching {
                             val result = probeClipQuality(
                                 context, snapshot)
                             Handler(Looper.getMainLooper()).post {
@@ -934,6 +940,9 @@ fun ClipQualityPanel(
                                 onMessage("جودة مقطع المشهد: " +
                                     clipQualitySummary(result))
                             }
+                        }.onFailure { Handler(Looper.getMainLooper()).post {
+                            busy = false
+                            onMessage("تعذّر فحص جودة المقطع") } }
                         }.start()
                     }, enabled = !busy,
                     modifier = Modifier.heightIn(min = 48.dp)) {
@@ -953,7 +962,7 @@ fun ClipQualityPanel(
                     Text("التفاصيل")
                 }
                 OutlinedButton(onClick = {
-                        replacePicker.launch(arrayOf("video/*")) },
+                        replacePicker.safeLaunch(arrayOf("video/*")) },
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.SwapHoriz,
                         contentDescription = "استبدال المقطع مع حفظ السابق",

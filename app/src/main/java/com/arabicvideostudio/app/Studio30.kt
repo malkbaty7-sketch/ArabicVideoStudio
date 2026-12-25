@@ -394,7 +394,7 @@ fun FloatingSectionNav(section: EditorSection,
                         .semantics {
                             selected = isSelected
                             role = Role.Tab
-                            contentDescription = item.label
+                            contentDescription = sectionLabel41(item)
                         }
                         .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -404,7 +404,7 @@ fun FloatingSectionNav(section: EditorSection,
                             tint = contentColor,
                             modifier = Modifier.size(23.dp))
                         Spacer(Modifier.height(2.dp))
-                        Text(item.label,
+                        Text(sectionLabel41(item),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isSelected) FontWeight.Bold
                                 else FontWeight.Normal,

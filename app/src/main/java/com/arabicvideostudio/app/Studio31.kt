@@ -106,7 +106,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-const val APP_VERSION = "4.0.0"
+const val APP_VERSION = "4.1.0"
 
 // --- Themes -----------------------------------------------------------------
 
@@ -305,6 +305,8 @@ fun studioTypography(fontScale: Float): Typography {
  * UxPrefs; exportable/importable; each field is wired to real behaviour.
  */
 data class AppSettings(
+    // 4.1 global UI language: ar (RTL) | en (LTR)
+    val language: String = "ar",
     // Appearance
     val themeId: String = "yemeni_gold",
     val accentHue: Float = -1f,          // -1 = theme accent
@@ -359,6 +361,7 @@ data class AppSettings(
 )
 
 fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
+    language = if (s.language == "en") "en" else "ar",
     themeId = themeById(s.themeId).id,
     accentHue = if (s.accentHue < 0f) -1f else s.accentHue % 360f,
     fontScale = s.fontScale.coerceIn(0.85f, 1.3f),
@@ -404,7 +407,8 @@ fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
 fun serializeSettings(s: AppSettings): String {
     val n = normalizeSettings(s)
     return JSONObject()
-        .put("app", "arabic-video-studio-settings").put("version", 31)
+        .put("app", "arabic-video-studio-settings").put("version", 41)
+        .put("language", n.language)
         .put("themeId", n.themeId).put("accentHue", n.accentHue.toDouble())
         .put("fontScale", n.fontScale.toDouble()).put("density", n.density)
         .put("animations", n.animations)
@@ -453,6 +457,7 @@ fun parseSettings(json: String?): AppSettings? {
     val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
     val d = AppSettings()
     return normalizeSettings(AppSettings(
+        language = o.optString("language", d.language),
         themeId = o.optString("themeId", d.themeId),
         accentHue = o.optDouble("accentHue", -1.0).toFloat(),
         fontScale = o.optDouble("fontScale", 1.0).toFloat(),
@@ -843,9 +848,11 @@ fun SettingsControlCenter(
     var pendingReset by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
     var cacheBytes by remember {
-        mutableStateOf(directorySizeBytes(context.cacheDir)) }
+        mutableStateOf(runCatching {
+            directorySizeBytes(context.cacheDir) }.getOrDefault(0L)) }
     var historyCount by remember {
-        mutableStateOf(ExportHistoryStore(context).load().size) }
+        mutableStateOf(runCatching {
+            ExportHistoryStore(context).load().size }.getOrDefault(0)) }
     fun update(next: AppSettings) =
         onSettingsChange(normalizeSettings(next))
     val exportSettingsLauncher = rememberLauncherForActivityResult(
@@ -866,7 +873,7 @@ fun SettingsControlCenter(
         if (uri != null) {
             val text = runCatching {
                 context.contentResolver.openInputStream(uri)?.use {
-                    it.readBytes().toString(Charsets.UTF_8)
+                    readTextCapped(it) ?: error("too large")
                 }
             }.getOrNull()
             val imported = parseSettings(text)
@@ -884,7 +891,7 @@ fun SettingsControlCenter(
         icon = { Icon(Icons.Default.Settings,
             contentDescription = "مركز الإعدادات") },
         title = { StudioDialogTitle(Icons.Default.Tune,
-            "مركز التحكم والإعدادات") },
+            tr("مركز التحكم والإعدادات", "Settings & control center")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -911,6 +918,12 @@ fun SettingsControlCenter(
                     onToggle = { expanded = if ("appearance" in expanded)
                         expanded - "appearance" else expanded + "appearance" },
                     onReset = { pendingReset = "appearance" }) {
+                    ChoiceRow(tr("لغة الواجهة", "Interface language"),
+                        listOf("ar" to "العربية (RTL)",
+                            "en" to "English (LTR)"),
+                        settings.language) {
+                        UiLang.apply(it)
+                        update(settings.copy(language = it)) }
                     ThemePreviewCard(settings, dark)
                     Text("اختر ثيمك", fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodySmall)
@@ -1426,7 +1439,7 @@ fun SettingsControlCenter(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
-                            exportSettingsLauncher.launch(
+                            exportSettingsLauncher.safeLaunch(
                                 "arabic-video-studio-settings.json")
                         }, modifier = Modifier.weight(1f)
                             .heightIn(min = studioTouchDp().dp)) {
@@ -1436,7 +1449,7 @@ fun SettingsControlCenter(
                             Text("تصدير إعداداتي")
                         }
                         OutlinedButton(onClick = {
-                            importSettingsLauncher.launch(
+                            importSettingsLauncher.safeLaunch(
                                 arrayOf("application/json", "text/*"))
                         }, modifier = Modifier.weight(1f)
                             .heightIn(min = studioTouchDp().dp)) {

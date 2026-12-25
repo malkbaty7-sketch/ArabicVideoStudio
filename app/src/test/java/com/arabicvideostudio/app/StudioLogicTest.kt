@@ -2421,6 +2421,59 @@ class StudioLogicTest {
 
     @Test
     fun appVersion_is400() {
-        assertEquals("4.0.0", APP_VERSION)
+        assertEquals("4.1.0", APP_VERSION)
+    }
+
+    // ---------- 4.1 crash fixes + global ----------
+
+    @Test
+    fun sanitize41_repairsDuplicateIdsForEditorOpen() {
+        val dup = VideoProject(id = "same", title = "", scenes = listOf(
+            Scene(id = "s", duration = 0), Scene(id = "s", duration = 9999),
+            Scene(id = "", duration = 5)))
+        val out = sanitizeProjects41(listOf(dup, dup.copy(title = "ب")))
+        assertEquals(2, out.map { it.id }.distinct().size)
+        assertEquals(3, out[0].scenes.map { it.id }.distinct().size)
+        assertTrue(out[0].scenes.all { it.duration in 1..600 })
+        assertTrue(out[0].title.isNotBlank())
+    }
+
+    @Test
+    fun global41_genericTemplatesFirstAndRecipesNeutral() {
+        assertTrue(genericTemplatesFirst(templateKinds.map { it.first }))
+        assertTrue(isYemeniTemplate("recipe_muluk"))
+        val doc = recipeProject("recipe_documentary", "نهر")
+        assertEquals("recipe_documentary", doc.recipeKind)
+        assertTrue(!doc.styleLock.contains("Yemeni"))
+        val travel = recipeProject("recipe_travel30", "باريس")
+        assertEquals(12, travel.scenes.size)
+        assertEquals(30, travel.scenes.sumOf { it.duration })
+        assertTrue(!travel.style.contains("يمنية"))
+        val generic = templateProject("documentary", "")
+        assertTrue(generic.scenes.isNotEmpty())
+        assertEquals(30, templateProject("travel30", "")
+            .scenes.sumOf { it.duration })
+    }
+
+    @Test
+    fun global41_languageSettingsRoundTripAndLinkMap() {
+        val en = parseSettings(serializeSettings(
+            AppSettings(language = "en")))!!
+        assertEquals("en", en.language)
+        assertEquals("ar", parseSettings(serializeSettings(
+            AppSettings(language = "fr")))!!.language)
+        assertTrue(appLinkMap41.size >= 7)
+        assertEquals("ب", listOf("أ", "ب").safeGet41(99))
+        assertEquals(null, emptyList<String>().safeGet41(0))
+    }
+
+    @Test
+    fun crash41_cappedImportRead() {
+        val small = readTextCapped(
+            java.io.ByteArrayInputStream("abc".toByteArray()), 10)
+        assertEquals("abc", small)
+        val big = readTextCapped(
+            java.io.ByteArrayInputStream(ByteArray(100)), 10)
+        assertEquals(null, big)
     }
 }

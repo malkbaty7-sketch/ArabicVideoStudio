@@ -247,9 +247,10 @@ private fun ReferenceThumb(uriString: String, description: String) {
     val context = LocalContext.current
     val bitmap by produceState<android.graphics.Bitmap?>(
         ThumbnailCache.get(uriString, 112), uriString) {
-        if (value == null) value =
-            decodeDownsampled(context, uriString, 112)?.also {
-                ThumbnailCache.put(uriString, 112, it) }
+        if (value == null) value = kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO) {
+            decodeDownsampled(context, uriString, 112)
+        }?.also { ThumbnailCache.put(uriString, 112, it) }
     }
     val bmp = bitmap
     Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
@@ -317,7 +318,7 @@ fun CharacterReferencesRow(
             }
             if (refs.size < MAX_CHARACTER_REFERENCES) {
                 OutlinedButton(onClick = {
-                        picker.launch(arrayOf("image/*")) },
+                        picker.safeLaunch(arrayOf("image/*")) },
                     modifier = Modifier.heightIn(min = 52.dp)) {
                     Icon(Icons.Default.AddPhotoAlternate,
                         contentDescription = "إرفاق مرجع شخصية")
@@ -439,7 +440,7 @@ fun SceneReferencesPanel(
                     } else {
                         OutlinedButton(onClick = {
                                 pendingRole = role
-                                picker.launch(arrayOf("image/*")) },
+                                picker.safeLaunch(arrayOf("image/*")) },
                             modifier = Modifier.heightIn(min = 52.dp)) {
                             Icon(Icons.Default.AddPhotoAlternate,
                                 contentDescription = "إرفاق مرجع $label")

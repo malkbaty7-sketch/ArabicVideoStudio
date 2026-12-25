@@ -369,14 +369,17 @@ fun sceneStartOffsetSec(project: VideoProject, sceneId: String): Float {
 class DeviceTts(context: Context, onReady: (Boolean) -> Unit) {
     @Volatile var ready = false
         private set
-    private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
-        ready = status == TextToSpeech.SUCCESS
-        onReady(ready)
-    }
+    // 4.1: some phones have no TTS engine; construction must not crash.
+    private val tts: TextToSpeech? = runCatching {
+        TextToSpeech(context.applicationContext) { status ->
+            ready = status == TextToSpeech.SUCCESS
+            runCatching { onReady(ready) }
+        }
+    }.getOrNull()
 
     /** Voices actually installed on this phone, Arabic first. */
     fun voices(): List<Voice> = if (!ready) emptyList() else
-        runCatching { tts.voices?.toList() ?: emptyList() }
+        runCatching { tts?.voices?.toList() ?: emptyList() }
             .getOrDefault(emptyList())
             .sortedWith(compareByDescending<Voice> {
                 it.locale?.language == "ar" }
@@ -388,19 +391,21 @@ class DeviceTts(context: Context, onReady: (Boolean) -> Unit) {
         if (!ready) return
         val voice = voices().firstOrNull { it.name == voiceName }
             ?: voices().firstOrNull { it.locale?.language == "ar" }
-        if (voice != null) runCatching { tts.voice = voice }
-        else runCatching { tts.language = Locale("ar") }
-        tts.setPitch(pitchOverride.coerceIn(0.5f, 2f))
-        tts.setSpeechRate(rateOverride.coerceIn(0.5f, 2f))
+        if (voice != null) runCatching { tts?.voice = voice }
+        else runCatching { tts?.language = Locale("ar") }
+        runCatching { tts?.setPitch(pitchOverride.coerceIn(0.5f, 2f)) }
+        runCatching { tts?.setSpeechRate(rateOverride.coerceIn(0.5f, 2f)) }
     }
 
     fun speakPreview(text: String) {
         if (!ready) return
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "preview33")
+        runCatching { tts?.speak(text.take(2000),
+            TextToSpeech.QUEUE_FLUSH, null, "preview33") }
     }
 
-    fun stop() { runCatching { tts.stop() } }
-    fun shutdown() { runCatching { tts.stop() }; runCatching { tts.shutdown() } }
+    fun stop() { runCatching { tts?.stop() } }
+    fun shutdown() { runCatching { tts?.stop() }
+        runCatching { tts?.shutdown() } }
 
     /**
      * Synthesize [chunks] to WAV files then merge into one WAV.
@@ -425,7 +430,7 @@ class DeviceTts(context: Context, onReady: (Boolean) -> Unit) {
             val part = File(outDir, "tts_part_$index.wav")
             parts += part
             val utteranceId = "tts33_$index"
-            tts.setOnUtteranceProgressListener(
+            runCatching { tts?.setOnUtteranceProgressListener(
                 object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) {
@@ -441,10 +446,12 @@ class DeviceTts(context: Context, onReady: (Boolean) -> Unit) {
                     override fun onError(id: String?, errorCode: Int) {
                         if (id == utteranceId) onDone(null)
                     }
-                })
+                }) }
             val params = Bundle()
-            val result = tts.synthesizeToFile(chunks[index], params,
-                part, utteranceId)
+            val result = runCatching {
+                tts?.synthesizeToFile(chunks[index], params,
+                    part, utteranceId)
+            }.getOrNull()
             if (result != TextToSpeech.SUCCESS) onDone(null)
         }
         next()
@@ -613,7 +620,8 @@ fun VoiceStudio33Card(
     }
     fun generateNarration(text: String, attach: (String) -> Unit) {
         val chunks = chunkTextForTts(text,
-            min(800, TextToSpeech.getMaxSpeechInputLength()))
+            min(800, TextToSpeech.getMaxSpeechInputLength()
+                .coerceAtLeast(100)))
         if (chunks.isEmpty()) {
             onMessage("اكتب نص التعليق أولًا"); return }
         if (ttsReady != true) {
@@ -625,7 +633,7 @@ fun VoiceStudio33Card(
         generating = true; cancelled = false
         genProgress = "توليد الصوت محليًا: 0/${chunks.size}"
         val dir = File(context.filesDir, "tts_voices")
-        voiceExecutor.execute {
+        runCatching { voiceExecutor.execute { runCatching {
             tts.synthesizeToWav(chunks, dir, { cancelled },
                 onProgress = { done, total ->
                     genProgress = "توليد الصوت محليًا: $done/$total" },
@@ -639,7 +647,10 @@ fun VoiceStudio33Card(
                             "أو تحقق من محرك TTS في إعدادات الهاتف")
                     } else onMessage("أُلغي توليد الصوت")
                 })
-        }
+        }.onFailure { generating = false
+            onMessage("تعذّر توليد الصوت على هذا الهاتف") } }
+            .onFailure { generating = false
+                onMessage("تعذّر بدء توليد الصوت") } }
     }
 
     StudioCard {
@@ -1003,7 +1014,9 @@ private fun VoiceTakes33Card(
             rec.setAudioSamplingRate(44_100)
             rec.setAudioChannels(1)
             rec.setOutputFile(file.absolutePath)
-            rec.prepare(); rec.start(); rec
+            try { rec.prepare(); rec.start() } catch (e: Exception) {
+                runCatching { rec.release() }; throw e }
+            rec
         }.getOrNull()
         if (created == null) {
             onMessage("تعذّر بدء التسجيل؛ تحقق من إذن الميكروفون")
@@ -1076,7 +1089,7 @@ private fun VoiceTakes33Card(
                         context, Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED
                     if (granted) pendingCountdown = true
-                    else permissionLauncher.launch(
+                    else permissionLauncher.safeLaunch(
                         Manifest.permission.RECORD_AUDIO)
                 }, enabled = countdown == 0,
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp),
