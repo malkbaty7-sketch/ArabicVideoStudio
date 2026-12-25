@@ -1,6 +1,16 @@
 package com.arabicvideostudio.app
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.BitmapFactory
+import android.os.Build
+import android.os.IBinder
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.Matrix
@@ -22,7 +32,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,11 +54,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.OverlaySettings
@@ -56,6 +73,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.effect.TextOverlay
@@ -72,6 +92,10 @@ import androidx.media3.transformer.VideoEncoderSettings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
@@ -96,6 +120,10 @@ data class Scene(
     // Stage 5: cut | fade  (fade = fade to/from black; Media3 has no
     // crossfade/dissolve transition between items)
     val transition: String = "cut",
+    // 1.1 scene filters: brightness -1..1, contrast 0..2, saturation 0..2
+    val brightness: Float = 0f,
+    val contrast: Float = 1f,
+    val saturation: Float = 1f,
     val status: String = "قيد التخطيط"
 )
 
@@ -124,6 +152,16 @@ data class VideoProject(
     val fps: Int = 30,
     val bitrateMbps: Int = 0, // 0 = encoder default
     val frameLayout: String = "crop", // crop | fit | stretch
+    // 1.1 audio fades (seconds, 0 = off)
+    val narrationFadeInSec: Float = 0f,
+    val narrationFadeOutSec: Float = 0f,
+    val musicFadeInSec: Float = 0f,
+    val musicFadeOutSec: Float = 2f,
+    // 1.1 watermark/logo overlay
+    val watermarkUri: String = "",
+    val watermarkPosition: String = "bottom_end", // top_start|top_end|bottom_start|bottom_end|center
+    val watermarkOpacity: Float = 0.85f,
+    val watermarkScale: Float = 0.22f,
     // Stage 11: optional BYOK provider fields, stored locally only.
     // The app never sends them anywhere; generation stays external.
     val aiEndpoint: String = "",
@@ -144,6 +182,9 @@ fun serializeProjects(projects: List<VideoProject>): String {
                 .put("imageUri", s.imageUri).put("videoUri", s.videoUri)
                 .put("preferredMedia", s.preferredMedia)
                 .put("motion", s.motion).put("transition", s.transition)
+                .put("brightness", s.brightness.toDouble())
+                .put("contrast", s.contrast.toDouble())
+                .put("saturation", s.saturation.toDouble())
                 .put("status", s.status))
         }
         arr.put(JSONObject().put("id", p.id).put("title", p.title)
@@ -163,6 +204,14 @@ fun serializeProjects(projects: List<VideoProject>): String {
             .put("subtitleBackground", p.subtitleBackground)
             .put("resolution", p.resolution).put("fps", p.fps)
             .put("bitrateMbps", p.bitrateMbps).put("frameLayout", p.frameLayout)
+            .put("narrationFadeInSec", p.narrationFadeInSec.toDouble())
+            .put("narrationFadeOutSec", p.narrationFadeOutSec.toDouble())
+            .put("musicFadeInSec", p.musicFadeInSec.toDouble())
+            .put("musicFadeOutSec", p.musicFadeOutSec.toDouble())
+            .put("watermarkUri", p.watermarkUri)
+            .put("watermarkPosition", p.watermarkPosition)
+            .put("watermarkOpacity", p.watermarkOpacity.toDouble())
+            .put("watermarkScale", p.watermarkScale.toDouble())
             .put("aiEndpoint", p.aiEndpoint).put("aiModel", p.aiModel)
             .put("aiKey", p.aiKey)
             .put("scenes", scenes).put("updatedAt", p.updatedAt))
@@ -190,6 +239,9 @@ fun parseProjects(json: String?): List<VideoProject> {
                 preferredMedia = x.optString("preferredMedia", "video"),
                 motion = x.optString("motion", "none"),
                 transition = x.optString("transition", "cut"),
+                brightness = x.optDouble("brightness", 0.0).toFloat().coerceIn(-1f, 1f),
+                contrast = x.optDouble("contrast", 1.0).toFloat().coerceIn(0f, 2f),
+                saturation = x.optDouble("saturation", 1.0).toFloat().coerceIn(0f, 2f),
                 status = x.optString("status", "قيد التخطيط")
             )
         }
@@ -215,6 +267,14 @@ fun parseProjects(json: String?): List<VideoProject> {
             fps = o.optInt("fps", 30).coerceIn(1, 60),
             bitrateMbps = o.optInt("bitrateMbps", 0).coerceIn(0, 50),
             frameLayout = o.optString("frameLayout", "crop"),
+            narrationFadeInSec = o.optDouble("narrationFadeInSec", 0.0).toFloat().coerceIn(0f, 10f),
+            narrationFadeOutSec = o.optDouble("narrationFadeOutSec", 0.0).toFloat().coerceIn(0f, 10f),
+            musicFadeInSec = o.optDouble("musicFadeInSec", 0.0).toFloat().coerceIn(0f, 10f),
+            musicFadeOutSec = o.optDouble("musicFadeOutSec", 2.0).toFloat().coerceIn(0f, 10f),
+            watermarkUri = o.optString("watermarkUri"),
+            watermarkPosition = o.optString("watermarkPosition", "bottom_end"),
+            watermarkOpacity = o.optDouble("watermarkOpacity", 0.85).toFloat().coerceIn(0f, 1f),
+            watermarkScale = o.optDouble("watermarkScale", 0.22).toFloat().coerceIn(0.05f, 0.8f),
             aiEndpoint = o.optString("aiEndpoint"),
             aiModel = o.optString("aiModel"),
             aiKey = o.optString("aiKey"),
@@ -383,6 +443,109 @@ fun projectToJson(p: VideoProject): String {
 }
 
 
+
+// ---------------------------------------------------------------------------
+// 1.1 pure logic (unit-tested)
+// ---------------------------------------------------------------------------
+
+fun moveScene(scenes: List<Scene>, from: Int, to: Int): List<Scene> {
+    if (from !in scenes.indices || to !in scenes.indices || from == to) return scenes
+    val list = scenes.toMutableList()
+    val item = list.removeAt(from)
+    list.add(to, item)
+    return list
+}
+
+/** Built-in templates: pre-filled scenes/styles, media attached by user. */
+fun templateProject(kind: String, title: String): VideoProject = when (kind) {
+    "shorts" -> VideoProject(
+        title = title.ifBlank { "شورتس جديد" }, platform = "Shorts 9:16",
+        style = "عمودي سينمائي سريع، هوك قوي في أول ثانيتين",
+        subtitleBurnIn = true, musicFadeOutSec = 1f,
+        scenes = listOf(
+            Scene(title = "الهوك الافتتاحي", duration = 3, motion = "zoom_in",
+                notes = "جملة صادمة تفتح حلقة فضول"),
+            Scene(title = "المشهد الثاني", duration = 6, motion = "ken_burns",
+                transition = "fade"),
+            Scene(title = "المشهد الثالث", duration = 6, motion = "pan_right"),
+            Scene(title = "الخاتمة والدعوة", duration = 5, motion = "zoom_out",
+                transition = "fade", notes = "دعوة للمتابعة والحلقة التالية")
+        ))
+    "education" -> VideoProject(
+        title = title.ifBlank { "درس تعليمي" }, platform = "YouTube 16:9",
+        style = "تعليمي واضح، إضاءة نظيفة، مساحة للنص",
+        subtitleBurnIn = true,
+        scenes = listOf(
+            Scene(title = "المقدمة وهدف الدرس", duration = 10, motion = "zoom_in"),
+            Scene(title = "المفهوم الأول", duration = 20, transition = "fade"),
+            Scene(title = "مثال تطبيقي", duration = 20, motion = "pan_left"),
+            Scene(title = "الخلاصة", duration = 10, motion = "zoom_out",
+                transition = "fade")
+        ))
+    else -> VideoProject( // muluk: historical documentary 16:9
+        title = title.ifBlank { "حلقة ملوك اليمن" }, platform = "YouTube 16:9",
+        style = "وثائقي تاريخي يمني فخم، هوية يمنية أصيلة، إضاءة سينمائية",
+        subtitleBurnIn = false, ducking = true, musicVolume = 0.35f,
+        scenes = listOf(
+            Scene(title = "هوك المنارة الأولى", duration = 8, motion = "ken_burns",
+                notes = "سؤال يفتح حلقة فضول: من بنى هذه المنارة؟"),
+            Scene(title = "الملك وعصره", duration = 15, motion = "zoom_in",
+                transition = "fade"),
+            Scene(title = "المدينة والحضارة", duration = 15, motion = "pan_right"),
+            Scene(title = "المعركة أو الإنجاز", duration = 15, motion = "ken_burns",
+                transition = "fade"),
+            Scene(title = "الأثر الباقي", duration = 12, motion = "pan_left"),
+            Scene(title = "منارة بعد منارة: الخاتمة", duration = 8,
+                motion = "zoom_out", transition = "fade",
+                notes = "هوك الحلقة التالية")
+        ))
+}
+
+val templateKinds = listOf(
+    "muluk" to "ملوك اليمن وثائقي 16:9",
+    "shorts" to "شورتس عمودي 9:16",
+    "education" to "تعليمي 16:9",
+    "blank" to "مشروع فارغ"
+)
+
+/**
+ * Split narration text into subtitle cues by sentence, timing estimated
+ * proportionally to sentence length over [totalSeconds].
+ */
+fun narrationToCues(text: String, totalSeconds: Int): List<SubtitleCue> {
+    val clean = text.replace("\n", " ").trim()
+    if (clean.isBlank() || totalSeconds <= 0) return emptyList()
+    val sentences = clean.split(Regex("(?<=[.!؟?؛])\\s+"))
+        .map { it.trim() }.filter { it.isNotBlank() }
+    if (sentences.isEmpty()) return emptyList()
+    val totalChars = sentences.sumOf { it.length }.coerceAtLeast(1)
+    val totalMs = totalSeconds * 1000L
+    var cursor = 0L
+    return sentences.mapIndexed { index, sentence ->
+        val share = if (index == sentences.lastIndex) totalMs - cursor
+            else (totalMs * sentence.length / totalChars).coerceAtLeast(800L)
+        val cue = SubtitleCue(cursor, min(totalMs, cursor + share), sentence)
+        cursor = cue.endMs
+        cue
+    }.filter { it.endMs > it.startMs }
+}
+
+/** Fade gain 0..1 at [positionMs] within [totalMs]; 0 fade = no fade. */
+fun fadeGain(positionMs: Long, totalMs: Long, fadeInMs: Long, fadeOutMs: Long): Float {
+    if (totalMs <= 0) return 1f
+    var gain = 1f
+    if (fadeInMs > 0 && positionMs < fadeInMs) {
+        gain = min(gain, positionMs.toFloat() / fadeInMs)
+    }
+    if (fadeOutMs > 0 && positionMs > totalMs - fadeOutMs) {
+        gain = min(gain, (totalMs - positionMs).toFloat() / fadeOutMs)
+    }
+    return gain.coerceIn(0f, 1f)
+}
+
+fun sceneHasFilter(scene: Scene): Boolean =
+    scene.brightness != 0f || scene.contrast != 1f || scene.saturation != 1f
+
 // ---------------------------------------------------------------------------
 // App shell
 // ---------------------------------------------------------------------------
@@ -526,8 +689,7 @@ fun StudioApp() {
 
         if (showNew) NewProjectDialog(
             onDismiss = { showNew = false },
-            onCreate = { title, platform, style ->
-                val p = VideoProject(title = title, platform = platform, style = style)
+            onCreate = { p ->
                 persist(listOf(p) + projects)
                 selectedId = p.id
                 showNew = false
@@ -542,6 +704,16 @@ fun Dashboard(
     onOpen: (String) -> Unit, onDelete: (String) -> Unit,
     onDuplicate: (String) -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
 ) {
+    var query by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf("recent") }
+    val visible = projects
+        .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) ||
+            it.style.contains(query, ignoreCase = true) }
+        .let { list -> when (sortMode) {
+            "title" -> list.sortedBy { it.title }
+            "scenes" -> list.sortedByDescending { it.scenes.size }
+            else -> list.sortedByDescending { it.updatedAt }
+        } }
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
         Text("مساحة إنتاجك", style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold)
@@ -560,25 +732,39 @@ fun Dashboard(
             Text(notice, color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall)
         }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(query, { query = it },
+            label = { Text("بحث في المشاريع") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("recent" to "الأحدث", "title" to "الاسم",
+                "scenes" to "الأكثر مشاهد").forEach { (mode, label) ->
+                FilterChip(selected = sortMode == mode,
+                    onClick = { sortMode = mode }, label = { Text(label) })
+            }
+        }
         Spacer(Modifier.height(14.dp))
-        if (projects.isEmpty()) {
+        if (visible.isEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.Movie, contentDescription = null,
                         modifier = Modifier.size(44.dp))
                     Spacer(Modifier.height(8.dp))
-                    Text("لا توجد مشاريع بعد")
-                    Text("اضغط + لإنشاء أول مشروع فيديو.",
+                    Text(if (projects.isEmpty()) "لا توجد مشاريع بعد"
+                        else "لا نتائج مطابقة للبحث")
+                    Text("اضغط + لإنشاء مشروع أو جرّب قالبًا جاهزًا.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(projects, key = { it.id }) { p ->
+                items(visible, key = { it.id }) { p ->
                     Card(onClick = { onOpen(p.id) }, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically) {
+                            ProjectThumbnail(p)
+                            Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(p.title, fontWeight = FontWeight.Bold)
                                 Text("${p.platform} • ${p.scenes.size} مشاهد • ${p.style}",
@@ -597,14 +783,40 @@ fun Dashboard(
     }
 }
 
+
+@Composable
+fun ProjectThumbnail(project: VideoProject) {
+    val context = LocalContext.current
+    val uriString = project.scenes.firstOrNull { it.imageUri.isNotBlank() }?.imageUri
+    val bitmap by produceState<Bitmap?>(null, uriString) {
+        value = if (uriString.isNullOrBlank()) null else runCatching {
+            context.contentResolver.openInputStream(Uri.parse(uriString))?.use { input ->
+                val options = BitmapFactory.Options().apply { inSampleSize = 8 }
+                BitmapFactory.decodeStream(input, null, options)
+            }
+        }.getOrNull()
+    }
+    val bmp = bitmap
+    if (bmp != null) {
+        Image(bmp.asImageBitmap(), contentDescription = null,
+            modifier = Modifier.size(56.dp), contentScale = ContentScale.Crop)
+    } else {
+        Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Movie, contentDescription = null)
+        }
+    }
+}
+
 @Composable
 fun NewProjectDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String, String) -> Unit
+    onCreate: (VideoProject) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var platform by remember { mutableStateOf("YouTube 16:9") }
     var style by remember { mutableStateOf("سينمائي واقعي") }
+    var template by remember { mutableStateOf("blank") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("إنشاء مشروع فيديو") },
@@ -612,6 +824,14 @@ fun NewProjectDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(title, { title = it },
                     label = { Text("عنوان المشروع") }, singleLine = true)
+                Text("قالب جاهز (مشاهد وأسلوب معدّان مسبقًا)")
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    templateKinds.forEach { (kind, label) ->
+                        FilterChip(selected = template == kind,
+                            onClick = { template = kind }, label = { Text(label) })
+                    }
+                }
+                if (template == "blank") {
                 Text("المنصة")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = platform == "YouTube 16:9",
@@ -623,11 +843,16 @@ fun NewProjectDialog(
                 }
                 OutlinedTextField(style, { style = it },
                     label = { Text("الأسلوب البصري") }, singleLine = true)
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                if (title.isNotBlank()) onCreate(title.trim(), platform, style)
+                val project = if (template == "blank")
+                    VideoProject(title = title.trim().ifBlank { "مشروع جديد" },
+                        platform = platform, style = style)
+                else templateProject(template, title.trim())
+                onCreate(project)
             }) { Text("إنشاء") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
@@ -678,6 +903,14 @@ fun ProjectEditor(
             onChange(project.copy(musicAudioUri = uri.toString()))
         }
     }
+    val watermarkPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            onChange(project.copy(watermarkUri = uri.toString()))
+        }
+    }
     val srtImporter = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -703,9 +936,11 @@ fun ProjectEditor(
     var lastExportPath by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var exportProgress by remember { mutableStateOf<Int?>(null) }
-    var activeTransformer by remember { mutableStateOf<Transformer?>(null) }
     var cancelRequested by remember { mutableStateOf(false) }
+    var exportQueue by remember { mutableStateOf<List<VideoProject>>(emptyList()) }
+    var exportingTitle by remember { mutableStateOf("") }
     var pendingValidation by remember { mutableStateOf<ExportValidation?>(null) }
+    var pendingBoth by remember { mutableStateOf(false) }
     var qcReport by remember { mutableStateOf<String?>(null) }
     var selectedSceneId by remember { mutableStateOf<String?>(null) }
     var timelineZoom by remember { mutableStateOf(1f) }
@@ -733,6 +968,9 @@ fun ProjectEditor(
         if (previewPlayer == null) exportMessage = "تعذر تشغيل المعاينة الصوتية"
     }
 
+    val beginExportHolder = remember { arrayOfNulls<(VideoProject) -> Unit>(1) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()) { }
     val mp4Exporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
         val sourcePath = completedExportPath
@@ -747,39 +985,137 @@ fun ProjectEditor(
              .onFailure { exportMessage = "فشل نسخ الفيديو: ${it.localizedMessage}" }
         }
         completedExportPath = null
+        val next = exportQueue.firstOrNull()
+        if (next != null) {
+            exportQueue = exportQueue.drop(1)
+            beginExportHolder[0]?.invoke(next)
+        }
     }
-    fun beginExport() {
+    fun beginExport(target: VideoProject = project) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            runCatching {
+                notificationPermission.launch(
+                    android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
         exporting = true
         cancelRequested = false
         exportProgress = null
-        exportMessage = "جارٍ تجهيز الفيديو..."
-        activeTransformer = startLocalMp4Export(context, project,
-            onStatus = { exportMessage = it },
-            onProgress = { exportProgress = it },
-            onComplete = { path ->
-                exporting = false
-                activeTransformer = null
-                exportProgress = null
-                completedExportPath = path
-                lastExportPath = path
-                mp4Exporter.launch("${project.title.replace(" ", "_")}.mp4")
-            },
-            onFailure = { message ->
-                exporting = false
-                activeTransformer = null
-                exportProgress = null
-                exportMessage = if (cancelRequested) "أُلغي إنتاج الفيديو"
-                                else "تعذر إنتاج الفيديو: $message"
+        exportingTitle = target.title
+        exportMessage = "جارٍ تجهيز الفيديو (${target.platform})..."
+        val projectFile = File(context.cacheDir, "export_project.json")
+        runCatching {
+            projectFile.writeText(
+                serializeProjects(listOf(target)), Charsets.UTF_8)
+        }.onFailure {
+            exporting = false
+            exportMessage = "تعذر تجهيز بيانات التصدير: ${it.localizedMessage}"
+            return
+        }
+        ExportState.reset()
+        val intent = Intent(context, ExportService::class.java)
+            .putExtra(ExportService.EXTRA_PROJECT_FILE, projectFile.absolutePath)
+        val started = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
             }
-        )
-        if (activeTransformer == null) exporting = false
+        }.isSuccess
+        if (!started) {
+            exporting = false
+            exportMessage = "تعذر بدء خدمة التصدير"
+            return
+        }
+        // Poll shared export state until the service finishes.
+        val handler = Handler(Looper.getMainLooper())
+        val poll = object : Runnable {
+            override fun run() {
+                exportProgress = ExportState.progress
+                if (ExportState.status.isNotBlank()) {
+                    exportMessage = ExportState.status
+                }
+                when {
+                    ExportState.resultPath != null -> {
+                        val path = ExportState.resultPath!!
+                        ExportState.resultPath = null
+                        exporting = false
+                        exportProgress = null
+                        completedExportPath = path
+                        lastExportPath = path
+                        mp4Exporter.launch(
+                            "${target.title.replace(" ", "_")}_" +
+                                if (target.platform.contains("9:16"))
+                                    "9x16.mp4" else "16x9.mp4")
+                    }
+                    ExportState.error != null -> {
+                        val message = ExportState.error!!
+                        ExportState.error = null
+                        exporting = false
+                        exportProgress = null
+                        exportQueue = emptyList()
+                        exportMessage = if (cancelRequested ||
+                            ExportState.cancelRequested) "أُلغي إنتاج الفيديو"
+                            else "تعذر إنتاج الفيديو: $message"
+                    }
+                    else -> handler.postDelayed(this, 500)
+                }
+            }
+        }
+        handler.postDelayed(poll, 500)
     }
 
-    fun updateScenes(scenes: List<Scene>) = onChange(project.copy(scenes = scenes))
+    beginExportHolder[0] = { target -> beginExport(target) }
+
+    fun beginExportBoth() {
+        val otherPlatform = if (project.platform.contains("9:16"))
+            "YouTube 16:9" else "Shorts 9:16"
+        exportQueue = listOf(project.copy(platform = otherPlatform))
+        beginExport(project)
+    }
+
+    // 1.1 undo/redo for scene edits (in-memory snapshot stacks)
+    var undoStack by remember(project.id) { mutableStateOf<List<List<Scene>>>(emptyList()) }
+    var redoStack by remember(project.id) { mutableStateOf<List<List<Scene>>>(emptyList()) }
+    fun updateScenes(scenes: List<Scene>) {
+        if (scenes != project.scenes) {
+            undoStack = (undoStack + listOf(project.scenes)).takeLast(50)
+            redoStack = emptyList()
+        }
+        onChange(project.copy(scenes = scenes))
+    }
+    fun undoScenes() {
+        val previous = undoStack.lastOrNull() ?: return
+        undoStack = undoStack.dropLast(1)
+        redoStack = redoStack + listOf(project.scenes)
+        onChange(project.copy(scenes = previous))
+    }
+    fun redoScenes() {
+        val next = redoStack.lastOrNull() ?: return
+        redoStack = redoStack.dropLast(1)
+        undoStack = undoStack + listOf(project.scenes)
+        onChange(project.copy(scenes = next))
+    }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("إعدادات المشروع", style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold)
+        val savedTime = remember(project.updatedAt) {
+            if (project.updatedAt > 0) SimpleDateFormat("HH:mm:ss", Locale.US)
+                .format(Date(project.updatedAt)) else ""
+        }
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("حُفظ تلقائيًا على الهاتف" +
+                if (savedTime.isNotBlank()) " • آخر حفظ $savedTime" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { undoScenes() }, enabled = undoStack.isNotEmpty()) {
+                Text("تراجع") }
+            TextButton(onClick = { redoScenes() }, enabled = redoStack.isNotEmpty()) {
+                Text("إعادة") }
+        }
         OutlinedTextField(project.title, { onChange(project.copy(title = it)) },
             label = { Text("اسم المشروع") }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
@@ -863,8 +1199,33 @@ fun ProjectEditor(
                     OutlinedButton(onClick = {
                         cancelRequested = true
                         exportMessage = "جارٍ إلغاء الإنتاج..."
-                        activeTransformer?.cancel()
+                        ExportState.cancelRequested = true
+                        ExportState.transformer?.cancel()
                     }, modifier = Modifier.fillMaxWidth()) { Text("إلغاء الإنتاج") }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val validation = validateExport(context, project)
+                        when {
+                            validation.blockers.isNotEmpty() ->
+                                exportMessage =
+                                    validation.blockers.joinToString("\n")
+                            validation.warnings.isNotEmpty() -> {
+                                pendingBoth = true
+                                pendingValidation = validation
+                            }
+                            else -> beginExportBoth()
+                        }
+                    },
+                    enabled = !exporting && project.scenes.any {
+                        it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("تصدير النسختين: 16:9 و9:16 بالتسلسل") }
+                if (exporting) {
+                    Text("يُصدَّر الآن: $exportingTitle — يمكنك مغادرة التطبيق، " +
+                        "ويظهر التقدم في الإشعارات مع زر إلغاء.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedButton(
                     onClick = { qcReport = buildQcReport(context, project) },
@@ -887,7 +1248,8 @@ fun ProjectEditor(
                 confirmButton = {
                     TextButton(onClick = {
                         pendingValidation = null
-                        beginExport()
+                        if (pendingBoth) { pendingBoth = false; beginExportBoth() }
+                        else beginExport()
                     }) { Text("متابعة التصدير") }
                 },
                 dismissButton = {
@@ -987,6 +1349,62 @@ fun ProjectEditor(
             Text("خفض الموسيقى أثناء وجود الراوي (تقريب Ducking)",
                 style = MaterialTheme.typography.bodySmall)
         }
+        Text("تلاشي دخول الراوي: ${"%.1f".format(project.narrationFadeInSec)}ث • " +
+            "خروجه: ${"%.1f".format(project.narrationFadeOutSec)}ث",
+            style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Slider(value = project.narrationFadeInSec,
+                onValueChange = { onChange(project.copy(narrationFadeInSec = it)) },
+                valueRange = 0f..5f, modifier = Modifier.weight(1f))
+            Slider(value = project.narrationFadeOutSec,
+                onValueChange = { onChange(project.copy(narrationFadeOutSec = it)) },
+                valueRange = 0f..5f, modifier = Modifier.weight(1f))
+        }
+        Text("تلاشي دخول الموسيقى: ${"%.1f".format(project.musicFadeInSec)}ث • " +
+            "خروجها: ${"%.1f".format(project.musicFadeOutSec)}ث",
+            style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Slider(value = project.musicFadeInSec,
+                onValueChange = { onChange(project.copy(musicFadeInSec = it)) },
+                valueRange = 0f..5f, modifier = Modifier.weight(1f))
+            Slider(value = project.musicFadeOutSec,
+                onValueChange = { onChange(project.copy(musicFadeOutSec = it)) },
+                valueRange = 0f..5f, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // ---- Watermark (1.1) ----
+        Text("الشعار / العلامة المائية", style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { watermarkPicker.launch(arrayOf("image/*")) }) {
+                Text(if (project.watermarkUri.isBlank()) "اختيار صورة الشعار"
+                    else "تغيير الشعار")
+            }
+            if (project.watermarkUri.isNotBlank()) {
+                OutlinedButton(onClick = { onChange(project.copy(watermarkUri = "")) }) {
+                    Text("إزالة")
+                }
+            }
+        }
+        if (project.watermarkUri.isNotBlank()) {
+            ChoiceRow("موضع الشعار",
+                listOf("top_start" to "أعلى البداية", "top_end" to "أعلى النهاية",
+                    "bottom_start" to "أسفل البداية", "bottom_end" to "أسفل النهاية",
+                    "center" to "الوسط"),
+                project.watermarkPosition) {
+                    onChange(project.copy(watermarkPosition = it)) }
+            Text("شفافية الشعار: ${(project.watermarkOpacity * 100).toInt()}٪",
+                style = MaterialTheme.typography.bodySmall)
+            Slider(value = project.watermarkOpacity,
+                onValueChange = { onChange(project.copy(watermarkOpacity = it)) },
+                valueRange = 0.1f..1f, modifier = Modifier.fillMaxWidth())
+            Text("حجم الشعار: ${(project.watermarkScale * 100).toInt()}٪ من العرض",
+                style = MaterialTheme.typography.bodySmall)
+            Slider(value = project.watermarkScale,
+                onValueChange = { onChange(project.copy(watermarkScale = it)) },
+                valueRange = 0.05f..0.6f, modifier = Modifier.fillMaxWidth())
+        }
         Spacer(Modifier.height(14.dp))
 
         // ---- Subtitles (stage 8) ----
@@ -1037,11 +1455,43 @@ fun ProjectEditor(
                         project.scenes.forEachIndexed { index, scene ->
                             val hasMedia = scene.imageUri.isNotBlank() ||
                                 scene.videoUri.isNotBlank()
+                            var dragX by remember(scene.id) {
+                                mutableStateOf(0f) }
                             Box(
                                 Modifier
                                     .width((scene.duration * 14 * timelineZoom).dp
                                         .coerceAtLeast(44.dp))
                                     .height(52.dp)
+                                    .pointerInput(scene.id, project.scenes.size) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { dragX = 0f },
+                                            onDragEnd = { dragX = 0f },
+                                            onDragCancel = { dragX = 0f }
+                                        ) { change, dragAmount ->
+                                            change.consume()
+                                            dragX += dragAmount.x
+                                            val threshold = 70f
+                                            val currentIndex =
+                                                project.scenes.indexOfFirst {
+                                                    it.id == scene.id }
+                                            if (dragX > threshold &&
+                                                currentIndex >= 0 &&
+                                                currentIndex < project.scenes.lastIndex) {
+                                                dragX = 0f
+                                                selectedSceneId = scene.id
+                                                updateScenes(moveScene(
+                                                    project.scenes, currentIndex,
+                                                    currentIndex + 1))
+                                            } else if (dragX < -threshold &&
+                                                currentIndex > 0) {
+                                                dragX = 0f
+                                                selectedSceneId = scene.id
+                                                updateScenes(moveScene(
+                                                    project.scenes, currentIndex,
+                                                    currentIndex - 1))
+                                            }
+                                        }
+                                    }
                                     .background(
                                         if (scene.id == selectedSceneId)
                                             MaterialTheme.colorScheme.primary
@@ -1060,9 +1510,39 @@ fun ProjectEditor(
                             }
                         }
                     }
-                    Text("اضغط كتلة لتحديد المشهد. الأحمر بلا وسائط.",
+                    Text("اضغط كتلة لتحديد المشهد، واضغط مطولًا ثم اسحب لإعادة الترتيب. الأحمر بلا وسائط.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // 1.1 audio bars: narration/music span vs scene timeline
+                    val narrationMs = remember(project.narrationAudioUri) {
+                        mediaDurationMs(context, project.narrationAudioUri) }
+                    val musicMs = remember(project.musicAudioUri) {
+                        mediaDurationMs(context, project.musicAudioUri) }
+                    @Composable fun audioBar(label: String, offsetSec: Int, durationMs: Long?,
+                                 color: Color) {
+                        if (durationMs == null || totalSeconds <= 0) return
+                        val startFrac = (offsetSec.toFloat() / totalSeconds)
+                            .coerceIn(0f, 1f)
+                        val widthFrac = ((durationMs / 1000f) / totalSeconds)
+                            .coerceIn(0.02f, 1f - startFrac)
+                        Text(label, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(Modifier.fillMaxWidth().height(14.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)) {
+                            Box(Modifier.fillMaxHeight()
+                                .fillMaxWidth(widthFrac)
+                                .padding(start = (startFrac * 300).dp)
+                                .background(color))
+                        }
+                    }
+                    audioBar("الراوي: ${narrationMs?.div(1000) ?: 0}ث" +
+                        if (project.narrationOffsetSec > 0)
+                            " (يبدأ بعد ${project.narrationOffsetSec}ث)" else "",
+                        project.narrationOffsetSec, narrationMs,
+                        MaterialTheme.colorScheme.primary)
+                    audioBar("الموسيقى: ${musicMs?.div(1000) ?: 0}ث (تتكرر إن قصرت)",
+                        project.musicOffsetSec, musicMs,
+                        MaterialTheme.colorScheme.secondary)
                 }
             }
         }
@@ -1165,6 +1645,16 @@ fun SubtitleSection(
             val next = cues + SubtitleCue(start, start + 3000, "نص جديد")
             onChange(project.copy(subtitlesSrt = formatSrt(next)))
         }) { Text("إضافة سطر") }
+    }
+    OutlinedButton(onClick = {
+        val totalSec = project.scenes.sumOf { it.duration }
+        val cues = narrationToCues(project.narration, totalSec)
+        if (cues.isNotEmpty()) {
+            onChange(project.copy(subtitlesSrt = formatSrt(cues)))
+        }
+    }, enabled = project.narration.isNotBlank() &&
+        project.scenes.isNotEmpty()) {
+        Text("توليد الترجمة من نص التعليق (تقسيم جمل وتوقيت تقديري)")
     }
     if (errors.isNotEmpty()) {
         Text("أخطاء في الترجمة: " + errors.joinToString("؛ "),
@@ -1335,6 +1825,25 @@ fun SceneCard(
                 ChoiceRow("الانتقال إلى هذا المشهد",
                     listOf("cut" to "قطع", "fade" to "تلاشي أسود"),
                     scene.transition) { onChange(scene.copy(transition = it)) }
+                Text("فلاتر المشهد — سطوع ${(scene.brightness * 100).toInt()} • " +
+                    "تباين ${(scene.contrast * 100).toInt()}٪ • " +
+                    "تشبع ${(scene.saturation * 100).toInt()}٪",
+                    style = MaterialTheme.typography.bodySmall)
+                Slider(value = scene.brightness,
+                    onValueChange = { onChange(scene.copy(brightness = it)) },
+                    valueRange = -0.5f..0.5f, modifier = Modifier.fillMaxWidth())
+                Slider(value = scene.contrast,
+                    onValueChange = { onChange(scene.copy(contrast = it)) },
+                    valueRange = 0.5f..1.5f, modifier = Modifier.fillMaxWidth())
+                Slider(value = scene.saturation,
+                    onValueChange = { onChange(scene.copy(saturation = it)) },
+                    valueRange = 0f..2f, modifier = Modifier.fillMaxWidth())
+                if (sceneHasFilter(scene)) {
+                    TextButton(onClick = {
+                        onChange(scene.copy(brightness = 0f, contrast = 1f,
+                            saturation = 1f))
+                    }) { Text("إعادة الفلاتر للوضع الطبيعي") }
+                }
                 Text("الوسائط المرتبطة", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
@@ -1510,15 +2019,76 @@ fun buildQcReport(context: Context, project: VideoProject): String {
 // Export engine (stages 4, 5, 7, 8, 9)
 // ---------------------------------------------------------------------------
 
+/**
+ * 1.1 audio fade in/out: custom BaseAudioProcessor scaling 16-bit PCM
+ * samples by fadeGain(). Non-16-bit input passes through unchanged.
+ * Note: looping music may re-apply the fade on each loop.
+ */
 @OptIn(UnstableApi::class)
-private fun volumeEffects(volume: Float): Effects {
-    if (volume >= 0.999f) return Effects(emptyList(), emptyList())
-    val processor = ChannelMixingAudioProcessor()
-    processor.putChannelMixingMatrix(
-        ChannelMixingMatrix.createForConstantGain(1, 1).scaleBy(volume))
-    processor.putChannelMixingMatrix(
-        ChannelMixingMatrix.createForConstantGain(2, 2).scaleBy(volume))
-    return Effects(listOf(processor), emptyList())
+private class FadeAudioProcessor(
+    private val totalMs: Long,
+    private val fadeInMs: Long,
+    private val fadeOutMs: Long
+) : BaseAudioProcessor() {
+    private var framesProcessed = 0L
+
+    override fun onConfigure(
+        inputAudioFormat: AudioProcessor.AudioFormat
+    ): AudioProcessor.AudioFormat = inputAudioFormat
+
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        framesProcessed = 0L
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val format = inputAudioFormat
+        val remaining = inputBuffer.remaining()
+        val output = replaceOutputBuffer(remaining)
+        if (format.encoding != C.ENCODING_PCM_16BIT || format.sampleRate <= 0 ||
+            format.channelCount <= 0) {
+            output.put(inputBuffer)
+            output.flip()
+            return
+        }
+        inputBuffer.order(ByteOrder.nativeOrder())
+        output.order(ByteOrder.nativeOrder())
+        val frameSize = 2 * format.channelCount
+        var offset = inputBuffer.position()
+        val end = inputBuffer.limit()
+        while (offset + frameSize <= end) {
+            val positionMs = framesProcessed * 1000L / format.sampleRate
+            val gain = fadeGain(positionMs, totalMs, fadeInMs, fadeOutMs)
+            for (channel in 0 until format.channelCount) {
+                val sample = inputBuffer.getShort(offset + channel * 2)
+                output.putShort((sample * gain).toInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    .toShort())
+            }
+            offset += frameSize
+            framesProcessed++
+        }
+        output.flip()
+    }
+}
+
+@OptIn(UnstableApi::class)
+private fun audioEffects(
+    volume: Float, totalMs: Long, fadeInSec: Float, fadeOutSec: Float
+): Effects {
+    val processors = mutableListOf<AudioProcessor>()
+    if (volume < 0.999f) {
+        val processor = ChannelMixingAudioProcessor()
+        processor.putChannelMixingMatrix(
+            ChannelMixingMatrix.createForConstantGain(1, 1).scaleBy(volume))
+        processor.putChannelMixingMatrix(
+            ChannelMixingMatrix.createForConstantGain(2, 2).scaleBy(volume))
+        processors += processor
+    }
+    if (fadeInSec > 0f || fadeOutSec > 0f) {
+        processors += FadeAudioProcessor(
+            totalMs, (fadeInSec * 1000).toLong(), (fadeOutSec * 1000).toLong())
+    }
+    return Effects(processors, emptyList())
 }
 
 /** Stage 5 motion: timestamp-driven matrix per documented MatrixTransformation. */
@@ -1623,6 +2193,42 @@ private class SubtitleOverlay(
     }
 }
 
+/** 1.1 watermark/logo overlay at a chosen corner/center. */
+@OptIn(UnstableApi::class)
+private class WatermarkOverlay(
+    private val bitmap: Bitmap,
+    private val project: VideoProject
+) : BitmapOverlay() {
+    override fun getBitmap(presentationTimeUs: Long): Bitmap = bitmap
+
+    override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+        val (anchorX, anchorY) = when (project.watermarkPosition) {
+            "top_start" -> -0.82f to 0.82f
+            "top_end" -> 0.82f to 0.82f
+            "bottom_start" -> -0.82f to -0.82f
+            "center" -> 0f to 0f
+            else -> 0.82f to -0.82f // bottom_end
+        }
+        val aspect = if (bitmap.height > 0)
+            bitmap.width.toFloat() / bitmap.height else 1f
+        return StaticOverlaySettings.Builder()
+            .setBackgroundFrameAnchor(anchorX, anchorY)
+            .setOverlayFrameAnchor(anchorX, anchorY)
+            .setScale(project.watermarkScale * 2f,
+                project.watermarkScale * 2f / max(0.2f, aspect))
+            .setAlphaScale(project.watermarkOpacity.coerceIn(0f, 1f))
+            .build()
+    }
+}
+
+fun decodeWatermark(context: Context, project: VideoProject): Bitmap? {
+    if (project.watermarkUri.isBlank()) return null
+    return runCatching {
+        context.contentResolver.openInputStream(Uri.parse(project.watermarkUri))
+            ?.use { BitmapFactory.decodeStream(it) }
+    }.getOrNull()
+}
+
 @OptIn(UnstableApi::class)
 fun startLocalMp4Export(
     context: Context,
@@ -1660,6 +2266,19 @@ fun startLocalMp4Export(
                     .build()
             }
             val videoEffects = mutableListOf<androidx.media3.common.Effect>()
+            if (scene.brightness != 0f) {
+                videoEffects += Brightness(scene.brightness.coerceIn(-1f, 1f))
+            }
+            if (scene.contrast != 1f) {
+                videoEffects += Contrast(
+                    (scene.contrast - 1f).coerceIn(-1f, 1f))
+            }
+            if (scene.saturation != 1f) {
+                videoEffects += HslAdjustment.Builder()
+                    .adjustSaturation(((scene.saturation - 1f) * 50f)
+                        .coerceIn(-100f, 100f))
+                    .build()
+            }
             if (choice == "image") {
                 motionEffect(scene.motion, durationMs)?.let { videoEffects += it }
             }
@@ -1680,7 +2299,8 @@ fun startLocalMp4Export(
         sequences += EditedMediaItemSequence.withVideoFrom(videoItems)
 
         fun audioSequence(
-            uriString: String, volume: Float, offsetSec: Int, loop: Boolean
+            uriString: String, volume: Float, offsetSec: Int, loop: Boolean,
+            fadeInSec: Float = 0f, fadeOutSec: Float = 0f
         ): EditedMediaItemSequence {
             val clipEndMs = max(1000L, totalDurationMs - offsetSec * 1000L)
             val item = MediaItem.Builder()
@@ -1690,7 +2310,8 @@ fun startLocalMp4Export(
                         .setEndPositionMs(clipEndMs).build())
                 .build()
             val edited = EditedMediaItem.Builder(item)
-                .setEffects(volumeEffects(volume)).build()
+                .setEffects(audioEffects(volume, clipEndMs, fadeInSec, fadeOutSec))
+                .build()
             val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
             if (offsetSec > 0) builder.addGap(offsetSec * 1_000_000L)
             builder.addItem(edited)
@@ -1701,7 +2322,9 @@ fun startLocalMp4Export(
         val hasNarration = uriReadable(context, project.narrationAudioUri)
         if (hasNarration) {
             sequences += audioSequence(project.narrationAudioUri,
-                project.narrationVolume, project.narrationOffsetSec, loop = false)
+                project.narrationVolume, project.narrationOffsetSec, loop = false,
+                fadeInSec = project.narrationFadeInSec,
+                fadeOutSec = project.narrationFadeOutSec)
         }
         if (uriReadable(context, project.musicAudioUri)) {
             // Ducking approximation: steady lower music level when narration
@@ -1709,7 +2332,9 @@ fun startLocalMp4Export(
             val musicVolume = if (project.ducking && hasNarration)
                 project.musicVolume * 0.35f else project.musicVolume
             sequences += audioSequence(project.musicAudioUri,
-                musicVolume, project.musicOffsetSec, loop = true)
+                musicVolume, project.musicOffsetSec, loop = true,
+                fadeInSec = project.musicFadeInSec,
+                fadeOutSec = project.musicFadeOutSec)
         }
 
         val (outWidth, outHeight) = outputSizeFor(project.platform, project.resolution)
@@ -1721,12 +2346,16 @@ fun startLocalMp4Export(
         val compositionEffects = mutableListOf<androidx.media3.common.Effect>(
             Presentation.createForWidthAndHeight(outWidth, outHeight, layout)
         )
+        val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
         if (project.subtitleBurnIn) {
             val (cues, _) = parseSrt(project.subtitlesSrt)
-            if (cues.isNotEmpty()) {
-                compositionEffects += OverlayEffect(
-                    listOf(SubtitleOverlay(cues, project)))
-            }
+            if (cues.isNotEmpty()) overlays += SubtitleOverlay(cues, project)
+        }
+        decodeWatermark(context, project)?.let { bitmap ->
+            overlays += WatermarkOverlay(bitmap, project)
+        }
+        if (overlays.isNotEmpty()) {
+            compositionEffects += OverlayEffect(overlays)
         }
         val composition = Composition.Builder(sequences)
             .setEffects(Effects(emptyList(), compositionEffects))
@@ -1793,5 +2422,153 @@ fun startLocalMp4Export(
     } catch (e: Exception) {
         onFailure(e.localizedMessage ?: "حدث خطأ أثناء إعداد التصدير")
         null
+    }
+}
+
+
+// ---------------------------------------------------------------------------
+// 1.1 foreground export service: export survives leaving the app screen,
+// with notification progress and a cancel action. Type mediaProcessing on
+// Android 15+ (documented for transcoding), dataSync fallback below it.
+// ---------------------------------------------------------------------------
+
+object ExportState {
+    @Volatile var running: Boolean = false
+    @Volatile var progress: Int? = null
+    @Volatile var status: String = ""
+    @Volatile var resultPath: String? = null
+    @Volatile var error: String? = null
+    @Volatile var transformer: Transformer? = null
+    @Volatile var cancelRequested: Boolean = false
+
+    fun reset() {
+        running = false; progress = null; status = ""
+        resultPath = null; error = null; transformer = null
+        cancelRequested = false
+    }
+}
+
+@OptIn(UnstableApi::class)
+class ExportService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun notification(progress: Int?, text: String): Notification {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager?.createNotificationChannel(NotificationChannel(
+                CHANNEL_ID, "تصدير الفيديو", NotificationManager.IMPORTANCE_LOW))
+        }
+        val cancelIntent = Intent(this, ExportService::class.java)
+            .setAction(ACTION_CANCEL)
+        val cancelPending = PendingIntent.getService(
+            this, 1, cancelIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val openIntent = PendingIntent.getActivity(
+            this, 2, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION") Notification.Builder(this)
+        }
+        builder.setContentTitle("استوديو الفيديو العربي")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "إلغاء التصدير", cancelPending).build())
+        if (progress != null) {
+            builder.setProgress(100, progress.coerceIn(0, 100), false)
+        } else {
+            builder.setProgress(0, 0, true)
+        }
+        return builder.build()
+    }
+
+    private fun promote(progress: Int?, text: String) {
+        val notif = notification(progress, text)
+        when {
+            Build.VERSION.SDK_INT >= 35 -> startForeground(
+                NOTIFICATION_ID, notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> startForeground(
+                NOTIFICATION_ID, notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            else -> startForeground(NOTIFICATION_ID, notif)
+        }
+    }
+
+    private fun updateNotification(progress: Int?, text: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager?.notify(NOTIFICATION_ID, notification(progress, text))
+    }
+
+    private fun finish() {
+        ExportState.running = false
+        ExportState.transformer = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION") stopForeground(true)
+        }
+        stopSelf()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CANCEL) {
+            ExportState.cancelRequested = true
+            ExportState.status = "جارٍ إلغاء الإنتاج..."
+            ExportState.transformer?.cancel()
+            return START_NOT_STICKY
+        }
+        val projectFile = intent?.getStringExtra(EXTRA_PROJECT_FILE)
+        val project = projectFile?.let { path ->
+            runCatching {
+                parseProjects(File(path).readText(Charsets.UTF_8)).firstOrNull()
+            }.getOrNull()
+        }
+        if (project == null) {
+            ExportState.error = "تعذر قراءة بيانات المشروع للتصدير"
+            ExportState.running = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        ExportState.reset()
+        ExportState.running = true
+        ExportState.status = "جارٍ تجهيز الفيديو..."
+        runCatching { promote(null, ExportState.status) }
+        ExportState.transformer = startLocalMp4Export(
+            applicationContext, project,
+            onStatus = { status ->
+                ExportState.status = status
+                updateNotification(ExportState.progress, status)
+            },
+            onProgress = { progress ->
+                ExportState.progress = progress
+                updateNotification(progress, "جارٍ إنتاج الفيديو: $progress٪")
+            },
+            onComplete = { path ->
+                ExportState.resultPath = path
+                ExportState.progress = 100
+                finish()
+            },
+            onFailure = { message ->
+                ExportState.error = message
+                finish()
+            }
+        )
+        if (ExportState.transformer == null && ExportState.error != null) {
+            finish()
+        }
+        return START_NOT_STICKY
+    }
+
+    companion object {
+        const val ACTION_CANCEL = "com.arabicvideostudio.app.CANCEL_EXPORT"
+        const val EXTRA_PROJECT_FILE = "project_file"
+        private const val CHANNEL_ID = "video_export"
+        private const val NOTIFICATION_ID = 1001
     }
 }

@@ -304,4 +304,79 @@ class StudioLogicTest {
         assertNotEquals(first.id, second.id)
         assertTrue(second.id.isNotBlank())
     }
+
+
+    // ---------- 1.1 deepening ----------
+
+    @Test
+    fun moveScene_reordersAndGuardsBounds() {
+        val scenes = listOf(Scene(title = "أ"), Scene(title = "ب"), Scene(title = "ج"))
+        assertEquals(listOf("ب", "أ", "ج"), moveScene(scenes, 0, 1).map { it.title })
+        assertEquals(listOf("ج", "أ", "ب"), moveScene(scenes, 2, 0).map { it.title })
+        assertEquals(scenes, moveScene(scenes, 0, 9))
+        assertEquals(scenes, moveScene(scenes, -1, 1))
+        assertEquals(scenes, moveScene(scenes, 1, 1))
+    }
+
+    @Test
+    fun templateProject_kindsHaveScenesAndPlatforms() {
+        val muluk = templateProject("muluk", "أبرهة")
+        assertEquals("أبرهة", muluk.title)
+        assertTrue(muluk.platform.contains("16:9"))
+        assertTrue(muluk.scenes.size >= 5)
+        val shorts = templateProject("shorts", "")
+        assertTrue(shorts.platform.contains("9:16"))
+        assertTrue(shorts.scenes.isNotEmpty())
+        assertTrue(shorts.subtitleBurnIn)
+        val edu = templateProject("education", "درس")
+        assertTrue(edu.scenes.isNotEmpty())
+    }
+
+    @Test
+    fun narrationToCues_splitsSentencesWithTiming() {
+        val cues = narrationToCues("جملة أولى قصيرة. جملة ثانية أطول منها بكثير هنا! هل انتهينا؟", 30)
+        assertEquals(3, cues.size)
+        assertEquals(0L, cues.first().startMs)
+        assertEquals(30000L, cues.last().endMs)
+        assertTrue(cues.zipWithNext().all { (a, b) -> a.endMs == b.startMs })
+        assertTrue(narrationToCues("", 30).isEmpty())
+        assertTrue(narrationToCues("نص", 0).isEmpty())
+    }
+
+    @Test
+    fun fadeGain_rampsInAndOut() {
+        assertEquals(0f, fadeGain(0, 10000, 2000, 2000), 0.001f)
+        assertEquals(0.5f, fadeGain(1000, 10000, 2000, 2000), 0.001f)
+        assertEquals(1f, fadeGain(5000, 10000, 2000, 2000), 0.001f)
+        assertEquals(0.5f, fadeGain(9000, 10000, 2000, 2000), 0.001f)
+        assertEquals(1f, fadeGain(0, 10000, 0, 0), 0.001f)
+    }
+
+    @Test
+    fun sceneHasFilter_detectsNonNeutral() {
+        assertFalse(sceneHasFilter(Scene()))
+        assertTrue(sceneHasFilter(Scene(brightness = 0.2f)))
+        assertTrue(sceneHasFilter(Scene(saturation = 0f)))
+    }
+
+    @Test
+    fun parseProjects_11FieldsDefaultAndRoundTrip() {
+        val old = parseProjects("""[{"title":"قديم","scenes":[{"title":"م"}]}]""")
+        assertEquals(1, old.size)
+        assertEquals(0f, old[0].scenes[0].brightness, 0.001f)
+        assertEquals(1f, old[0].scenes[0].contrast, 0.001f)
+        assertEquals("", old[0].watermarkUri)
+        val project = templateProject("muluk", "حلقة").copy(
+            watermarkUri = "content://logo", watermarkOpacity = 0.5f,
+            musicFadeOutSec = 3f,
+            scenes = listOf(Scene(title = "م", brightness = 0.1f,
+                contrast = 1.2f, saturation = 0.8f)))
+        val restored = parseProjects(serializeProjects(listOf(project)))[0]
+        assertEquals("content://logo", restored.watermarkUri)
+        assertEquals(0.5f, restored.watermarkOpacity, 0.001f)
+        assertEquals(3f, restored.musicFadeOutSec, 0.001f)
+        assertEquals(0.1f, restored.scenes[0].brightness, 0.001f)
+        assertEquals(1.2f, restored.scenes[0].contrast, 0.001f)
+        assertEquals(0.8f, restored.scenes[0].saturation, 0.001f)
+    }
 }
