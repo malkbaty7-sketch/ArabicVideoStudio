@@ -3,16 +3,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 1.5: charcoal + Yemeni gold cinematic identity -->
     <path
-        android:fillColor="#101820"
+        android:fillColor="#12100D"
         android:pathData="M0,0h108v108h-108z"/>
     <path
-        android:fillColor="#1B2730"
-        android:pathData="M14,14h80v80h-80z"/>
+        android:fillColor="#1C1914"
+        android:pathData="M12,12h84v84h-84z"/>
     <path
-        android:fillColor="#FFCC80"
-        android:pathData="M42,32 L80,54 L42,76 z"/>
+        android:fillColor="#D9A441"
+        android:pathData="M12,12h84v5h-84z"/>
     <path
-        android:fillColor="#80CBC4"
-        android:pathData="M14,14h80v6h-80z"/>
+        android:fillColor="#D9A441"
+        android:pathData="M12,91h84v5h-84z"/>
+    <path
+        android:fillColor="#F2C14E"
+        android:pathData="M43,31 L79,54 L43,77 z"/>
+    <path
+        android:fillColor="#8A5A12"
+        android:pathData="M43,31 L54,38 L54,70 L43,77 z"/>
 </vector>

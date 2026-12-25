@@ -35,8 +35,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -98,6 +101,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -109,8 +114,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
@@ -799,9 +806,59 @@ class UxPrefs(context: Context) {
     fun resetHints() { prefs.edit().remove("dismissed_hints").apply() }
 }
 
+
+// ---------------------------------------------------------------------------
+// 1.5 visual identity: premium cinematic Arabic studio. Deep charcoal
+// surfaces, warm Yemeni gold accent, generous rounded cards. Pure Compose
+// Material3, no new dependencies; functionality and buttons unchanged.
+// ---------------------------------------------------------------------------
+val StudioGold = Color(0xFFD9A441)
+val StudioGoldBright = Color(0xFFF2C14E)
+val StudioGoldDeep = Color(0xFF8A5A12)
+val StudioCharcoal = Color(0xFF12100D)
+
+@Composable
+fun goldBrush(): Brush = Brush.linearGradient(
+    listOf(StudioGoldBright, StudioGold, StudioGoldDeep))
+
+/** Small metadata pill used on project/scene cards. */
+@Composable
+fun MetaChip(label: String, icon: ImageVector? = null) {
+    Surface(shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
+        Row(Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Gold-styled slider used everywhere (1.5). Same contract as Slider. */
+@Composable
+fun GoldSlider(value: Float, onValueChange: (Float) -> Unit,
+               valueRange: ClosedFloatingPointRange<Float>,
+               modifier: Modifier = Modifier) {
+    Slider(value = value, onValueChange = onValueChange,
+        valueRange = valueRange, modifier = modifier,
+        colors = SliderDefaults.colors(
+            thumbColor = StudioGoldBright,
+            activeTrackColor = StudioGold,
+            inactiveTrackColor =
+                MaterialTheme.colorScheme.surfaceVariant))
+}
+
 @Composable
 fun TipBanner(text: String, onDismiss: () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp),
+    Card(Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -848,11 +905,12 @@ fun backTarget(selectedProjectId: String?): String? =
 fun SectionHeader(icon: ImageVector, title: String, subtitle: String = "") {
     Row(verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.primaryContainer) {
+        Box(Modifier.size(46.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(goldBrush()),
+            contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = title,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(8.dp).size(24.dp))
+                tint = StudioCharcoal, modifier = Modifier.size(25.dp))
         }
         Column {
             Text(title, style = MaterialTheme.typography.titleLarge,
@@ -862,21 +920,27 @@ fun SectionHeader(icon: ImageVector, title: String, subtitle: String = "") {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(14.dp))
 }
 
 @Composable
 fun EmptyState(icon: ImageVector, title: String, body: String,
                actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     Card(Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.fillMaxWidth().padding(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, contentDescription = title, modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.primary)
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(84.dp).clip(CircleShape)
+                .background(goldBrush()),
+                contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = title,
+                    modifier = Modifier.size(42.dp), tint = StudioCharcoal)
+            }
             Text(title, style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold)
             Text(body, style = MaterialTheme.typography.bodySmall,
@@ -1019,31 +1083,72 @@ fun StudioApp() {
     }
 
     val useDark = when (themeMode) { "dark" -> true; "light" -> false; else -> systemDark }
+    // 1.5: system bars match the cinematic theme.
+    SideEffect {
+        val window = (context as? Activity)?.window ?: return@SideEffect
+        @Suppress("DEPRECATION")
+        window.statusBarColor =
+            if (useDark) 0xFF12100D.toInt() else 0xFFF7F0E1.toInt()
+        @Suppress("DEPRECATION")
+        window.navigationBarColor =
+            if (useDark) 0xFF1A1712.toInt() else 0xFFFFFBF2.toInt()
+    }
     MaterialTheme(
         colorScheme = if (useDark) darkColorScheme(
-            primary = Color(0xFF7FD1C8), onPrimary = Color(0xFF00332E),
-            secondary = Color(0xFFFFCC80), tertiary = Color(0xFFB39DDB),
-            background = Color(0xFF0D141B), surface = Color(0xFF16212B),
-            surfaceVariant = Color(0xFF22303D),
-            primaryContainer = Color(0xFF14524C),
-            onPrimaryContainer = Color(0xFFC8F2EC)
+            primary = StudioGoldBright, onPrimary = StudioCharcoal,
+            primaryContainer = Color(0xFF4A3510),
+            onPrimaryContainer = Color(0xFFFFE3A3),
+            secondary = Color(0xFFE8DCC3), onSecondary = Color(0xFF2A2114),
+            secondaryContainer = Color(0xFF33291A),
+            onSecondaryContainer = Color(0xFFF0E4C8),
+            tertiary = Color(0xFFB7A6E8), onTertiary = Color(0xFF241A45),
+            background = StudioCharcoal, onBackground = Color(0xFFF5EAD9),
+            surface = Color(0xFF1C1914), onSurface = Color(0xFFF5EAD9),
+            surfaceVariant = Color(0xFF2A251D),
+            onSurfaceVariant = Color(0xFFCBBFA5),
+            outline = Color(0xFF6B5B3E),
+            error = Color(0xFFFFB4A2), errorContainer = Color(0xFF5C2018),
+            onErrorContainer = Color(0xFFFFDAD2)
         ) else lightColorScheme(
-            primary = Color(0xFF00695C), secondary = Color(0xFF8D5A00),
-            tertiary = Color(0xFF5E35B1), background = Color(0xFFF6F1E7),
-            surface = Color(0xFFFFFBF2), surfaceVariant = Color(0xFFE9E0CF),
-            primaryContainer = Color(0xFFBFE9E1),
-            onPrimaryContainer = Color(0xFF00332E)
+            primary = Color(0xFF8A5A12), onPrimary = Color.White,
+            primaryContainer = Color(0xFFF6DFAC),
+            onPrimaryContainer = Color(0xFF3D2A05),
+            secondary = Color(0xFF5C4A2A), onSecondary = Color.White,
+            secondaryContainer = Color(0xFFEBDFC4),
+            onSecondaryContainer = Color(0xFF2A2114),
+            tertiary = Color(0xFF5E4B9E), onTertiary = Color.White,
+            background = Color(0xFFF7F0E1), onBackground = Color(0xFF211A10),
+            surface = Color(0xFFFFFBF2), onSurface = Color(0xFF211A10),
+            surfaceVariant = Color(0xFFEEE2CB),
+            onSurfaceVariant = Color(0xFF5C4F38),
+            outline = Color(0xFFA68B5B),
+            error = Color(0xFFB3261E), errorContainer = Color(0xFFF9DEDC),
+            onErrorContainer = Color(0xFF410E0B)
         ),
+        typography = Typography(
+            headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold),
+            titleLarge = TextStyle(fontSize = 21.sp, lineHeight = 28.sp,
+                fontWeight = FontWeight.Bold),
+            titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp,
+                fontWeight = FontWeight.SemiBold),
+            bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 23.sp),
+            bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
+            labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp,
+                fontWeight = FontWeight.SemiBold)),
         shapes = Shapes(
-            small = RoundedCornerShape(10.dp),
-            medium = RoundedCornerShape(16.dp),
-            large = RoundedCornerShape(22.dp))
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(28.dp))
     ) {
       CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbarHost) },
             bottomBar = {
-                if (selected != null) NavigationBar {
+                if (selected != null) NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp) {
                     editorSections.forEach { item ->
                         NavigationBarItem(
                             selected = section == item,
@@ -1055,18 +1160,40 @@ fun StudioApp() {
                                 EditorSection.EXPORT -> Icons.Default.SmartDisplay
                                 EditorSection.PREVIEW -> Icons.Default.Visibility
                             }, contentDescription = item.label) },
-                            label = { Text(item.label) })
+                            label = { Text(item.label,
+                                fontWeight = if (section == item)
+                                    FontWeight.Bold else FontWeight.Normal) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = StudioCharcoal,
+                                selectedTextColor =
+                                    MaterialTheme.colorScheme.primary,
+                                indicatorColor = StudioGoldBright,
+                                unselectedIconColor =
+                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor =
+                                    MaterialTheme.colorScheme.onSurfaceVariant))
                     }
                 }
             },
             topBar = {
                 TopAppBar(
-                    title = { Text(if (selected == null) "استوديو الفيديو العربي" else selected.title) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground),
+                    title = { Text(if (selected == null) "استوديو الفيديو العربي" else selected.title,
+                        fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         if (selected != null) IconButton(onClick = { selectedId = null }) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "رجوع")
-                        } else Icon(Icons.Default.Movie, contentDescription = "استوديو الفيديو العربي",
-                            modifier = Modifier.padding(start = 16.dp))
+                        } else Box(Modifier.padding(start = 14.dp).size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(goldBrush()),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Movie,
+                                contentDescription = "استوديو الفيديو العربي",
+                                tint = StudioCharcoal,
+                                modifier = Modifier.size(22.dp))
+                        }
                     },
                     actions = {
                         IconButton(onClick = {
@@ -1091,7 +1218,11 @@ fun StudioApp() {
                 )
             },
             floatingActionButton = {
-                if (selected == null) FloatingActionButton(onClick = { showNew = true }) {
+                if (selected == null) FloatingActionButton(
+                    onClick = { showNew = true },
+                    containerColor = StudioGoldBright,
+                    contentColor = StudioCharcoal,
+                    shape = RoundedCornerShape(18.dp)) {
                     Icon(Icons.Default.Add, contentDescription = "مشروع جديد")
                 }
             }
@@ -1184,11 +1315,15 @@ fun OnboardingDialog(onFinish: () -> Unit) {
     val (title, body, kind) = onboardingSlides[slide]
     AlertDialog(
         onDismissRequest = onFinish,
-        icon = { Icon(when (kind) {
-            "scenes" -> Icons.Default.Timeline
-            "export" -> Icons.Default.SmartDisplay
-            else -> Icons.Default.Movie },
-            contentDescription = title, modifier = Modifier.size(40.dp)) },
+        icon = { Box(Modifier.size(96.dp).clip(CircleShape)
+            .background(goldBrush()), contentAlignment = Alignment.Center) {
+            Icon(when (kind) {
+                "scenes" -> Icons.Default.Timeline
+                "export" -> Icons.Default.SmartDisplay
+                else -> Icons.Default.Movie },
+                contentDescription = title, tint = StudioCharcoal,
+                modifier = Modifier.size(48.dp))
+        } },
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1257,7 +1392,7 @@ fun SettingsDialog(ux: UxPrefs, onThemeMode: (String) -> Unit,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, contentDescription = "حول التطبيق")
                     Column {
-                        Text("استوديو الفيديو العربي 1.4.0",
+                        Text("استوديو الفيديو العربي 1.5.0",
                             fontWeight = FontWeight.Bold)
                         Text("إنتاج محلي كامل على الهاتف دون خادم. " +
                             "دليل الاستخدام الكامل في README_AR.md داخل المستودع، " +
@@ -1285,12 +1420,48 @@ fun Dashboard(
     val visible = remember(projects, query, sortMode) {
         filterAndSortProjects(projects, query, sortMode) }
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-        Text("مساحة إنتاجك", style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text("خطّط، اكتب، قسّم المشاهد، ثم صدّر فيديو MP4 من هاتفك دون خادم.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(10.dp))
+        // 1.5 branded home header: gold gradient, app motif, live stats.
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(
+                Color(0xFF3A2A12), Color(0xFF171208), StudioCharcoal)))
+            .border(1.dp, StudioGold.copy(alpha = 0.5f),
+                RoundedCornerShape(26.dp))
+            .padding(20.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(56.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(goldBrush()),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Movie,
+                            contentDescription = "استوديو الفيديو العربي",
+                            tint = StudioCharcoal,
+                            modifier = Modifier.size(32.dp))
+                    }
+                    Column {
+                        Text("مساحة إنتاجك",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF5EAD9))
+                        Text("استوديو سينمائي عربي على هاتفك",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StudioGoldBright)
+                    }
+                }
+                Text("خطّط، اكتب، قسّم المشاهد، ثم صدّر فيديو MP4 " +
+                    "من هاتفك دون خادم ودون إنفاق.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFE8DCC3))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetaChip("${projects.size} مشروع", Icons.Default.VideoLibrary)
+                    MetaChip("${projects.sumOf { it.scenes.size }} مشهد",
+                        Icons.Default.Timeline)
+                    MetaChip("إنتاج محلي", Icons.Default.SmartDisplay)
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBackup, enabled = projects.isNotEmpty()) {
                 Icon(Icons.Default.Backup, contentDescription = "نسخة احتياطية")
@@ -1324,8 +1495,12 @@ fun Dashboard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 recent.forEach { rp ->
                     Card(onClick = { onOpen(rp.id) },
-                        modifier = Modifier.width(150.dp).heightIn(min = 48.dp)) {
-                        Column(Modifier.padding(10.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp,
+                            MaterialTheme.colorScheme.outline
+                                .copy(alpha = 0.35f)),
+                        modifier = Modifier.width(160.dp).heightIn(min = 48.dp)) {
+                        Column(Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ProjectThumbnail(rp)
                             Text(rp.title, fontWeight = FontWeight.Bold,
@@ -1364,14 +1539,29 @@ fun Dashboard(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(visible, key = { it.id }) { p ->
-                    Card(onClick = { onOpen(p.id) }, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(14.dp),
+                    Card(onClick = { onOpen(p.id) },
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp,
+                            MaterialTheme.colorScheme.outline
+                                .copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             ProjectThumbnail(p)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(p.title, fontWeight = FontWeight.Bold)
-                                Text("${p.platform} • ${p.scenes.size} مشاهد • ${p.style}",
+                                Text(p.title, fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(5.dp))
+                                Row(horizontalArrangement =
+                                        Arrangement.spacedBy(6.dp)) {
+                                    MetaChip(p.platform,
+                                        Icons.Default.AspectRatio)
+                                    MetaChip("${p.scenes.size} مشاهد",
+                                        Icons.Default.Timeline)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(p.style,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -1419,18 +1609,31 @@ fun ProjectThumbnail(project: VideoProject) {
     }
     val bmp = bitmap
     if (bmp != null) {
-        Image(bmp.asImageBitmap(),
-            contentDescription = "صورة مصغرة لمشروع ${project.title}",
-            modifier = Modifier.size(56.dp), contentScale = ContentScale.Crop)
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
+            .border(1.dp, StudioGold.copy(alpha = 0.55f),
+                RoundedCornerShape(16.dp))) {
+            Image(bmp.asImageBitmap(),
+                contentDescription = "صورة مصغرة لمشروع ${project.title}",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                listOf(Color.Transparent,
+                    StudioCharcoal.copy(alpha = 0.45f)))))
+        }
     } else {
-        Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.surfaceVariant),
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(
+                Color(0xFF3A2A12), StudioCharcoal)))
+            .border(1.dp, StudioGold.copy(alpha = 0.45f),
+                RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center) {
             if (!uriString.isNullOrBlank()) {
                 // Skeleton while the thumbnail decodes.
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             } else {
                 Icon(Icons.Default.Movie,
-                    contentDescription = "مشروع بلا صورة مصغرة")
+                    contentDescription = "مشروع بلا صورة مصغرة",
+                    tint = StudioGoldBright, modifier = Modifier.size(28.dp))
             }
         }
     }
@@ -1499,8 +1702,13 @@ fun ChoiceRow(label: String, options: List<Pair<String, String>>,
     ) {
         options.forEach { (value, text) ->
             FilterChip(selected = selected == value,
-                onClick = { onSelect(value) }, label = { Text(text) },
-                modifier = Modifier.heightIn(min = 48.dp))
+                onClick = { onSelect(value) }, label = { Text(text,
+                    fontWeight = if (selected == value)
+                        FontWeight.Bold else FontWeight.Normal) },
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = StudioGoldBright,
+                    selectedLabelColor = StudioCharcoal))
         }
     }
 }
@@ -1818,8 +2026,9 @@ fun ProjectEditor(
         SectionHeader(Icons.Default.SmartDisplay, "التصدير",
             "إعدادات الإخراج وإنتاج MP4 وتقرير الجودة")
         // ---- Export card (stage 9 settings + stage 10 QC) ----
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.4f))) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("إنتاج الفيديو محلياً", style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold)
                 val (outW, outH) = outputSizeFor(project.platform, project.resolution)
@@ -1856,7 +2065,15 @@ fun ProjectEditor(
                     },
                     enabled = !exporting && project.scenes.any {
                         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioGoldBright,
+                        contentColor = StudioCharcoal,
+                        disabledContainerColor =
+                            MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContentColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant)
                 ) {
                     if (exporting) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -1865,7 +2082,9 @@ fun ProjectEditor(
                         Icon(Icons.Default.Movie, contentDescription = "إنتاج الفيديو")
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (exporting) "جارٍ الإنتاج..." else "إنتاج وتصدير MP4")
+                    Text(if (exporting) "جارٍ الإنتاج..." else "إنتاج وتصدير MP4",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium)
                 }
                 if (exporting) {
                     val progress = exportProgress
@@ -2111,12 +2330,12 @@ fun ProjectEditor(
         }
         Text("مستوى صوت الراوي: ${(project.narrationVolume * 100).toInt()}٪",
             style = MaterialTheme.typography.bodySmall)
-        Slider(value = project.narrationVolume,
+        GoldSlider(value = project.narrationVolume,
             onValueChange = { onChange(project.copy(narrationVolume = it)) },
             valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
         Text("مستوى صوت الموسيقى: ${(project.musicVolume * 100).toInt()}٪",
             style = MaterialTheme.typography.bodySmall)
-        Slider(value = project.musicVolume,
+        GoldSlider(value = project.musicVolume,
             onValueChange = { onChange(project.copy(musicVolume = it)) },
             valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2143,10 +2362,10 @@ fun ProjectEditor(
             "خروجه: ${"%.1f".format(project.narrationFadeOutSec)}ث",
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Slider(value = project.narrationFadeInSec,
+            GoldSlider(value = project.narrationFadeInSec,
                 onValueChange = { onChange(project.copy(narrationFadeInSec = it)) },
                 valueRange = 0f..5f, modifier = Modifier.weight(1f))
-            Slider(value = project.narrationFadeOutSec,
+            GoldSlider(value = project.narrationFadeOutSec,
                 onValueChange = { onChange(project.copy(narrationFadeOutSec = it)) },
                 valueRange = 0f..5f, modifier = Modifier.weight(1f))
         }
@@ -2154,10 +2373,10 @@ fun ProjectEditor(
             "خروجها: ${"%.1f".format(project.musicFadeOutSec)}ث",
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Slider(value = project.musicFadeInSec,
+            GoldSlider(value = project.musicFadeInSec,
                 onValueChange = { onChange(project.copy(musicFadeInSec = it)) },
                 valueRange = 0f..5f, modifier = Modifier.weight(1f))
-            Slider(value = project.musicFadeOutSec,
+            GoldSlider(value = project.musicFadeOutSec,
                 onValueChange = { onChange(project.copy(musicFadeOutSec = it)) },
                 valueRange = 0f..5f, modifier = Modifier.weight(1f))
         }
@@ -2188,12 +2407,12 @@ fun ProjectEditor(
                     onChange(project.copy(watermarkPosition = it)) }
             Text("شفافية الشعار: ${(project.watermarkOpacity * 100).toInt()}٪",
                 style = MaterialTheme.typography.bodySmall)
-            Slider(value = project.watermarkOpacity,
+            GoldSlider(value = project.watermarkOpacity,
                 onValueChange = { onChange(project.copy(watermarkOpacity = it)) },
                 valueRange = 0.1f..1f, modifier = Modifier.fillMaxWidth())
             Text("حجم الشعار: ${(project.watermarkScale * 100).toInt()}٪ من العرض",
                 style = MaterialTheme.typography.bodySmall)
-            Slider(value = project.watermarkScale,
+            GoldSlider(value = project.watermarkScale,
                 onValueChange = { onChange(project.copy(watermarkScale = it)) },
                 valueRange = 0.05f..0.6f, modifier = Modifier.fillMaxWidth())
         }
@@ -2221,7 +2440,9 @@ fun ProjectEditor(
             project.scenes.sumOf { it.duration } to project.scenes.count {
                 it.imageUri.isNotBlank() || it.videoUri.isNotBlank() }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("الخط الزمني", style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold)
@@ -2250,7 +2471,7 @@ fun ProjectEditor(
                 }
                 if (project.scenes.isNotEmpty()) {
                     Text("تكبير الخط الزمني", style = MaterialTheme.typography.bodySmall)
-                    Slider(value = timelineZoom, onValueChange = { timelineZoom = it },
+                    GoldSlider(value = timelineZoom, onValueChange = { timelineZoom = it },
                         valueRange = 0.5f..3f, modifier = Modifier.fillMaxWidth())
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -2265,7 +2486,7 @@ fun ProjectEditor(
                                 Modifier
                                     .width(timelineBlockWidthDp(
                                         scene.duration, timelineZoom).dp)
-                                    .height(52.dp)
+                                    .height(58.dp)
                                     .pointerInput(scene.id, project.scenes.size) {
                                         detectDragGesturesAfterLongPress(
                                             onDragStart = { dragX = 0f },
@@ -2300,20 +2521,28 @@ fun ProjectEditor(
                                             }
                                         }
                                     }
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(
                                         if (scene.id == selectedSceneId)
-                                            MaterialTheme.colorScheme.primary
+                                            StudioGoldBright
                                         else if (hasMedia)
                                             MaterialTheme.colorScheme.surfaceVariant
                                         else MaterialTheme.colorScheme.errorContainer
                                     )
+                                    .border(1.dp,
+                                        if (scene.id == selectedSceneId)
+                                            StudioGoldDeep
+                                        else MaterialTheme.colorScheme.outline
+                                            .copy(alpha = 0.4f),
+                                        RoundedCornerShape(12.dp))
                                     .clickable { selectedSceneId = scene.id }
                                     .padding(4.dp)
                             ) {
                                 Text("${index + 1}\n${scene.duration}ث",
                                     style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
                                     color = if (scene.id == selectedSceneId)
-                                        MaterialTheme.colorScheme.onPrimary
+                                        StudioCharcoal
                                     else MaterialTheme.colorScheme.onSurface)
                             }
                         }
@@ -2336,6 +2565,7 @@ fun ProjectEditor(
                         Text(label, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Box(Modifier.fillMaxWidth().height(14.dp)
+                            .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.surfaceVariant)) {
                             Box(Modifier.fillMaxHeight()
                                 .fillMaxWidth(widthFrac)
@@ -2444,7 +2674,9 @@ fun ProjectEditor(
 
         // ---- AI optional (stage 11) ----
         Spacer(Modifier.height(8.dp))
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("مساعد البرومبتات والذكاء الاختياري",
                     style = MaterialTheme.typography.titleMedium,
@@ -2534,11 +2766,20 @@ fun SubtitleSection(
             style = MaterialTheme.typography.bodySmall)
     }
     cues.forEachIndexed { index, cue ->
-        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Card(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("${index + 1}", fontWeight = FontWeight.Bold)
+                    Box(Modifier.size(30.dp).clip(CircleShape)
+                        .background(goldBrush()),
+                        contentAlignment = Alignment.Center) {
+                        Text("${index + 1}", fontWeight = FontWeight.Bold,
+                            color = StudioCharcoal,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
                     OutlinedTextField(
                         (cue.startMs / 1000.0).toString(),
                         { value ->
@@ -2602,7 +2843,7 @@ fun SubtitleSection(
         project.subtitleColor) { onChange(project.copy(subtitleColor = it)) }
     Text("حجم الترجمة: ${(project.subtitleScale * 100).toInt()}٪",
         style = MaterialTheme.typography.bodySmall)
-    Slider(value = project.subtitleScale,
+    GoldSlider(value = project.subtitleScale,
         onValueChange = { onChange(project.copy(subtitleScale = it)) },
         valueRange = 0.5f..2f, modifier = Modifier.fillMaxWidth())
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2659,11 +2900,42 @@ fun SceneCard(
             onChange(scene.copy(videoUri = uri.toString()))
         }
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("المشهد $index" + if (selected) " • محدد" else "",
-                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(if (selected) 2.dp else 1.dp,
+            if (selected) StudioGold
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
+        Column(Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(34.dp).clip(CircleShape)
+                    .background(goldBrush()),
+                    contentAlignment = Alignment.Center) {
+                    Text("$index", fontWeight = FontWeight.Bold,
+                        color = StudioCharcoal,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(scene.title.ifBlank { "المشهد $index" } +
+                        if (selected) " • محدد" else "",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MetaChip("${scene.duration} ثوانٍ",
+                            Icons.Default.Speed)
+                        MetaChip(when (scene.motion) {
+                            "zoom_in" -> "زوم دخول"
+                            "zoom_out" -> "زوم خروج"
+                            "pan_left" -> "بان يسار"
+                            "pan_right" -> "بان يمين"
+                            "ken_burns" -> "Ken Burns"
+                            else -> "ثابت" }, Icons.Default.AutoAwesome)
+                        if (scene.imageUri.isNotBlank() ||
+                            scene.videoUri.isNotBlank())
+                            MetaChip("وسائط جاهزة", Icons.Default.CheckCircle)
+                    }
+                }
                 IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
                     Icon(Icons.Default.KeyboardArrowUp, contentDescription = "تحريك للأعلى")
                 }
@@ -2695,10 +2967,6 @@ fun SceneCard(
                     Spacer(Modifier.width(4.dp))
                     Text(if (scene.videoUri.isBlank()) "فيديو" else "تغيير الفيديو")
                 }
-                Text("${scene.duration}ث",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 14.dp))
             }
             if (confirmDelete) AlertDialog(
                 onDismissRequest = { confirmDelete = false },
@@ -2776,13 +3044,13 @@ fun SceneCard(
                     "تباين ${(scene.contrast * 100).toInt()}٪ • " +
                     "تشبع ${(scene.saturation * 100).toInt()}٪",
                     style = MaterialTheme.typography.bodySmall)
-                Slider(value = scene.brightness,
+                GoldSlider(value = scene.brightness,
                     onValueChange = { onChange(scene.copy(brightness = it)) },
                     valueRange = -0.5f..0.5f, modifier = Modifier.fillMaxWidth())
-                Slider(value = scene.contrast,
+                GoldSlider(value = scene.contrast,
                     onValueChange = { onChange(scene.copy(contrast = it)) },
                     valueRange = 0.5f..1.5f, modifier = Modifier.fillMaxWidth())
-                Slider(value = scene.saturation,
+                GoldSlider(value = scene.saturation,
                     onValueChange = { onChange(scene.copy(saturation = it)) },
                     valueRange = 0f..2f, modifier = Modifier.fillMaxWidth())
                 if (sceneHasFilter(scene)) {
