@@ -1630,4 +1630,78 @@ class StudioLogicTest {
         assertEquals("قديم", again[0].title)
         assertTrue(projectsIntegrityProblems(serializeProjects(parsed)).isEmpty())
     }
+
+    @Test
+    fun voicePresets_coverCommunityCategories() {
+        assertEquals(10, voicePresets.size)
+        assertEquals("راوي وثائقي مهيب",
+            voicePresetById("documentary").label)
+        assertTrue(voicePresetById("child").pitch >
+            voicePresetById("elder").pitch)
+        assertEquals("documentary", voicePresetById("unknown").id)
+    }
+
+    @Test
+    fun chunkTextForTts_splitsLongNarration() {
+        val sentence = "هذه جملة عربية طويلة للتعليق الصوتي. "
+        val chunks = chunkTextForTts(sentence.repeat(60), 200)
+        assertTrue(chunks.size > 1)
+        assertTrue(chunks.all { it.length <= 210 })
+        assertTrue(chunkTextForTts("  ").isEmpty())
+        assertEquals(1, chunkTextForTts("نص قصير").size)
+    }
+
+    @Test
+    fun pitchFactor_semitones() {
+        assertEquals(1f, pitchFactorForSemitones(0f), 0.001f)
+        assertEquals(2f, pitchFactorForSemitones(12f), 0.001f)
+        assertEquals(0.5f, pitchFactorForSemitones(-12f), 0.001f)
+    }
+
+    @Test
+    fun biquad_zeroGainIsNearIdentity() {
+        val state = BiquadState(peakingBiquad(44100, 1000.0, 0.9, 0.0))
+        var last = 0.0
+        repeat(200) { last = state.process(0.5) }
+        assertEquals(0.5, last, 0.02)
+        assertTrue(eqBandsFor("clarity").isNotEmpty())
+        assertTrue(eqBandsFor("none").isEmpty())
+    }
+
+    @Test
+    fun voiceDsp_gateCompressEcho_bounded() {
+        val settings = VoiceDspSettings(eq = "cinematic", echo = 0.3f,
+            reverb = 0.3f, gate = true, compress = true, deEss = true)
+        val input = FloatArray(44100) { i ->
+            (kotlin.math.sin(i * 0.05) * 0.9).toFloat() }
+        val out = processVoicePcm(input, 44100, settings)
+        assertEquals(input.size, out.size)
+        assertTrue(out.all { it in -1f..1f })
+        val identity = processVoicePcm(input, 44100, VoiceDspSettings())
+        assertTrue(identity.contentEquals(input))
+    }
+
+    @Test
+    fun resamplePitch_changesLength() {
+        val input = FloatArray(1000) { 0.5f }
+        assertEquals(500, resamplePitch(input, 2f).size)
+        assertEquals(2000, resamplePitch(input, 0.5f).size)
+        assertEquals(1000, resamplePitch(input, 1f).size)
+    }
+
+    @Test
+    fun voiceSegments_roundTripAndOffsets() {
+        val project = VideoProject(title = "صوت", scenes = listOf(
+            Scene(id = "a", duration = 5), Scene(id = "b", duration = 7)))
+        assertEquals(0f, sceneStartOffsetSec(project, "a"), 0.001f)
+        assertEquals(5f, sceneStartOffsetSec(project, "b"), 0.001f)
+        val segments = listOf(VoiceSegment(sceneId = "b", uri = "file:///x.wav",
+            offsetSec = 5f, volume = 0.8f, presetId = "elder"))
+        val parsed = parseVoiceSegments(serializeVoiceSegments(segments))
+        assertEquals(1, parsed.size)
+        assertEquals("elder", parsed[0].presetId)
+        assertEquals(5f, parsed[0].offsetSec, 0.001f)
+        assertTrue(parseVoiceSegments("not json").isEmpty())
+        assertTrue(estimateTtsSeconds("نص عربي للتعليق", 1f) >= 1)
+    }
 }

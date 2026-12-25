@@ -220,7 +220,10 @@ data class Scene(
     // 2.3: colour label (none|gold|green|blue|red|purple) + lock.
     // Locked scenes cannot be deleted, moved or duration-changed.
     val colorLabel: String = "none",
-    val locked: Boolean = false
+    val locked: Boolean = false,
+    // 3.3 per-scene voice: narration text + character preset override
+    val voiceText: String = "",
+    val voicePreset: String = ""
 )
 
 data class VideoProject(
@@ -286,7 +289,19 @@ data class VideoProject(
     val fadeCurve: String = "smooth", // smooth|linear
     val duckingLevelPercent: Int = 35,
     val narrationTrimStartSec: Float = 0f,
-    val narrationTrimEndSec: Float = 0f // 0 = until narration/video ends
+    val narrationTrimEndSec: Float = 0f, // 0 = until narration/video ends
+    // 3.3 voice library: device TTS voice + character preset + DSP chain
+    val voicePreset: String = "documentary",
+    val voiceName: String = "",
+    val voicePitch: Float = 0.82f,
+    val voiceRate: Float = 0.92f,
+    val voiceEq: String = "cinematic",
+    val voiceEcho: Float = 0f,
+    val voiceReverb: Float = 0.18f,
+    val voiceGate: Boolean = true,
+    val voiceCompress: Boolean = true,
+    val voiceDeEss: Boolean = false,
+    val voiceSegmentsJson: String = ""
 )
 
 fun serializeProjects(projects: List<VideoProject>): String {
@@ -309,7 +324,9 @@ fun serializeProjects(projects: List<VideoProject>): String {
                 .put("focusX", s.focusX.toDouble())
                 .put("focusY", s.focusY.toDouble())
                 .put("status", s.status).put("colorLabel", s.colorLabel)
-                .put("locked", s.locked))
+                .put("locked", s.locked)
+                .put("voiceText", s.voiceText)
+                .put("voicePreset", s.voicePreset))
         }
         arr.put(JSONObject().put("id", p.id).put("title", p.title)
             .put("platform", p.platform).put("style", p.style)
@@ -356,7 +373,17 @@ fun serializeProjects(projects: List<VideoProject>): String {
             .put("fadeCurve", p.fadeCurve)
             .put("duckingLevelPercent", p.duckingLevelPercent)
             .put("narrationTrimStartSec", p.narrationTrimStartSec.toDouble())
-            .put("narrationTrimEndSec", p.narrationTrimEndSec.toDouble()))
+            .put("narrationTrimEndSec", p.narrationTrimEndSec.toDouble())
+            .put("voicePreset", p.voicePreset).put("voiceName", p.voiceName)
+            .put("voicePitch", p.voicePitch.toDouble())
+            .put("voiceRate", p.voiceRate.toDouble())
+            .put("voiceEq", p.voiceEq)
+            .put("voiceEcho", p.voiceEcho.toDouble())
+            .put("voiceReverb", p.voiceReverb.toDouble())
+            .put("voiceGate", p.voiceGate)
+            .put("voiceCompress", p.voiceCompress)
+            .put("voiceDeEss", p.voiceDeEss)
+            .put("voiceSegmentsJson", p.voiceSegmentsJson))
     }
     return arr.toString()
 }
@@ -391,7 +418,9 @@ fun parseProjects(json: String?): List<VideoProject> {
                 focusY = x.optDouble("focusY", 0.5).toFloat().coerceIn(0f, 1f),
                 status = x.optString("status", "قيد التخطيط"),
                 colorLabel = x.optString("colorLabel", "none"),
-                locked = x.optBoolean("locked", false)
+                locked = x.optBoolean("locked", false),
+                voiceText = x.optString("voiceText"),
+                voicePreset = x.optString("voicePreset")
             )
         }
         VideoProject(
@@ -456,7 +485,22 @@ fun parseProjects(json: String?): List<VideoProject> {
             narrationTrimStartSec = o.optDouble(
                 "narrationTrimStartSec", 0.0).toFloat().coerceIn(0f, 3600f),
             narrationTrimEndSec = o.optDouble(
-                "narrationTrimEndSec", 0.0).toFloat().coerceIn(0f, 3600f)
+                "narrationTrimEndSec", 0.0).toFloat().coerceIn(0f, 3600f),
+            voicePreset = o.optString("voicePreset", "documentary"),
+            voiceName = o.optString("voiceName"),
+            voicePitch = o.optDouble("voicePitch", 0.82).toFloat()
+                .coerceIn(0.5f, 2f),
+            voiceRate = o.optDouble("voiceRate", 0.92).toFloat()
+                .coerceIn(0.5f, 2f),
+            voiceEq = o.optString("voiceEq", "cinematic"),
+            voiceEcho = o.optDouble("voiceEcho", 0.0).toFloat()
+                .coerceIn(0f, 0.7f),
+            voiceReverb = o.optDouble("voiceReverb", 0.18).toFloat()
+                .coerceIn(0f, 0.8f),
+            voiceGate = o.optBoolean("voiceGate", true),
+            voiceCompress = o.optBoolean("voiceCompress", true),
+            voiceDeEss = o.optBoolean("voiceDeEss", false),
+            voiceSegmentsJson = o.optString("voiceSegmentsJson")
         )
     }
 }
@@ -4504,6 +4548,9 @@ fun ProjectEditor(
             CrossLinkButton(Icons.Default.SmartDisplay, "إلى التصدير",
                 onClick = { onNavigate(EditorSection.EXPORT) })
         }
+        VoiceStudio33Card(project, onChange,
+            onMessage = { exportMessage = it })
+        Spacer(Modifier.height(10.dp))
         AudioMax24Card(project, onChange,
             onMessage = { exportMessage = it })
         Spacer(Modifier.height(10.dp))
@@ -7151,7 +7198,8 @@ fun startLocalMp4Export(
             uriString: String, volume: Float, offsetSec: Int, loop: Boolean,
             fadeInSec: Float = 0f, fadeOutSec: Float = 0f,
             trimStartSec: Float = 0f, trimEndSec: Float = 0f,
-            introGain: Float = 1f, outroGain: Float = 1f
+            introGain: Float = 1f, outroGain: Float = 1f,
+            extraProcessors: List<AudioProcessor> = emptyList()
         ): EditedMediaItemSequence {
             val neededMs = max(1000L, totalDurationMs - offsetSec * 1000L)
             // 2.3 music trim / 2.4 narration silence trim window.
@@ -7170,10 +7218,13 @@ fun startLocalMp4Export(
             val editedBuilder = EditedMediaItem.Builder(item)
             // 1.2: 100% volume + no fade = no audio processors in the chain.
             if (audioNeedsProcessors(volume, fadeInSec, fadeOutSec) ||
-                introGain < 0.999f || outroGain < 0.999f) {
-                editedBuilder.setEffects(audioEffects(volume, clipLengthMs,
+                introGain < 0.999f || outroGain < 0.999f ||
+                extraProcessors.isNotEmpty()) {
+                val base = audioProcessorsFor(volume, clipLengthMs,
                     fadeInSec, fadeOutSec, introGain, outroGain,
-                    project.fadeCurve))
+                    project.fadeCurve)
+                editedBuilder.setEffects(Effects(
+                    base + extraProcessors, emptyList()))
             }
             val edited = editedBuilder.build()
             val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
@@ -7183,14 +7234,25 @@ fun startLocalMp4Export(
             return builder.build()
         }
 
-        val hasNarration = uriReadable(context, project.narrationAudioUri)
-        if (hasNarration) {
+        val voiceSegments = parseVoiceSegments(project.voiceSegmentsJson)
+            .filter { uriReadable(context, it.uri) }
+        val hasNarration = uriReadable(context, project.narrationAudioUri) ||
+            voiceSegments.isNotEmpty()
+        if (uriReadable(context, project.narrationAudioUri)) {
             sequences += audioSequence(project.narrationAudioUri,
                 project.narrationVolume, project.narrationOffsetSec, loop = false,
                 fadeInSec = project.narrationFadeInSec,
                 fadeOutSec = project.narrationFadeOutSec,
                 trimStartSec = project.narrationTrimStartSec,
-                trimEndSec = project.narrationTrimEndSec)
+                trimEndSec = project.narrationTrimEndSec,
+                extraProcessors = voiceDspProcessors(project))
+        }
+        // 3.3: merge chosen per-scene voice segments at their offsets,
+        // each with its own volume and the project voice DSP chain.
+        voiceSegments.forEach { segment ->
+            sequences += audioSequence(segment.uri, segment.volume,
+                segment.offsetSec.toInt(), loop = false,
+                extraProcessors = voiceDspProcessors(project))
         }
         if (uriReadable(context, project.musicAudioUri)) {
             // Ducking approximation: steady lower music level when narration

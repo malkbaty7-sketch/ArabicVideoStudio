@@ -321,6 +321,11 @@ data class AppSettings(
     val defaultDucking: Boolean = false,
     val defaultDuckingLevelPercent: Int = 35,
     val defaultAudioBitrateKbps: Int = 128,
+    // 3.3 voice defaults (new projects)
+    val defaultVoicePreset: String = "documentary",
+    val defaultVoicePitch: Float = 0.82f,
+    val defaultVoiceRate: Float = 0.92f,
+    val defaultVoiceEq: String = "cinematic",
     // Subtitle defaults (new projects)
     val defaultSubtitleStyle: String = "custom", // custom|hormozi|documentary|cinematic
     val defaultSubtitlePosition: String = "bottom",
@@ -358,6 +363,12 @@ fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
     defaultDuckingLevelPercent = s.defaultDuckingLevelPercent.coerceIn(0, 100),
     defaultAudioBitrateKbps = listOf(96, 128, 192, 256)
         .minByOrNull { abs(it - s.defaultAudioBitrateKbps) } ?: 128,
+    defaultVoicePreset = voicePresetById(s.defaultVoicePreset).id,
+    defaultVoicePitch = s.defaultVoicePitch.coerceIn(0.5f, 2f),
+    defaultVoiceRate = s.defaultVoiceRate.coerceIn(0.5f, 2f),
+    defaultVoiceEq = if (s.defaultVoiceEq in
+        listOf("none", "clarity", "warm", "radio", "cinematic"))
+        s.defaultVoiceEq else "cinematic",
     defaultSubtitleStyle = if (s.defaultSubtitleStyle in
         listOf("custom", "hormozi", "documentary", "cinematic"))
         s.defaultSubtitleStyle else "custom",
@@ -393,6 +404,10 @@ fun serializeSettings(s: AppSettings): String {
         .put("defaultDucking", n.defaultDucking)
         .put("defaultDuckingLevelPercent", n.defaultDuckingLevelPercent)
         .put("defaultAudioBitrateKbps", n.defaultAudioBitrateKbps)
+        .put("defaultVoicePreset", n.defaultVoicePreset)
+        .put("defaultVoicePitch", n.defaultVoicePitch.toDouble())
+        .put("defaultVoiceRate", n.defaultVoiceRate.toDouble())
+        .put("defaultVoiceEq", n.defaultVoiceEq)
         .put("defaultSubtitleStyle", n.defaultSubtitleStyle)
         .put("defaultSubtitlePosition", n.defaultSubtitlePosition)
         .put("defaultSubtitleScale", n.defaultSubtitleScale.toDouble())
@@ -436,6 +451,13 @@ fun parseSettings(json: String?): AppSettings? {
             "defaultDuckingLevelPercent", d.defaultDuckingLevelPercent),
         defaultAudioBitrateKbps = o.optInt(
             "defaultAudioBitrateKbps", d.defaultAudioBitrateKbps),
+        defaultVoicePreset = o.optString(
+            "defaultVoicePreset", d.defaultVoicePreset),
+        defaultVoicePitch = o.optDouble(
+            "defaultVoicePitch", 0.82).toFloat(),
+        defaultVoiceRate = o.optDouble(
+            "defaultVoiceRate", 0.92).toFloat(),
+        defaultVoiceEq = o.optString("defaultVoiceEq", d.defaultVoiceEq),
         defaultSubtitleStyle = o.optString(
             "defaultSubtitleStyle", d.defaultSubtitleStyle),
         defaultSubtitlePosition = o.optString(
@@ -476,7 +498,7 @@ val settingsSections: List<Pair<String, String>> = listOf(
 private val settingsKeywords: Map<String, String> = mapOf(
     "appearance" to "ثيم لون ألوان خط كثافة حركة مظهر داكن فاتح",
     "production" to "منصة دقة إطارات معدل بت وضع إنتاج يوتيوب شورتس",
-    "audio" to "صوت راوٍ موسيقى تلاشي خفض aac مستوى",
+    "audio" to "صوت راوٍ موسيقى تلاشي خفض aac مستوى صوت شخصية طبقة سرعة معادل",
     "subtitles" to "ترجمة حرق موضع حجم لون أسلوب هورموزي",
     "scenes" to "مشهد مدة حركة انتقال زوم تلاشي",
     "storage" to "نسخ احتياطي تذكير سجل تصدير ذاكرة تنظيف تخزين",
@@ -509,7 +531,11 @@ fun resetSettingsSection(s: AppSettings, sectionId: String): AppSettings {
             defaultMusicFadeOutSec = d.defaultMusicFadeOutSec,
             defaultDucking = d.defaultDucking,
             defaultDuckingLevelPercent = d.defaultDuckingLevelPercent,
-            defaultAudioBitrateKbps = d.defaultAudioBitrateKbps)
+            defaultAudioBitrateKbps = d.defaultAudioBitrateKbps,
+            defaultVoicePreset = d.defaultVoicePreset,
+            defaultVoicePitch = d.defaultVoicePitch,
+            defaultVoiceRate = d.defaultVoiceRate,
+            defaultVoiceEq = d.defaultVoiceEq)
         "subtitles" -> s.copy(defaultSubtitleStyle = d.defaultSubtitleStyle,
             defaultSubtitlePosition = d.defaultSubtitlePosition,
             defaultSubtitleScale = d.defaultSubtitleScale,
@@ -543,7 +569,11 @@ fun applyAppSettingsToProject(project: VideoProject,
         musicFadeOutSec = s.defaultMusicFadeOutSec,
         ducking = s.defaultDucking,
         duckingLevelPercent = s.defaultDuckingLevelPercent,
-        audioBitrateKbps = s.defaultAudioBitrateKbps)
+        audioBitrateKbps = s.defaultAudioBitrateKbps,
+        voicePreset = s.defaultVoicePreset,
+        voicePitch = s.defaultVoicePitch,
+        voiceRate = s.defaultVoiceRate,
+        voiceEq = s.defaultVoiceEq)
     if (s.defaultSubtitleStyle != "custom")
         p = applySubtitleStylePreset(p, s.defaultSubtitleStyle)
     // The user's explicit subtitle choices sit on top of the preset base.
@@ -991,6 +1021,28 @@ fun SettingsControlCenter(
                         settings.defaultAudioBitrateKbps.toString()) {
                         update(settings.copy(defaultAudioBitrateKbps =
                             it.toIntOrNull() ?: 128)) }
+                    ChoiceRow("الشخصية الصوتية الافتراضية",
+                        voicePresets.map { it.id to it.label },
+                        settings.defaultVoicePreset) {
+                        val preset = voicePresetById(it)
+                        update(settings.copy(defaultVoicePreset = it,
+                            defaultVoicePitch = preset.pitch,
+                            defaultVoiceRate = preset.rate,
+                            defaultVoiceEq = preset.eq)) }
+                    SettingsSliderRow("طبقة الصوت الافتراضية",
+                        "%.2f".format(settings.defaultVoicePitch),
+                        settings.defaultVoicePitch, 0.5f..2f) {
+                        update(settings.copy(defaultVoicePitch = it)) }
+                    SettingsSliderRow("سرعة الصوت الافتراضية",
+                        "%.2f".format(settings.defaultVoiceRate),
+                        settings.defaultVoiceRate, 0.5f..2f) {
+                        update(settings.copy(defaultVoiceRate = it)) }
+                    ChoiceRow("معادل الصوت الافتراضي", listOf(
+                        "none" to "بدون", "clarity" to "وضوح",
+                        "warm" to "دفء", "radio" to "راديو",
+                        "cinematic" to "سينمائي"),
+                        settings.defaultVoiceEq) {
+                        update(settings.copy(defaultVoiceEq = it)) }
                 }
 
                 if (sectionVisible("subtitles")) SettingsSectionCard(
