@@ -349,7 +349,11 @@ data class AppSettings(
     val defaultGenPlatform: String = "",
     val defaultGenModel: String = "",
     val defaultStyleLock: String = "",
-    val defaultForbiddenElements: String = ""
+    val defaultForbiddenElements: String = "",
+    // 3.7 generation cost estimates (user-entered; app never pays)
+    val defaultGenCostPerAttempt: Double = 0.0,
+    val defaultGenCurrency: String = "USD",
+    val genPlatformCostsJson: String = ""
 )
 
 fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
@@ -390,7 +394,12 @@ fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
     defaultSceneTransition = if (s.defaultSceneTransition == "fade")
         "fade" else "cut",
     backupIntervalDays = s.backupIntervalDays.coerceIn(1, 90),
-    exportHistoryLimit = s.exportHistoryLimit.coerceIn(5, 200))
+    exportHistoryLimit = s.exportHistoryLimit.coerceIn(5, 200),
+    defaultGenCostPerAttempt = s.defaultGenCostPerAttempt
+        .coerceIn(0.0, 1_000_000.0),
+    defaultGenCurrency = s.defaultGenCurrency.ifBlank { "USD" },
+    genPlatformCostsJson = platformCostsToJson(
+        parsePlatformCosts(s.genPlatformCostsJson)))
 
 fun serializeSettings(s: AppSettings): String {
     val n = normalizeSettings(s)
@@ -431,6 +440,9 @@ fun serializeSettings(s: AppSettings): String {
         .put("defaultGenModel", n.defaultGenModel)
         .put("defaultStyleLock", n.defaultStyleLock)
         .put("defaultForbiddenElements", n.defaultForbiddenElements)
+        .put("defaultGenCostPerAttempt", n.defaultGenCostPerAttempt)
+        .put("defaultGenCurrency", n.defaultGenCurrency)
+        .put("genPlatformCostsJson", n.genPlatformCostsJson)
         .toString()
 }
 
@@ -499,7 +511,13 @@ fun parseSettings(json: String?): AppSettings? {
         defaultStyleLock = o.optString(
             "defaultStyleLock", d.defaultStyleLock),
         defaultForbiddenElements = o.optString(
-            "defaultForbiddenElements", d.defaultForbiddenElements)))
+            "defaultForbiddenElements", d.defaultForbiddenElements),
+        defaultGenCostPerAttempt = o.optDouble(
+            "defaultGenCostPerAttempt", d.defaultGenCostPerAttempt),
+        defaultGenCurrency = o.optString(
+            "defaultGenCurrency", d.defaultGenCurrency),
+        genPlatformCostsJson = o.optString(
+            "genPlatformCostsJson", d.genPlatformCostsJson)))
 }
 
 /** Settings sections for the control centre + search + per-section reset. */
@@ -520,7 +538,7 @@ private val settingsKeywords: Map<String, String> = mapOf(
     "audio" to "صوت راوٍ موسيقى تلاشي خفض aac مستوى صوت شخصية طبقة سرعة معادل",
     "subtitles" to "ترجمة حرق موضع حجم لون أسلوب هورموزي",
     "scenes" to "مشهد مدة حركة انتقال زوم تلاشي",
-    "generation" to "توليد مرجع مراجع شخصية أسلوب قفل بذرة seed منصة نموذج ممنوعات",
+    "generation" to "توليد مرجع مراجع شخصية أسلوب قفل بذرة seed منصة نموذج ممنوعات كلفة سعر عملة سجل محاولات",
     "storage" to "نسخ احتياطي تذكير سجل تصدير ذاكرة تنظيف تخزين",
     "accessibility" to "اهتزاز لمس حركة خط وصول",
     "about" to "حول دليل إصدار تصدير استيراد إعدادات إعادة ضبط")
@@ -569,7 +587,10 @@ fun resetSettingsSection(s: AppSettings, sectionId: String): AppSettings {
             defaultGenPlatform = d.defaultGenPlatform,
             defaultGenModel = d.defaultGenModel,
             defaultStyleLock = d.defaultStyleLock,
-            defaultForbiddenElements = d.defaultForbiddenElements)
+            defaultForbiddenElements = d.defaultForbiddenElements,
+            defaultGenCostPerAttempt = d.defaultGenCostPerAttempt,
+            defaultGenCurrency = d.defaultGenCurrency,
+            genPlatformCostsJson = d.genPlatformCostsJson)
         "storage" -> s.copy(backupReminder = d.backupReminder,
             backupIntervalDays = d.backupIntervalDays,
             exportHistoryLimit = d.exportHistoryLimit)
@@ -602,6 +623,9 @@ fun applyAppSettingsToProject(project: VideoProject,
         styleLock = s.defaultStyleLock,
         forbiddenElements = s.defaultForbiddenElements,
         genModelDefault = s.defaultGenModel,
+        genCostPerAttempt = s.defaultGenCostPerAttempt,
+        genCostCurrency = s.defaultGenCurrency,
+        genPlatformCostsJson = s.genPlatformCostsJson,
         scenes = project.scenes.map { scene ->
             if (scene.genPlatform.isBlank() &&
                 s.defaultGenPlatform.isNotBlank())
@@ -1171,6 +1195,98 @@ fun SettingsControlCenter(
                             defaultForbiddenElements = it)) },
                         label = { Text("الممنوعات الافتراضية") },
                         modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    Text("كلفة التوليد التقديرية (تُطبَّق على المشاريع " +
+                        "الجديدة؛ التطبيق لا يدفع ولا يتصل بأي منصة)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ChoiceRow("عملة الكلفة", listOf(
+                        "USD" to "USD", "EUR" to "EUR", "SAR" to "SAR",
+                        "AED" to "AED", "YER" to "YER", "EGP" to "EGP",
+                        "نقاط" to "نقاط"),
+                        settings.defaultGenCurrency) {
+                        update(settings.copy(defaultGenCurrency = it)) }
+                    var genCostText by remember(
+                        settings.defaultGenCostPerAttempt) {
+                        mutableStateOf(
+                            if (settings.defaultGenCostPerAttempt > 0)
+                                settings.defaultGenCostPerAttempt.toString()
+                            else "") }
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(genCostText,
+                            { genCostText = it },
+                            label = { Text("كلفة المحاولة الافتراضية") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true)
+                        OutlinedButton(onClick = {
+                                val value = genCostText.trim()
+                                    .replace(',', '.').toDoubleOrNull()
+                                if (value != null && value >= 0) update(
+                                    settings.copy(
+                                        defaultGenCostPerAttempt = value))
+                            }, modifier = Modifier.heightIn(min = 52.dp)) {
+                            Text("حفظ") }
+                    }
+                    val settingsPlatformCosts =
+                        parsePlatformCosts(settings.genPlatformCostsJson)
+                    settingsPlatformCosts.entries.sortedBy { it.key }
+                        .forEach { (name, cost) ->
+                            Row(verticalAlignment =
+                                    Alignment.CenterVertically,
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                                    .heightIn(min = 48.dp)) {
+                                Text("$name: " + formatCost(cost,
+                                    settings.defaultGenCurrency) +
+                                    " / محاولة",
+                                    style = MaterialTheme.typography
+                                        .bodySmall,
+                                    modifier = Modifier.weight(1f))
+                                TextButton(onClick = { update(
+                                        settings.copy(
+                                            genPlatformCostsJson =
+                                                platformCostsToJson(
+                                                    settingsPlatformCosts -
+                                                        name))) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)) {
+                                    Text("حذف") }
+                            }
+                        }
+                    var costPlatformName by remember {
+                        mutableStateOf("") }
+                    var costPlatformValue by remember {
+                        mutableStateOf("") }
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(costPlatformName,
+                            { costPlatformName = it },
+                            label = { Text("منصة بكلفة خاصة") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true)
+                        OutlinedTextField(costPlatformValue,
+                            { costPlatformValue = it },
+                            label = { Text("الكلفة") },
+                            modifier = Modifier.width(110.dp),
+                            singleLine = true)
+                        OutlinedButton(onClick = {
+                                val name = costPlatformName.trim()
+                                val value = costPlatformValue.trim()
+                                    .replace(',', '.').toDoubleOrNull()
+                                if (name.isNotBlank() && value != null &&
+                                    value >= 0) {
+                                    update(settings.copy(
+                                        genPlatformCostsJson =
+                                            platformCostsToJson(
+                                                settingsPlatformCosts +
+                                                    (name to value))))
+                                    costPlatformName = ""
+                                    costPlatformValue = ""
+                                }
+                            }, modifier = Modifier.heightIn(min = 52.dp)) {
+                            Text("إضافة") }
+                    }
                 }
 
                 if (sectionVisible("storage")) SettingsSectionCard(

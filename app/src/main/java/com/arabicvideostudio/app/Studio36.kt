@@ -779,7 +779,11 @@ fun SmartImportButton(
                             project.scenes, clips, assignments)
                         reviewing = false
                         if (applied > 0) {
-                            onChange(project.copy(scenes = scenes))
+                            val targetIds = assignments
+                                .filter { it in project.scenes.indices }
+                                .map { project.scenes[it].id }
+                            onChange(logGenImported(
+                                project.copy(scenes = scenes), targetIds))
                             onMessage("رُبط $applied مقطعًا وصارت " +
                                 "«مقطع مستورد»؛ افحص جودتها من لوحة " +
                                 "التوليد أو بطاقة المشهد")
@@ -827,7 +831,11 @@ fun QualityCheckAllButton(
                         }
                         Handler(Looper.getMainLooper()).post {
                             busy = false
-                            val updated = snapshot.copy(scenes = checked)
+                            var updated = snapshot.copy(scenes = checked)
+                            checked.forEach { scene ->
+                                sceneClipQuality(scene)?.let { q ->
+                                    updated = logGenQuality(
+                                        updated, scene.id, q.verdict) } }
                             onChange(updated)
                             onMessage("اكتمل فحص الجودة: " +
                                 qualityCountsLabel(updated))
@@ -858,6 +866,7 @@ fun ClipQualityPanel(
     project: VideoProject,
     scene: Scene,
     onChange: (Scene) -> Unit,
+    onProjectChange: (VideoProject) -> Unit = {},
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -869,13 +878,18 @@ fun ClipQualityPanel(
         mutableStateOf(scene.regenReason) }
     val quality = sceneClipQuality(scene)
     val history = sceneClipHistory(scene)
+    fun projectWith(changed: Scene): VideoProject = project.copy(
+        scenes = project.scenes.map {
+            if (it.id == changed.id) changed else it })
     val replacePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver
                 .takePersistableUriPermission(uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            onChange(sceneWithImportedClip(scene, uri.toString()))
+            onProjectChange(logGenImported(
+                projectWith(sceneWithImportedClip(scene, uri.toString())),
+                listOf(scene.id)))
             onMessage("استُبدل المقطع وحُفظ السابق في سجل المشهد")
         }
     }
@@ -912,9 +926,11 @@ fun ClipQualityPanel(
                                 context, snapshot)
                             Handler(Looper.getMainLooper()).post {
                                 busy = false
-                                onChange(snapshot.copy(
-                                    clipQualityJson =
-                                        clipQualityToJson(result)))
+                                onProjectChange(logGenQuality(
+                                    projectWith(snapshot.copy(
+                                        clipQualityJson =
+                                            clipQualityToJson(result))),
+                                    scene.id, result.verdict))
                                 onMessage("جودة مقطع المشهد: " +
                                     clipQualitySummary(result))
                             }
@@ -968,8 +984,13 @@ fun ClipQualityPanel(
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(onClick = {
-                    onChange(markSceneNeedsRegen(
-                        scene, reasonKind, reasonText))
+                    onProjectChange(logGenVerdict(
+                        projectWith(markSceneNeedsRegen(
+                            scene, reasonKind, reasonText)),
+                        scene.id, "rejected",
+                        regenReasonKindLabel(reasonKind) +
+                            if (reasonText.isNotBlank())
+                                ": $reasonText" else ""))
                     onMessage("عُلّم المشهد «يحتاج إعادة» دون مس بقية " +
                         "المشاهد؛ مقطعه الحالي محفوظ")
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -1025,7 +1046,9 @@ fun ClipQualityPanel(
                                 .onSurfaceVariant, maxLines = 1)
                     }
                     TextButton(onClick = {
-                            onChange(restoreHistoryClip(scene, entry))
+                            onProjectChange(logGenImported(
+                                projectWith(restoreHistoryClip(scene, entry)),
+                                listOf(scene.id)))
                             onMessage("استُعيد المقطع السابق وصار " +
                                 "«مقطع مستورد» للفحص")
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -1083,7 +1106,10 @@ fun ClipQualityPanel(
             dismissButton = {
                 TextButton(onClick = {
                         detailsOpen = false
-                        onChange(markSceneNeedsRegen(scene, "quality",
+                        onProjectChange(logGenVerdict(
+                            projectWith(markSceneNeedsRegen(scene, "quality",
+                                quality.issues.firstOrNull() ?: "")),
+                            scene.id, "rejected",
                             quality.issues.firstOrNull() ?: ""))
                         onMessage("عُلّم المشهد «يحتاج إعادة» بسبب الجودة")
                     }, modifier = Modifier.heightIn(min = 48.dp)) {

@@ -376,12 +376,16 @@ fun GenerationBoard(
                 Text("نسخ برومبتات المعلّقة")
             }
             OutlinedButton(onClick = {
+                    val sentIds = project.scenes.filter {
+                        effectiveGenState(it) == "prompt_ready" }
+                        .map { it.id }
                     val (scenes, changed) =
                         markPromptReadySent(project.scenes)
                     if (changed == 0) onMessage(
                         "لا مشاهد «برومبت جاهز» لتعليمها مُرسلة")
                     else {
-                        onChange(project.copy(scenes = scenes))
+                        onChange(logGenSent(
+                            project.copy(scenes = scenes), sentIds))
                         onMessage("عُلّم $changed مشهد «بانتظار توليد»")
                     }
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
@@ -476,8 +480,10 @@ fun GenerationBoard(
 /** Per-scene generation panel inside the expanded scene card. */
 @Composable
 fun GenerationScenePanel(
+    project: VideoProject,
     scene: Scene,
     onChange: (Scene) -> Unit,
+    onProjectChange: (VideoProject) -> Unit = {},
     onMessage: (String) -> Unit
 ) {
     val state = effectiveGenState(scene)
@@ -519,10 +525,30 @@ fun GenerationScenePanel(
                             needsPrompt -> onMessage(
                                 "اكتب برومبت صورة أو فيديو أولًا " +
                                     "ليصير «برومبت جاهز»")
-                            else -> transitionSceneGen(scene, target)
-                                ?.let(onChange)
-                                ?: onMessage("انتقال غير مسموح من " +
-                                    "«${genStateLabel(state)}»")
+                            else -> {
+                                val moved = transitionSceneGen(scene, target)
+                                if (moved == null) onMessage(
+                                    "انتقال غير مسموح من " +
+                                        "«${genStateLabel(state)}»")
+                                else {
+                                    // 3.7: log the attempt lifecycle.
+                                    var updated = project.copy(
+                                        scenes = project.scenes.map {
+                                            if (it.id == moved.id) moved
+                                            else it })
+                                    updated = when (target) {
+                                        "awaiting" -> logGenSent(
+                                            updated, listOf(scene.id))
+                                        "approved" -> logGenVerdict(
+                                            updated, scene.id, "approved")
+                                        "redo" -> logGenVerdict(
+                                            updated, scene.id, "rejected",
+                                            regenReasonText(scene))
+                                        else -> updated
+                                    }
+                                    onProjectChange(updated)
+                                }
+                            }
                         }
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                     if (target == "redo") {

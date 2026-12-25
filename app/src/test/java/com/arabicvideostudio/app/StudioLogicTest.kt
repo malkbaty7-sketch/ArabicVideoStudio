@@ -2095,4 +2095,113 @@ class StudioLogicTest {
         assertEquals("حركة ثابتة", parsed.scenes[0].regenReason)
         assertEquals("quality", parsed.scenes[0].regenReasonKind)
     }
+
+    // --- 3.7 generation history + cost/time ---
+
+    @Test
+    fun genHistory_logLifecycleAndStats() {
+        val scene = Scene(id = "a", title = "هوك", genPlatform = "Pavo",
+            genModel = "Agnes", genSeed = "42", genState = "awaiting")
+        var project = VideoProject(title = "حلقة", scenes = listOf(scene),
+            genCostPerAttempt = 0.5, genCostCurrency = "USD",
+            genPlatformCostsJson = platformCostsToJson(
+                mapOf("Pavo" to 0.25)))
+        project = logGenSent(project, listOf("a"), nowMs = 1_000L)
+        var attempts = projectGenHistory(project)
+        assertEquals(1, attempts.size)
+        assertEquals("Pavo", attempts[0].platform)
+        assertEquals("Agnes", attempts[0].model)
+        assertEquals("42", attempts[0].seed)
+        assertEquals(0.25, attempts[0].cost, 0.001) // platform price wins
+        assertEquals("pending", attempts[0].verdict)
+        project = logGenImported(project, listOf("a"), nowMs = 61_000L)
+        project = logGenQuality(project, "a", "good")
+        project = logGenVerdict(project, "a", "approved")
+        attempts = projectGenHistory(project)
+        assertEquals(1, attempts.size) // same attempt updated, not duplicated
+        assertEquals(61_000L, attempts[0].importedAtMs)
+        assertEquals("good", attempts[0].quality)
+        assertEquals("approved", attempts[0].verdict)
+        val stats = generationStats(attempts)
+        assertEquals(100, stats.successRatePercent)
+        assertEquals(60_000L, stats.avgWaitMs)
+        assertEquals(0.25, stats.costByCurrency["USD"] ?: -1.0, 0.001)
+        assertEquals(1, stats.attemptsByPlatform["Pavo"])
+        assertTrue(genStatsLabel(project).contains("نجاح 100"))
+        assertTrue(generationReportText(project).contains("هوك"))
+        assertTrue(generationReportText(project).contains("0.25 USD"))
+    }
+
+    @Test
+    fun genHistory_rejectedRetryAndPersistence() {
+        val scene = Scene(id = "a", title = "مشهد", genPlatform = "Kapy")
+        var project = VideoProject(title = "حلقة", scenes = listOf(scene),
+            genCostPerAttempt = 2.0, genCostCurrency = "نقاط")
+        project = logGenSent(project, listOf("a"), nowMs = 0L)
+        project = logGenImported(project, listOf("a"), nowMs = 120_000L)
+        project = logGenVerdict(project, "a", "rejected", "وجه تغيّر")
+        project = logGenSent(project, listOf("a"), nowMs = 200_000L)
+        project = logGenImported(project, listOf("a"), nowMs = 260_000L)
+        project = logGenVerdict(project, "a", "approved")
+        val stats = generationStats(projectGenHistory(project))
+        assertEquals(2, stats.attempts)
+        assertEquals(50, stats.successRatePercent)
+        assertEquals(90_000L, stats.avgWaitMs)
+        assertEquals(4.0, stats.costByCurrency["نقاط"] ?: -1.0, 0.001)
+        // Persists through project save/load; old saves default empty.
+        val parsed = parseProjects(serializeProjects(listOf(project)))[0]
+        assertEquals(2, projectGenHistory(parsed).size)
+        assertEquals("وجه تغيّر",
+            projectGenHistory(parsed)[0].reason)
+        assertEquals(2.0, parsed.genCostPerAttempt, 0.001)
+        assertEquals("نقاط", parsed.genCostCurrency)
+        val legacy = parseProjects(
+            "[{\"title\":\"قديم\",\"scenes\":[]}]")[0]
+        assertEquals(0, projectGenHistory(legacy).size)
+        assertEquals("USD", legacy.genCostCurrency)
+        assertEquals(emptyList<GenAttempt>(), parseGenHistory("broken"))
+    }
+
+    @Test
+    fun genHistory_platformCostsAndSettingsDefaults() {
+        assertEquals(mapOf("Pavo" to 0.25, "Kapy" to 0.0),
+            parsePlatformCosts("{\"Pavo\":0.25,\"Kapy\":0,\"\":5}"))
+        assertEquals(emptyMap<String, Double>(),
+            parsePlatformCosts("broken"))
+        val settings = AppSettings(defaultGenPlatform = "Pavo",
+            defaultGenCostPerAttempt = 0.5, defaultGenCurrency = "SAR",
+            genPlatformCostsJson = platformCostsToJson(
+                mapOf("Pavo" to 0.25)))
+        val parsedSettings = parseSettings(serializeSettings(settings))!!
+        assertEquals(0.5, parsedSettings.defaultGenCostPerAttempt, 0.001)
+        assertEquals("SAR", parsedSettings.defaultGenCurrency)
+        assertEquals(0.25, parsePlatformCosts(
+            parsedSettings.genPlatformCostsJson)["Pavo"] ?: -1.0, 0.001)
+        val project = applyAppSettingsToProject(
+            VideoProject(title = "جديد",
+                scenes = listOf(Scene(id = "a"))), settings)
+        assertEquals(0.5, project.genCostPerAttempt, 0.001)
+        assertEquals("SAR", project.genCostCurrency)
+        assertEquals(0.25, estimatedAttemptCost(project, "Pavo"), 0.001)
+        assertEquals(0.5, estimatedAttemptCost(project, "أخرى"), 0.001)
+        val reset = resetSettingsSection(settings, "generation")
+        assertEquals(0.0, reset.defaultGenCostPerAttempt, 0.001)
+        assertEquals("", reset.genPlatformCostsJson)
+    }
+
+    @Test
+    fun genHistory_capAndOrphanReport() {
+        val many = (1..(MAX_GEN_ATTEMPTS + 5)).map {
+            GenAttempt(sceneId = "x$it", sentAtMs = it.toLong()) }
+        assertEquals(MAX_GEN_ATTEMPTS,
+            parseGenHistory(genHistoryToJson(many)).size)
+        val project = withGenHistory(
+            VideoProject(title = "حلقة", scenes = emptyList()),
+            listOf(GenAttempt(sceneId = "gone", sceneTitle = "محذوف",
+                platform = "Pavo", verdict = "approved", cost = 1.0)))
+        assertTrue(generationReportText(project)
+            .contains("مشاهد محذوفة"))
+        assertEquals("غير معروف", formatWaitMs(0))
+        assertEquals("2د", formatWaitMs(120_000))
+    }
 }

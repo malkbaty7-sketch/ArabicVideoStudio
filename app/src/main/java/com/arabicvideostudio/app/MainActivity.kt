@@ -328,7 +328,12 @@ data class VideoProject(
     val eraEnvironment: String = "",
     val forbiddenElements: String = "",
     val projectSeed: String = "",
-    val genModelDefault: String = ""
+    val genModelDefault: String = "",
+    // 3.7 generation history + user-entered cost estimates (defaulted)
+    val genHistoryJson: String = "",
+    val genCostPerAttempt: Double = 0.0,
+    val genCostCurrency: String = "USD",
+    val genPlatformCostsJson: String = ""
 )
 
 fun serializeProjects(projects: List<VideoProject>): String {
@@ -431,7 +436,11 @@ fun serializeProjects(projects: List<VideoProject>): String {
             .put("eraEnvironment", p.eraEnvironment)
             .put("forbiddenElements", p.forbiddenElements)
             .put("projectSeed", p.projectSeed)
-            .put("genModelDefault", p.genModelDefault))
+            .put("genModelDefault", p.genModelDefault)
+            .put("genHistoryJson", p.genHistoryJson)
+            .put("genCostPerAttempt", p.genCostPerAttempt)
+            .put("genCostCurrency", p.genCostCurrency)
+            .put("genPlatformCostsJson", p.genPlatformCostsJson))
     }
     return arr.toString()
 }
@@ -570,7 +579,13 @@ fun parseProjects(json: String?): List<VideoProject> {
             eraEnvironment = o.optString("eraEnvironment"),
             forbiddenElements = o.optString("forbiddenElements"),
             projectSeed = o.optString("projectSeed"),
-            genModelDefault = o.optString("genModelDefault")
+            genModelDefault = o.optString("genModelDefault"),
+            genHistoryJson = o.optString("genHistoryJson"),
+            genCostPerAttempt = o.optDouble("genCostPerAttempt", 0.0)
+                .coerceIn(0.0, 1_000_000.0),
+            genCostCurrency = o.optString("genCostCurrency", "USD")
+                .ifBlank { "USD" },
+            genPlatformCostsJson = o.optString("genPlatformCostsJson")
         )
     }
 }
@@ -4919,6 +4934,9 @@ fun ProjectEditor(
         GenerationBoard(project, onChange,
             onOpenScene = { index -> openSceneAt(index) },
             onMessage = { exportMessage = it })
+        GenerationDashboard(project, onChange,
+            onOpenScene = { index -> openSceneAt(index) },
+            onMessage = { exportMessage = it })
         // ---- Timeline (stage 6) ----
         val (totalSeconds, readyCount) = remember(project.scenes) {
             project.scenes.sumOf { it.duration } to project.scenes.count {
@@ -5436,7 +5454,8 @@ fun ProjectEditor(
                         defaultScene(appSettings, "مشهد جديد"))
                     updateScenes(inserted)
                     selectedSceneId = inserted.getOrNull(index + 1)?.id
-                })
+                },
+                onProjectChange = onChange)
             Spacer(Modifier.height(10.dp))
           }
         }
@@ -6057,7 +6076,9 @@ fun SceneCard(
     expanded: Boolean = false,
     onExpandedChange: (Boolean) -> Unit = {},
     onOpenSubtitles: () -> Unit = {},
-    onInsertAfter: () -> Unit = {}
+    onInsertAfter: () -> Unit = {},
+    // 3.7: project-level changes (generation history logging)
+    onProjectChange: (VideoProject) -> Unit = {}
 ) {
     var confirmDelete by remember(scene.id) { mutableStateOf(false) }
     var panelMessage by remember(scene.id) { mutableStateOf("") }
@@ -6076,7 +6097,12 @@ fun SceneCard(
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(
                 uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            onChange(sceneAfterMediaAttached(scene, "video", uri.toString()))
+            val attached = sceneAfterMediaAttached(
+                scene, "video", uri.toString())
+            onProjectChange(logGenImported(
+                project.copy(scenes = project.scenes.map {
+                    if (it.id == attached.id) attached else it }),
+                listOf(scene.id)))
         }
     }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
@@ -6460,9 +6486,14 @@ fun SceneCard(
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text("إعادة التركيز للوسط") }
                 }
-                GenerationScenePanel(scene, onChange,
+                GenerationScenePanel(project, scene, onChange,
+                    onProjectChange = onProjectChange,
                     onMessage = { panelMessage = it })
                 ClipQualityPanel(project, scene, onChange,
+                    onProjectChange = onProjectChange,
+                    onMessage = { panelMessage = it })
+                GenerationHistoryScenePanel(project, scene,
+                    onProjectChange = onProjectChange,
                     onMessage = { panelMessage = it })
                 SceneReferencesPanel(scene, onChange,
                     onMessage = { panelMessage = it })
@@ -6946,6 +6977,7 @@ fun buildQcReport(context: Context, project: VideoProject): String {
             .filter { it.value > 0 }
             .joinToString("، ") { "${genStateLabel(it.key)} ${it.value}" })
     sb.appendLine(qualityCountsLabel(project))
+    sb.appendLine(genStatsLabel(project))
     scenesWithQualityVerdict(project, "warn").forEach { index ->
         sb.appendLine("• جودة مقطع: المشهد ${index + 1} " +
             "(${project.scenes[index].title}) تحذير — " +
