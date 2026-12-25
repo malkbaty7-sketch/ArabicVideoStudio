@@ -379,4 +379,90 @@ class StudioLogicTest {
         assertEquals(1.2f, restored.scenes[0].contrast, 0.001f)
         assertEquals(0.8f, restored.scenes[0].saturation, 0.001f)
     }
+
+    // ---------- 1.2 efficiency ----------
+
+    @Test
+    fun shouldSaveProjects_dirtyCheck() {
+        assertFalse(shouldSaveProjects("[1]", "[1]"))
+        assertTrue(shouldSaveProjects("[1]", "[2]"))
+        assertTrue(shouldSaveProjects(null, "[]"))
+    }
+
+    @Test
+    fun isDebounceDue_waitsForQuietPeriod() {
+        assertFalse(isDebounceDue(1000, 1500, 700))
+        assertTrue(isDebounceDue(1000, 1700, 700))
+        assertTrue(isDebounceDue(1000, 5000, 700))
+    }
+
+    @Test
+    fun calculateInSampleSize_powersOfTwo() {
+        assertEquals(1, calculateInSampleSize(100, 100, 112, 112))
+        assertEquals(16, calculateInSampleSize(4000, 3000, 112, 112))
+        assertEquals(4, calculateInSampleSize(1920, 1080, 256, 256))
+        assertEquals(1, calculateInSampleSize(0, 0, 112, 112))
+        assertEquals(1, calculateInSampleSize(4000, 3000, 0, 0))
+    }
+
+    @Test
+    fun thumbnailCacheKey_includesSize() {
+        assertEquals("112|content://a", thumbnailCacheKey("content://a", 112))
+        assertNotEquals(thumbnailCacheKey("content://a", 112),
+            thumbnailCacheKey("content://a", 512))
+    }
+
+    @Test
+    fun sceneNeedsVideoEffects_skipsIdentity() {
+        assertFalse(sceneNeedsVideoEffects(Scene(), "image", false, false))
+        assertFalse(sceneNeedsVideoEffects(Scene(motion = "zoom_in"), "video", false, false))
+        assertTrue(sceneNeedsVideoEffects(Scene(motion = "zoom_in"), "image", false, false))
+        assertTrue(sceneNeedsVideoEffects(Scene(brightness = 0.2f), "video", false, false))
+        assertTrue(sceneNeedsVideoEffects(Scene(), "video", true, false))
+    }
+
+    @Test
+    fun audioNeedsProcessors_skipsIdentity() {
+        assertFalse(audioNeedsProcessors(1f, 0f, 0f))
+        assertTrue(audioNeedsProcessors(0.5f, 0f, 0f))
+        assertTrue(audioNeedsProcessors(1f, 0f, 2f))
+    }
+
+    @Test
+    fun quickExportPreset_is720p24() {
+        val quick = quickExportPreset(templateProject("muluk", "حلقة"))
+        assertEquals("720", quick.resolution)
+        assertEquals(24, quick.fps)
+        assertEquals(4, quick.bitrateMbps)
+        assertTrue(quick.platform.contains("16:9"))
+    }
+
+    @Test
+    fun filterAndSortProjects_filtersAndSorts() {
+        val a = VideoProject(title = "أبرهة", style = "وثائقي", updatedAt = 1)
+        val b = VideoProject(title = "بلقيس", style = "سينمائي", updatedAt = 2,
+            scenes = listOf(Scene(), Scene()))
+        val all = listOf(a, b)
+        assertEquals(listOf("بلقيس", "أبرهة"),
+            filterAndSortProjects(all, "", "recent").map { it.title })
+        assertEquals(listOf("بلقيس"),
+            filterAndSortProjects(all, "سينمائي", "recent").map { it.title })
+        assertEquals("بلقيس", filterAndSortProjects(all, "", "scenes").first().title)
+        assertEquals(2, filterAndSortProjects(all, "  ", "title").size)
+    }
+
+    @Test
+    fun timelineBlockWidthDp_scalesWithZoomAndFloor() {
+        assertEquals(44f, timelineBlockWidthDp(1, 0.5f), 0.001f)
+        assertEquals(112f, timelineBlockWidthDp(8, 1f), 0.001f)
+        assertEquals(224f, timelineBlockWidthDp(8, 2f), 0.001f)
+    }
+
+    @Test
+    fun shouldUpdateNotification_throttlesToOneSecond() {
+        assertFalse(shouldUpdateNotification(1000, 1500, 40))
+        assertTrue(shouldUpdateNotification(1000, 2000, 40))
+        assertTrue(shouldUpdateNotification(1000, 1100, 100))
+        assertFalse(shouldUpdateNotification(1000, 1100, null))
+    }
 }

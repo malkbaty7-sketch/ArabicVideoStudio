@@ -12,8 +12,23 @@ android {
         applicationId = "com.arabicvideostudio.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.1.0"
+        // 1.2: keep only Arabic/English resources from libraries.
+        resourceConfigurations += listOf("ar", "en")
+        versionCode = 12
+        versionName = "1.2.0"
+    }
+
+    buildTypes {
+        release {
+            // 1.2: R8 code shrinking + resource shrinking for the
+            // release build only; debug APK (current delivery) unchanged.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
     }
 
     buildFeatures { compose = true }

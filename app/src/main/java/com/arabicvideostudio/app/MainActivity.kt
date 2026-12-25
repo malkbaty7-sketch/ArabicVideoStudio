@@ -20,6 +20,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.style.BackgroundColorSpan
@@ -97,6 +98,7 @@ import java.nio.ByteOrder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.UUID
+import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
@@ -286,23 +288,36 @@ fun parseProjects(json: String?): List<VideoProject> {
 
 class ProjectStore(context: Context) {
     private val prefs = context.getSharedPreferences("studio_projects", Context.MODE_PRIVATE)
+    // 1.2: single background thread serializes + writes, so typing/sliders
+    // never block the UI thread; order of saves is preserved.
+    private val writer = Executors.newSingleThreadExecutor()
+    @Volatile private var lastSavedJson: String? = null
+
     fun load(): List<VideoProject> {
+        val stored = prefs.getString("projects", "[]")
         return try {
-            parseProjects(prefs.getString("projects", "[]"))
+            parseProjects(stored).also { lastSavedJson = stored }
         } catch (_: Exception) {
             try {
                 parseProjects(prefs.getString("projects_backup", "[]"))
             } catch (_: Exception) { emptyList() }
         }
     }
+
     fun save(projects: List<VideoProject>) {
-        val json = serializeProjects(projects)
-        val editor = prefs.edit()
-        val previous = prefs.getString("projects", null)
-        if (!previous.isNullOrBlank() && previous != json) {
-            editor.putString("projects_backup", previous)
+        val snapshot = projects
+        writer.execute {
+            val json = serializeProjects(snapshot)
+            // Dirty check: identical content is not rewritten.
+            if (!shouldSaveProjects(lastSavedJson, json)) return@execute
+            val editor = prefs.edit()
+            val previous = prefs.getString("projects", null)
+            if (!previous.isNullOrBlank() && previous != json) {
+                editor.putString("projects_backup", previous)
+            }
+            editor.putString("projects", json).apply()
+            lastSavedJson = json
         }
-        editor.putString("projects", json).apply()
     }
 }
 
@@ -547,6 +562,105 @@ fun sceneHasFilter(scene: Scene): Boolean =
     scene.brightness != 0f || scene.contrast != 1f || scene.saturation != 1f
 
 // ---------------------------------------------------------------------------
+// 1.2 efficiency pure logic (unit-tested)
+// ---------------------------------------------------------------------------
+
+/** Dirty check: write only when serialized content actually changed. */
+fun shouldSaveProjects(previousJson: String?, newJson: String): Boolean =
+    previousJson != newJson
+
+/** Debounce gate: a coalesced save is due once edits stop for [delayMs]. */
+fun isDebounceDue(lastEditMs: Long, nowMs: Long, delayMs: Long): Boolean =
+    nowMs - lastEditMs >= delayMs
+
+/** Power-of-two sample size (documented BitmapFactory pattern) so the
+ *  decoded bitmap stays at least [reqWidth]x[reqHeight] when possible. */
+fun calculateInSampleSize(srcWidth: Int, srcHeight: Int,
+                          reqWidth: Int, reqHeight: Int): Int {
+    if (srcWidth <= 0 || srcHeight <= 0 || reqWidth <= 0 || reqHeight <= 0) return 1
+    var sample = 1
+    while (srcWidth / (sample * 2) >= reqWidth &&
+        srcHeight / (sample * 2) >= reqHeight) {
+        sample *= 2
+    }
+    return sample
+}
+
+fun thumbnailCacheKey(uriString: String, maxPx: Int): String =
+    "$maxPx|$uriString"
+
+/** True when a scene needs any video effect in export; identity scenes
+ *  (no filter/motion/fade) skip effect construction entirely. */
+fun sceneNeedsVideoEffects(scene: Scene, choice: String,
+                           fadeIn: Boolean, fadeOut: Boolean): Boolean =
+    sceneHasFilter(scene) || fadeIn || fadeOut ||
+        (choice == "image" && scene.motion != "none")
+
+/** True when audio needs processors; 100% volume with no fade adds none. */
+fun audioNeedsProcessors(volume: Float, fadeInSec: Float, fadeOutSec: Float): Boolean =
+    volume < 0.999f || fadeInSec > 0f || fadeOutSec > 0f
+
+/** One-tap battery/thermal-friendly preset: 720p, 24fps, 4 Mbps. */
+fun quickExportPreset(project: VideoProject): VideoProject =
+    project.copy(resolution = "720", fps = 24, bitrateMbps = 4)
+
+fun filterAndSortProjects(projects: List<VideoProject>, query: String,
+                          sortMode: String): List<VideoProject> {
+    val filtered = if (query.isBlank()) projects else projects.filter {
+        it.title.contains(query, ignoreCase = true) ||
+            it.style.contains(query, ignoreCase = true)
+    }
+    return when (sortMode) {
+        "title" -> filtered.sortedBy { it.title }
+        "scenes" -> filtered.sortedByDescending { it.scenes.size }
+        else -> filtered.sortedByDescending { it.updatedAt }
+    }
+}
+
+/** Timeline block width in dp for a scene at the current zoom. */
+fun timelineBlockWidthDp(durationSec: Int, zoom: Float): Float =
+    max(44f, durationSec * 14f * zoom)
+
+/** Notification updates are throttled to at most one per second. */
+fun shouldUpdateNotification(lastUpdateMs: Long, nowMs: Long,
+                             progress: Int?): Boolean =
+    progress == 100 || nowMs - lastUpdateMs >= 1000L
+
+/** Small LRU cache of downsampled thumbnails (~8 MB of pixels max), so
+ *  scrolling the dashboard does not re-decode the same image repeatedly. */
+object ThumbnailCache {
+    private val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    fun get(uriString: String, maxPx: Int): Bitmap? =
+        cache.get(thumbnailCacheKey(uriString, maxPx))
+    fun put(uriString: String, maxPx: Int, bitmap: Bitmap) {
+        cache.put(thumbnailCacheKey(uriString, maxPx), bitmap)
+    }
+}
+
+/** Decode an image downsampled to about [maxPx] on its smaller side using
+ *  the documented two-pass inJustDecodeBounds + inSampleSize pattern;
+ *  never decodes a full-size photo for a thumbnail/watermark. */
+fun decodeDownsampled(context: Context, uriString: String, maxPx: Int): Bitmap? {
+    if (uriString.isBlank()) return null
+    return runCatching {
+        val uri = Uri.parse(uriString)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = calculateInSampleSize(
+                bounds.outWidth, bounds.outHeight, maxPx, maxPx)
+        }
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, options)
+        }
+    }.getOrNull()
+}
+
+// ---------------------------------------------------------------------------
 // App shell
 // ---------------------------------------------------------------------------
 
@@ -566,11 +680,30 @@ fun StudioApp() {
     var selectedId by remember { mutableStateOf<String?>(null) }
     var showNew by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
-    val selected = projects.firstOrNull { it.id == selectedId }
+    val selected = remember(projects, selectedId) {
+        projects.firstOrNull { it.id == selectedId } }
 
+    // 1.2: UI state updates instantly, but the disk save is debounced
+    // (700 ms after the last edit) so typing in narration/script/subtitle
+    // fields and dragging sliders coalesce into one background write
+    // instead of a full JSON rewrite per keystroke.
+    val saveHandler = remember { Handler(Looper.getMainLooper()) }
+    val pendingSave = remember { arrayOfNulls<List<VideoProject>>(1) }
+    val saveRunnable = remember {
+        Runnable { pendingSave[0]?.let { store.save(it) }; pendingSave[0] = null }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            saveHandler.removeCallbacks(saveRunnable)
+            pendingSave[0]?.let { store.save(it) }
+            pendingSave[0] = null
+        }
+    }
     fun persist(next: List<VideoProject>) {
         projects = next
-        store.save(next)
+        pendingSave[0] = next
+        saveHandler.removeCallbacks(saveRunnable)
+        saveHandler.postDelayed(saveRunnable, 700)
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -706,14 +839,8 @@ fun Dashboard(
 ) {
     var query by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf("recent") }
-    val visible = projects
-        .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) ||
-            it.style.contains(query, ignoreCase = true) }
-        .let { list -> when (sortMode) {
-            "title" -> list.sortedBy { it.title }
-            "scenes" -> list.sortedByDescending { it.scenes.size }
-            else -> list.sortedByDescending { it.updatedAt }
-        } }
+    val visible = remember(projects, query, sortMode) {
+        filterAndSortProjects(projects, query, sortMode) }
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
         Text("مساحة إنتاجك", style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold)
@@ -788,13 +915,15 @@ fun Dashboard(
 fun ProjectThumbnail(project: VideoProject) {
     val context = LocalContext.current
     val uriString = project.scenes.firstOrNull { it.imageUri.isNotBlank() }?.imageUri
-    val bitmap by produceState<Bitmap?>(null, uriString) {
-        value = if (uriString.isNullOrBlank()) null else runCatching {
-            context.contentResolver.openInputStream(Uri.parse(uriString))?.use { input ->
-                val options = BitmapFactory.Options().apply { inSampleSize = 8 }
-                BitmapFactory.decodeStream(input, null, options)
+    // 1.2: cache-first, downsampled to ~112px; LazyColumn already composes
+    // only visible rows, so off-screen thumbnails are never decoded.
+    val bitmap by produceState<Bitmap?>(
+        uriString?.let { ThumbnailCache.get(it, 112) }, uriString) {
+        if (value == null && !uriString.isNullOrBlank()) {
+            value = decodeDownsampled(context, uriString, 112)?.also {
+                ThumbnailCache.put(uriString, 112, it)
             }
-        }.getOrNull()
+        }
     }
     val bmp = bitmap
     if (bmp != null) {
@@ -941,6 +1070,7 @@ fun ProjectEditor(
     var exportingTitle by remember { mutableStateOf("") }
     var pendingValidation by remember { mutableStateOf<ExportValidation?>(null) }
     var pendingBoth by remember { mutableStateOf(false) }
+    var pendingQuick by remember { mutableStateOf(false) }
     var qcReport by remember { mutableStateOf<String?>(null) }
     var selectedSceneId by remember { mutableStateOf<String?>(null) }
     var timelineZoom by remember { mutableStateOf(1f) }
@@ -948,24 +1078,25 @@ fun ProjectEditor(
     var previewLabel by remember { mutableStateOf("") }
 
     DisposableEffect(Unit) {
-        onDispose { previewPlayer?.release() }
+        onDispose { previewPlayer?.release(); previewPlayer = null }
     }
     fun toggleAudioPreview(uriString: String, label: String) {
-        val current = previewPlayer
-        if (current != null && previewLabel == label) {
-            runCatching { if (current.isPlaying) current.pause() else current.start() }
+        // 1.2: one reused MediaPlayer instance (reset between sources)
+        // instead of allocating/releasing a player per preview.
+        val player = previewPlayer ?: MediaPlayer().also { previewPlayer = it }
+        if (previewLabel == label) {
+            runCatching { if (player.isPlaying) player.pause() else player.start() }
             return
         }
-        current?.release()
-        previewPlayer = runCatching {
-            MediaPlayer().apply {
-                setDataSource(context, Uri.parse(uriString))
-                prepare()
-                start()
-            }
-        }.getOrNull()
-        previewLabel = if (previewPlayer != null) label else ""
-        if (previewPlayer == null) exportMessage = "تعذر تشغيل المعاينة الصوتية"
+        val ok = runCatching {
+            player.reset()
+            player.setDataSource(context, Uri.parse(uriString))
+            player.setOnCompletionListener { previewLabel = "" }
+            player.prepare()
+            player.start()
+        }.isSuccess
+        previewLabel = if (ok) label else ""
+        if (!ok) exportMessage = "تعذر تشغيل المعاينة الصوتية"
     }
 
     val beginExportHolder = remember { arrayOfNulls<(VideoProject) -> Unit>(1) }
@@ -1058,11 +1189,11 @@ fun ProjectEditor(
                             ExportState.cancelRequested) "أُلغي إنتاج الفيديو"
                             else "تعذر إنتاج الفيديو: $message"
                     }
-                    else -> handler.postDelayed(this, 500)
+                    else -> handler.postDelayed(this, 250)
                 }
             }
         }
-        handler.postDelayed(poll, 500)
+        handler.postDelayed(poll, 250)
     }
 
     beginExportHolder[0] = { target -> beginExport(target) }
@@ -1221,6 +1352,25 @@ fun ProjectEditor(
                         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("تصدير النسختين: 16:9 و9:16 بالتسلسل") }
+                OutlinedButton(
+                    onClick = {
+                        val quick = quickExportPreset(project)
+                        val validation = validateExport(context, quick)
+                        when {
+                            validation.blockers.isNotEmpty() ->
+                                exportMessage =
+                                    validation.blockers.joinToString("\n")
+                            validation.warnings.isNotEmpty() -> {
+                                pendingQuick = true
+                                pendingValidation = validation
+                            }
+                            else -> beginExport(quick)
+                        }
+                    },
+                    enabled = !exporting && project.scenes.any {
+                        it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("تصدير سريع 720p (أخف على البطارية والحرارة)") }
                 if (exporting) {
                     Text("يُصدَّر الآن: $exportingTitle — يمكنك مغادرة التطبيق، " +
                         "ويظهر التقدم في الإشعارات مع زر إلغاء.",
@@ -1248,8 +1398,14 @@ fun ProjectEditor(
                 confirmButton = {
                     TextButton(onClick = {
                         pendingValidation = null
-                        if (pendingBoth) { pendingBoth = false; beginExportBoth() }
-                        else beginExport()
+                        when {
+                            pendingBoth -> { pendingBoth = false; beginExportBoth() }
+                            pendingQuick -> {
+                                pendingQuick = false
+                                beginExport(quickExportPreset(project))
+                            }
+                            else -> beginExport()
+                        }
                     }) { Text("متابعة التصدير") }
                 },
                 dismissButton = {
@@ -1281,6 +1437,7 @@ fun ProjectEditor(
             AndroidView(
                 factory = { ctx ->
                     VideoView(ctx).apply {
+                        tag = previewPath
                         setVideoPath(previewPath)
                         setMediaController(MediaController(ctx).also {
                             it.setAnchorView(this)
@@ -1288,6 +1445,16 @@ fun ProjectEditor(
                         seekTo(1)
                     }
                 },
+                // 1.2: reload only when the exported file actually changes;
+                // stop playback when the view leaves composition.
+                update = { view ->
+                    if (view.tag != previewPath) {
+                        view.tag = previewPath
+                        view.setVideoPath(previewPath)
+                        view.seekTo(1)
+                    }
+                },
+                onRelease = { view -> view.stopPlayback() },
                 modifier = Modifier.fillMaxWidth().height(220.dp)
             )
             Text("اضغط على الفيديو للتشغيل والإيقاف.",
@@ -1414,9 +1581,10 @@ fun ProjectEditor(
         Spacer(Modifier.height(14.dp))
 
         // ---- Timeline (stage 6) ----
-        val totalSeconds = project.scenes.sumOf { it.duration }
-        val readyCount = project.scenes.count {
-            it.imageUri.isNotBlank() || it.videoUri.isNotBlank() }
+        val (totalSeconds, readyCount) = remember(project.scenes) {
+            project.scenes.sumOf { it.duration } to project.scenes.count {
+                it.imageUri.isNotBlank() || it.videoUri.isNotBlank() }
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("الخط الزمني", style = MaterialTheme.typography.titleLarge,
@@ -1459,8 +1627,8 @@ fun ProjectEditor(
                                 mutableStateOf(0f) }
                             Box(
                                 Modifier
-                                    .width((scene.duration * 14 * timelineZoom).dp
-                                        .coerceAtLeast(44.dp))
+                                    .width(timelineBlockWidthDp(
+                                        scene.duration, timelineZoom).dp)
                                     .height(52.dp)
                                     .pointerInput(scene.id, project.scenes.size) {
                                         detectDragGesturesAfterLongPress(
@@ -1561,6 +1729,7 @@ fun ProjectEditor(
         }
         Spacer(Modifier.height(10.dp))
         project.scenes.forEachIndexed { index, scene ->
+          key(scene.id) {
             SceneCard(index + 1, scene, project,
                 selected = scene.id == selectedSceneId,
                 canMoveUp = index > 0,
@@ -1593,6 +1762,7 @@ fun ProjectEditor(
                 },
                 onDelete = { updateScenes(project.scenes.filterNot { it.id == scene.id }) })
             Spacer(Modifier.height(10.dp))
+          }
         }
 
         // ---- AI optional (stage 11) ----
@@ -1647,7 +1817,8 @@ fun SubtitleSection(
         }) { Text("إضافة سطر") }
     }
     OutlinedButton(onClick = {
-        val totalSec = project.scenes.sumOf { it.duration }
+        val totalSec = remember(project.scenes) {
+            project.scenes.sumOf { it.duration } }
         val cues = narrationToCues(project.narration, totalSec)
         if (cues.isNotEmpty()) {
             onChange(project.copy(subtitlesSrt = formatSrt(cues)))
@@ -1881,17 +2052,52 @@ fun SceneCard(
 // Validation & QC (stage 10)
 // ---------------------------------------------------------------------------
 
+// 1.2: short-lived readability cache so validation + QC + export setup
+// open each media file once instead of once per check. 15 s TTL keeps
+// permission/file changes visible almost immediately.
+private object ReadabilityCache {
+    private val entries = HashMap<String, Pair<Boolean, Long>>()
+    @Synchronized fun get(uriString: String, nowMs: Long): Boolean? {
+        val entry = entries[uriString] ?: return null
+        return if (nowMs - entry.second < 15_000L) entry.first else null
+    }
+    @Synchronized fun put(uriString: String, readable: Boolean, nowMs: Long) {
+        if (entries.size > 256) entries.clear()
+        entries[uriString] = readable to nowMs
+    }
+}
+
 fun uriReadable(context: Context, uriString: String): Boolean {
     if (uriString.isBlank()) return false
-    return try {
+    val now = System.currentTimeMillis()
+    ReadabilityCache.get(uriString, now)?.let { return it }
+    val readable = try {
         context.contentResolver.openInputStream(Uri.parse(uriString))?.use { true } ?: false
     } catch (_: Exception) { false }
+    ReadabilityCache.put(uriString, readable, now)
+    return readable
+}
+
+// 1.2: media durations cached per URI (bounded), so timeline bars,
+// validation and QC share one MediaMetadataRetriever call per file.
+private object DurationCache {
+    private val entries = object : LinkedHashMap<String, Long?>(64, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, Long?>?): Boolean = size > 64
+    }
+    @Synchronized fun get(uriString: String): Pair<Boolean, Long?> =
+        entries.containsKey(uriString) to entries[uriString]
+    @Synchronized fun put(uriString: String, durationMs: Long?) {
+        entries[uriString] = durationMs
+    }
 }
 
 fun mediaDurationMs(context: Context, uriString: String): Long? {
     if (uriString.isBlank()) return null
+    val (cached, cachedValue) = DurationCache.get(uriString)
+    if (cached) return cachedValue
     val retriever = MediaMetadataRetriever()
-    return try {
+    val result = try {
         retriever.setDataSource(context, Uri.parse(uriString))
         retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
             ?.toLongOrNull()
@@ -1900,6 +2106,8 @@ fun mediaDurationMs(context: Context, uriString: String): Long? {
     } finally {
         runCatching { retriever.release() }
     }
+    DurationCache.put(uriString, result)
+    return result
 }
 
 fun sceneMediaChoice(context: Context, scene: Scene): String? {
@@ -2222,11 +2430,34 @@ private class WatermarkOverlay(
 }
 
 fun decodeWatermark(context: Context, project: VideoProject): Bitmap? {
-    if (project.watermarkUri.isBlank()) return null
-    return runCatching {
-        context.contentResolver.openInputStream(Uri.parse(project.watermarkUri))
-            ?.use { BitmapFactory.decodeStream(it) }
-    }.getOrNull()
+    // 1.2: watermark is an overlay, not full-frame art; cap decode at
+    // ~512px instead of loading the original photo into the export.
+    return decodeDownsampled(context, project.watermarkUri, 512)
+}
+
+// 1.2: reuse one encoder factory per bitrate instead of rebuilding
+// encoder settings for every export (incl. the two-version queue).
+@OptIn(UnstableApi::class)
+private object EncoderFactoryCache {
+    @Volatile var bitrateMbps: Int = -1
+    @Volatile var factory: DefaultEncoderFactory? = null
+}
+
+@OptIn(UnstableApi::class)
+private fun encoderFactoryFor(context: Context, bitrateMbps: Int): DefaultEncoderFactory {
+    EncoderFactoryCache.factory?.let {
+        if (EncoderFactoryCache.bitrateMbps == bitrateMbps) return it
+    }
+    val created = DefaultEncoderFactory.Builder(context.applicationContext)
+        .setEnableFallback(true)
+        .setRequestedVideoEncoderSettings(
+            VideoEncoderSettings.Builder()
+                .setBitrate(bitrateMbps * 1_000_000)
+                .build())
+        .build()
+    EncoderFactoryCache.bitrateMbps = bitrateMbps
+    EncoderFactoryCache.factory = created
+    return created
 }
 
 @OptIn(UnstableApi::class)
@@ -2289,10 +2520,14 @@ fun startLocalMp4Export(
                 videoEffects += OverlayEffect(
                     listOf(FadeOverlay(durationMs, fadeIn, fadeOut)))
             }
-            EditedMediaItem.Builder(item)
+            val builder = EditedMediaItem.Builder(item)
                 .setFrameRate(project.fps.coerceIn(1, 60))
-                .setEffects(Effects(emptyList(), videoEffects))
-                .build()
+            // 1.2: identity scenes get no Effects object at all.
+            if (sceneNeedsVideoEffects(scene, choice, fadeIn, fadeOut) &&
+                videoEffects.isNotEmpty()) {
+                builder.setEffects(Effects(emptyList(), videoEffects))
+            }
+            builder.build()
         }
 
         val sequences = mutableListOf<EditedMediaItemSequence>()
@@ -2309,9 +2544,13 @@ fun startLocalMp4Export(
                     MediaItem.ClippingConfiguration.Builder()
                         .setEndPositionMs(clipEndMs).build())
                 .build()
-            val edited = EditedMediaItem.Builder(item)
-                .setEffects(audioEffects(volume, clipEndMs, fadeInSec, fadeOutSec))
-                .build()
+            val editedBuilder = EditedMediaItem.Builder(item)
+            // 1.2: 100% volume + no fade = no audio processors in the chain.
+            if (audioNeedsProcessors(volume, fadeInSec, fadeOutSec)) {
+                editedBuilder.setEffects(
+                    audioEffects(volume, clipEndMs, fadeInSec, fadeOutSec))
+            }
+            val edited = editedBuilder.build()
             val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
             if (offsetSec > 0) builder.addGap(offsetSec * 1_000_000L)
             builder.addItem(edited)
@@ -2370,13 +2609,7 @@ fun startLocalMp4Export(
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
         if (project.bitrateMbps > 0) {
             transformerBuilder.setEncoderFactory(
-                DefaultEncoderFactory.Builder(context)
-                    .setEnableFallback(true)
-                    .setRequestedVideoEncoderSettings(
-                        VideoEncoderSettings.Builder()
-                            .setBitrate(project.bitrateMbps * 1_000_000)
-                            .build())
-                    .build())
+                encoderFactoryFor(context, project.bitrateMbps))
         }
         val transformer = transformerBuilder
             .addListener(object : Transformer.Listener {
@@ -2410,14 +2643,14 @@ fun startLocalMp4Export(
                         onProgress(progressHolder.progress)
                     }
                     if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
-                        handler.postDelayed(this, 500)
+                        handler.postDelayed(this, 250)
                     }
                 } catch (_: Exception) {
                     // Progress is best-effort; completion arrives via listener.
                 }
             }
         }
-        handler.postDelayed(poll, 500)
+        handler.postDelayed(poll, 250)
         transformer
     } catch (e: Exception) {
         onFailure(e.localizedMessage ?: "حدث خطأ أثناء إعداد التصدير")
@@ -2450,6 +2683,8 @@ object ExportState {
 
 @OptIn(UnstableApi::class)
 class ExportService : Service() {
+    private var lastNotificationMs = 0L
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun notification(progress: Int?, text: String): Notification {
@@ -2547,7 +2782,13 @@ class ExportService : Service() {
             },
             onProgress = { progress ->
                 ExportState.progress = progress
-                updateNotification(progress, "جارٍ إنتاج الفيديو: $progress٪")
+                // 1.2: progress state updates at 250 ms for the UI, but
+                // the notification itself refreshes at most once/second.
+                val now = System.currentTimeMillis()
+                if (shouldUpdateNotification(lastNotificationMs, now, progress)) {
+                    lastNotificationMs = now
+                    updateNotification(progress, "جارٍ إنتاج الفيديو: $progress٪")
+                }
             },
             onComplete = { path ->
                 ExportState.resultPath = path
