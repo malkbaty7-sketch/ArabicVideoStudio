@@ -1,3 +1,11 @@
+import java.awt.RenderingHints
+import java.awt.geom.Ellipse2D
+import java.awt.image.BufferedImage
+import java.io.File
+import java.util.Base64
+import javax.imageio.ImageIO
+import kotlin.math.min
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,8 +22,8 @@ android {
         targetSdk = 35
         // 1.2: keep only Arabic/English resources from libraries.
         resourceConfigurations += listOf("ar", "en")
-        versionCode = 55
-        versionName = "4.1.4"
+        versionCode = 56
+        versionName = "4.1.5"
     }
 
     buildTypes {
@@ -37,6 +45,76 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+
+    // 4.1.5: launcher icon PNGs are generated at build time from the
+    // Base64 source in app/icon (the GitHub connector used for pushes
+    // accepts UTF-8 text only, so binary PNGs cannot be committed).
+    sourceSets {
+        getByName("main") {
+            res.srcDirs("src/main/res", "build/generated/res/launcherIcons")
+        }
+    }
+}
+
+
+// 4.1.5: decode محمد's chosen icon and generate every launcher density:
+// adaptive foreground (108dp), legacy (48dp) and round (48dp),
+// mdpi through xxxhdpi, with the artwork inset kept inside the
+// adaptive-icon safe zone.
+val launcherIconSource = layout.projectDirectory.file("icon/app-icon-source.jpg.b64")
+val generatedLauncherRes = layout.buildDirectory.dir("generated/res/launcherIcons")
+val generateLauncherIcons by tasks.registering {
+    inputs.file(launcherIconSource)
+    outputs.dir(generatedLauncherRes)
+    doLast {
+        val bytes = Base64.getMimeDecoder().decode(launcherIconSource.asFile.readText())
+        val decoded = ImageIO.read(bytes.inputStream())
+            ?: error("Could not decode launcher icon source")
+        val side = min(decoded.width, decoded.height)
+        val full = decoded.getSubimage(
+            (decoded.width - side) / 2, (decoded.height - side) / 2, side, side
+        )
+        val inset = (side * 0.105).toInt()
+        val inner = full.getSubimage(inset, inset, side - 2 * inset, side - 2 * inset)
+
+        fun scaled(image: BufferedImage, size: Int, round: Boolean = false): BufferedImage {
+            val out = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+            val g = out.createGraphics()
+            g.setRenderingHint(
+                RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_BILINEAR
+            )
+            if (round) {
+                g.clip = Ellipse2D.Float(0f, 0f, size.toFloat(), size.toFloat())
+            }
+            g.drawImage(image, 0, 0, size, size, null)
+            g.dispose()
+            return out
+        }
+
+        fun write(image: BufferedImage, relativePath: String) {
+            val file = File(generatedLauncherRes.get().asFile, relativePath)
+            file.parentFile.mkdirs()
+            check(ImageIO.write(image, "png", file)) { "Could not write $relativePath" }
+        }
+
+        val densities = mapOf(
+            "mdpi" to 1.0, "hdpi" to 1.5, "xhdpi" to 2.0,
+            "xxhdpi" to 3.0, "xxxhdpi" to 4.0
+        )
+        for ((density, scale) in densities) {
+            val legacy = (48 * scale).toInt()
+            val foreground = (108 * scale).toInt()
+            write(scaled(full, legacy), "mipmap-$density/ic_launcher.png")
+            write(scaled(inner, legacy, round = true), "mipmap-$density/ic_launcher_round.png")
+            write(scaled(inner, foreground), "mipmap-$density/ic_launcher_foreground.png")
+        }
+    }
+}
+tasks.configureEach {
+    if (name == "preBuild" || name.contains("Resources")) {
+        dependsOn(generateLauncherIcons)
+    }
 }
 
 dependencies {
