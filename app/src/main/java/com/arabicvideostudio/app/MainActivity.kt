@@ -1399,7 +1399,7 @@ fun shouldShowOnboarding(done: Boolean, reopened: Boolean): Boolean =
     reopened || !done
 
 val onboardingSlides = listOf(
-    Triple("أنشئ مشروعك", اختر قالبًا عامًا (وثائقي، سفر، تعليمي، قصصي) أو ابدأ فارغًا، " +
+    Triple("أنشئ مشروعك", "اختر قالبًا عامًا (وثائقي، سفر، تعليمي، قصصي) أو ابدأ فارغًا، " +
         "وحدد المنصة: يوتيوب 16:9 أو شورتس 9:16.", "project"),
     Triple("أضف المشاهد والوسائط", "قسّم الفيديو مشاهد، أرفق صورة أو فيديو لكل مشهد " +
         "أو أضف صورًا دفعة واحدة، ثم أضف الراوي والموسيقى والترجمة.", "scenes"),
@@ -2634,7 +2634,7 @@ fun StudioApp() {
         if (uri != null) {
             val result = runCatching {
                 val text = context.contentResolver.openInputStream(uri)?.use {
-                    readTextCapped(it)
+                    readTextCapped(it) ?: error("too large")
                 } ?: error("no stream")
                 parseImportedProjects(text)
             }
@@ -5769,7 +5769,7 @@ fun ProjectEditor(
                             Text(entry.label, fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.bodySmall)
                             Text(uriDisplayName(context, entry.uriString) +
-                                " • " + formatBytes(binSizes[i]) +
+                                " • " + formatBytes(binSizes.getOrElse(i) { -1L }) +
                                 if (binMissing.getOrElse(i) { false })
                                     " • مفقود أو انتهت صلاحيته" else "",
                                 style = MaterialTheme.typography.labelSmall,

@@ -650,7 +650,7 @@ fun VoiceStudio33Card(
         }.onFailure { generating = false
             onMessage("تعذّر توليد الصوت على هذا الهاتف") } } }
             .onFailure { generating = false
-                onMessage("تعذّر بدء توليد الصوت") } }
+                onMessage("تعذّر بدء توليد الصوت") }
     }
 
     StudioCard {

@@ -2421,7 +2421,7 @@ class StudioLogicTest {
 
     @Test
     fun appVersion_is400() {
-        assertEquals("4.1.0", APP_VERSION)
+        assertEquals("4.1.4", APP_VERSION)
     }
 
     // ---------- 4.1 crash fixes + global ----------
