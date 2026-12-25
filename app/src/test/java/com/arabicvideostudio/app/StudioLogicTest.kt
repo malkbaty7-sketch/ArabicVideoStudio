@@ -1930,4 +1930,169 @@ class StudioLogicTest {
             settings, "generation").defaultGenPlatform)
         assertTrue(settingsSectionMatches("generation", "بذرة"))
     }
+
+    // ---------- 3.6 smart import + clip quality ----------
+
+    @Test
+    fun importFilename_sceneNumberPatterns() {
+        assertEquals(3, sceneNumberFromFilename("scene_03.mp4"))
+        assertEquals(3, sceneNumberFromFilename("SH03.mp4"))
+        assertEquals(12, sceneNumberFromFilename("shot-12-final.mp4"))
+        assertEquals(3, sceneNumberFromFilename("مشهد3.mp4"))
+        assertEquals(7, sceneNumberFromFilename("لقطة_٧.mp4"))
+        assertEquals(5, sceneNumberFromFilename("05.mp4"))
+        assertEquals(9, sceneNumberFromFilename("clip_09.mp4"))
+        assertEquals(null, sceneNumberFromFilename("final-720p.mp4"))
+        assertEquals(null, sceneNumberFromFilename("intro10s.mp4"))
+        assertEquals(null, sceneNumberFromFilename("king.mp4"))
+    }
+
+    @Test
+    fun importMatch_filenameDurationOrderAndExtra() {
+        val scenes = listOf(
+            Scene(id = "a", genState = "approved", videoUri = "old"),
+            Scene(id = "b", genState = "awaiting", duration = 10),
+            Scene(id = "c", genState = "awaiting", duration = 5),
+            Scene(id = "d", genState = "redo", duration = 8))
+        val clips = listOf(
+            ImportClipCandidate("u1", "scene_04.mp4", 8000),
+            ImportClipCandidate("u2", "king.mp4", 5100),
+            ImportClipCandidate("u3", "palace.mp4", null),
+            ImportClipCandidate("u4", "extra.mp4", null))
+        val matches = proposeImportMatches(scenes, clips)
+        assertEquals(3, matches[0].sceneIndex)
+        assertEquals(95, matches[0].confidence)
+        assertEquals(2, matches[1].sceneIndex) // duration 5.1s ~ scene 3
+        assertEquals(1, matches[2].sceneIndex) // order: last pending
+        assertEquals(IMPORT_NEW_SCENE, matches[3].sceneIndex)
+        assertTrue(matches.none { it.sceneIndex == 0 }) // approved skipped
+    }
+
+    @Test
+    fun importApply_skipNewAndHistory() {
+        val scenes = listOf(
+            Scene(id = "a", genState = "awaiting",
+                videoUri = "file:///old.mp4"),
+            Scene(id = "b", genState = "awaiting"))
+        val clips = listOf(
+            ImportClipCandidate("file:///new.mp4", "scene_01.mp4"),
+            ImportClipCandidate("file:///skip.mp4", "x.mp4"),
+            ImportClipCandidate("file:///extra.mp4", "y.mp4"))
+        val (updated, applied) = applyImportMatches(scenes, clips,
+            listOf(0, IMPORT_SKIP, IMPORT_NEW_SCENE), nowMs = 1000L)
+        assertEquals(2, applied)
+        assertEquals("file:///new.mp4", updated[0].videoUri)
+        assertEquals("imported", effectiveGenState(updated[0]))
+        assertEquals(1, sceneClipHistory(updated[0]).size)
+        assertEquals("file:///old.mp4",
+            sceneClipHistory(updated[0])[0].uri)
+        assertEquals("", updated[1].videoUri)
+        assertEquals(3, updated.size)
+        assertEquals("file:///extra.mp4", updated[2].videoUri)
+        assertEquals(1, nextImportAssignment(0, 2))
+        assertEquals(IMPORT_NEW_SCENE, nextImportAssignment(1, 2))
+        assertEquals(IMPORT_SKIP, nextImportAssignment(IMPORT_NEW_SCENE, 2))
+        assertEquals(0, nextImportAssignment(IMPORT_SKIP, 2))
+    }
+
+    @Test
+    fun frameAnalysis_blackFrozenAndMotion() {
+        val black = IntArray(16) { 0 }
+        val still = IntArray(16) { 120 }
+        val moved = IntArray(16) { 180 }
+        val frozen = analyzeFrameLumas(listOf(still, still, still))
+        assertEquals(0f, frozen.motionScore, 0.001f)
+        assertEquals(1f, frozen.frozenRatio, 0.001f)
+        assertEquals(0f, frozen.blackRatio, 0.001f)
+        val dark = analyzeFrameLumas(listOf(black, black, still))
+        assertEquals(2f / 3f, dark.blackRatio, 0.001f)
+        val moving = analyzeFrameLumas(listOf(still, moved, still))
+        assertEquals(60f, moving.motionScore, 0.001f)
+        assertEquals(0f, moving.frozenRatio, 0.001f)
+        val luma = lumaFromArgb(intArrayOf(0xFF000000.toInt(),
+            0xFFFFFFFF.toInt()))
+        assertEquals(0, luma[0])
+        assertEquals(255, luma[1])
+    }
+
+    @Test
+    fun clipQuality_verdictThresholds() {
+        val moving = listOf(IntArray(16) { 100 }, IntArray(16) { 140 },
+            IntArray(16) { 90 }, IntArray(16) { 150 })
+        val good = evaluateClipQuality("u", 1L, 10, 10_000, 720, 1280,
+            30f, 4_000_000, moving)
+        assertEquals("good", good.verdict)
+        val still = listOf(IntArray(16) { 120 }, IntArray(16) { 120 },
+            IntArray(16) { 120 }, IntArray(16) { 120 })
+        val frozen = evaluateClipQuality("u", 1L, 10, 10_000, 720, 1280,
+            30f, 4_000_000, still)
+        assertEquals("poor", frozen.verdict)
+        assertTrue(frozen.issues.any { it.contains("ثابت") })
+        val black = evaluateClipQuality("u", 1L, 10, 10_000, 720, 1280,
+            30f, 4_000_000,
+            listOf(IntArray(16) { 0 }, IntArray(16) { 2 },
+                IntArray(16) { 100 }, IntArray(16) { 140 }))
+        assertEquals("warn", black.verdict)
+        val shortLow = evaluateClipQuality("u", 1L, 10, 3_000, 320, 568,
+            24f, 2_000_000, moving)
+        assertEquals("poor", shortLow.verdict)
+        val unreadable = evaluateClipQuality("u", 1L, 10, 0, 0, 0,
+            0f, 0, emptyList())
+        assertEquals("poor", unreadable.verdict)
+    }
+
+    @Test
+    fun clipQuality_persistsStaleGuardAndHistoryRestore() {
+        val quality = evaluateClipQuality("file:///a.mp4", 5L, 10,
+            10_000, 720, 1280, 30f, 4_000_000,
+            listOf(IntArray(16) { 100 }, IntArray(16) { 150 }))
+        var scene = Scene(id = "a", videoUri = "file:///a.mp4",
+            genState = "checked",
+            clipQualityJson = clipQualityToJson(quality))
+        assertEquals("good", sceneQualityVerdict(scene))
+        val project = VideoProject(title = "حلقة", scenes = listOf(scene))
+        val parsed = parseProjects(serializeProjects(listOf(project)))[0]
+        assertEquals("good", sceneQualityVerdict(parsed.scenes[0]))
+        // Replacing the clip clears stale quality and keeps history.
+        scene = sceneWithImportedClip(scene, "file:///b.mp4", nowMs = 9L)
+        assertEquals("unchecked", sceneQualityVerdict(scene))
+        assertEquals("imported", effectiveGenState(scene))
+        assertEquals(1, sceneClipHistory(scene).size)
+        assertTrue(sceneClipHistory(scene)[0].qualitySummary
+            .contains("جيد"))
+        val restored = restoreHistoryClip(scene,
+            sceneClipHistory(scene)[0], nowMs = 11L)
+        assertEquals("file:///a.mp4", restored.videoUri)
+        assertEquals("file:///b.mp4", sceneClipHistory(restored)[0].uri)
+        assertEquals(null, parseClipQuality("broken"))
+        assertEquals(emptyList<ClipHistoryEntry>(),
+            parseClipHistory("broken"))
+    }
+
+    @Test
+    fun regenMark_failedQualityAndCohesion() {
+        val poor = evaluateClipQuality("file:///a.mp4", 5L, 10,
+            10_000, 720, 1280, 30f, 4_000_000,
+            listOf(IntArray(16) { 120 }, IntArray(16) { 120 }))
+        val scene = markSceneNeedsRegen(
+            Scene(id = "a", title = "هوك", videoUri = "file:///a.mp4",
+                genState = "checked",
+                clipQualityJson = clipQualityToJson(poor)),
+            "quality", "حركة ثابتة")
+        assertEquals("redo", effectiveGenState(scene))
+        assertTrue(regenReasonText(scene).contains("حركة ثابتة"))
+        val project = VideoProject(title = "حلقة", scenes = listOf(scene,
+            Scene(id = "b", videoUri = "file:///b.mp4")))
+        assertEquals(listOf(0), scenesWithFailedQuality(project))
+        assertTrue(qualityCountsLabel(project).contains("ضعيف 1"))
+        assertTrue(qcCheckResults(project).any {
+            it.first.contains("ضعيفة الجودة") && !it.second })
+        assertTrue(mediaBinEntries(project).any {
+            it.kind == "video" && it.label.contains("جودة: ضعيف") })
+        assertTrue(pendingPromptsText(project)
+            .contains("سبب إعادة التوليد"))
+        val parsed = parseProjects(serializeProjects(listOf(project)))[0]
+        assertEquals("حركة ثابتة", parsed.scenes[0].regenReason)
+        assertEquals("quality", parsed.scenes[0].regenReasonKind)
+    }
 }

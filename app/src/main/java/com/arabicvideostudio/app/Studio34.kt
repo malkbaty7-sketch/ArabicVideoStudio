@@ -3,9 +3,6 @@ package com.arabicvideostudio.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +23,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -129,8 +125,9 @@ fun transitionSceneGen(scene: Scene, to: String,
  *  check; a first image moves an idea to prompt-ready. */
 fun sceneAfterMediaAttached(scene: Scene, kind: String, uri: String): Scene =
     when (kind) {
-        "video" -> scene.copy(videoUri = uri, preferredMedia = "video",
-            genState = "imported", status = genStateLabel("imported"))
+        // 3.6: replacing a clip keeps the previous one in scene history
+        // and clears stale quality/regen reason.
+        "video" -> sceneWithImportedClip(scene, uri)
         else -> {
             val state = if (effectiveGenState(scene) == "idea")
                 "prompt_ready" else effectiveGenState(scene)
@@ -259,6 +256,10 @@ fun pendingPromptsText(project: VideoProject): String {
         if (sceneRefs.isNotBlank())
             sb.appendLine("مراجع هذا المشهد: $sceneRefs")
         sb.appendLine("البرومبت السلبي: " + negativePromptText(project))
+        if (regenReasonText(scene).isNotBlank())
+            sb.appendLine("سبب إعادة التوليد: " + regenReasonText(scene))
+        sceneClipQuality(scene)?.let {
+            sb.appendLine("جودة المقطع الحالي: " + clipQualitySummary(it)) }
     }
     return sb.toString()
 }
@@ -281,24 +282,17 @@ fun GenerationBoard(
 ) {
     val context = LocalContext.current
     var filter by remember(project.id) { mutableStateOf("all") }
+    var qualityFilter by remember(project.id) { mutableStateOf("all") }
     val counts = remember(project.scenes) { generationCounts(project.scenes) }
     val approved = approvedSceneCount(project.scenes)
     val tasks = remember(project.scenes) { generationTasks(project.scenes) }
-    val visibleTasks = if (filter == "all") tasks
+    val visibleTasks = if (qualityFilter != "all") {
+        // 3.6: quality filter lists every matching scene, even approved.
+        scenesWithQualityVerdict(project, qualityFilter).map { index ->
+            GenTask(index, project.scenes[index].id, "فيديو",
+                effectiveGenState(project.scenes[index])) }
+    } else if (filter == "all") tasks
         else tasks.filter { it.state == filter }
-    val clipsPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) {
-            uris.forEach { uri -> runCatching {
-                context.contentResolver.takePersistableUriPermission(uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
-            val (scenes, assigned) = assignImportedClips(
-                project.scenes, uris.map { it.toString() })
-            onChange(project.copy(scenes = scenes))
-            onMessage("استُورد ${uris.size} مقطع: رُبط $assigned " +
-                "بمشاهد بانتظار التوليد وصارت «مقطع مستورد» للفحص")
-        }
-    }
     StudioCard {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -346,6 +340,25 @@ fun GenerationBoard(
                     modifier = Modifier.heightIn(min = 48.dp))
             }
         }
+        Text(qualityCountsLabel(project),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (scenesWithFailedQuality(project).isEmpty())
+                MaterialTheme.colorScheme.onSurfaceVariant
+            else MaterialTheme.colorScheme.error)
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("all" to "كل الجودات", "poor" to "ضعيف",
+                "warn" to "تحذير", "good" to "جيد",
+                "unchecked" to "غير مفحوص").forEach { (key, label) ->
+                FilterChip(selected = qualityFilter == key,
+                    onClick = { qualityFilter = key },
+                    label = { Text(label +
+                        if (key == "all") ""
+                        else " (${scenesWithQualityVerdict(project, key).size})") },
+                    modifier = Modifier.heightIn(min = 48.dp))
+            }
+            QualityCheckAllButton(project, onChange, onMessage)
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
@@ -377,14 +390,7 @@ fun GenerationBoard(
                 Spacer(Modifier.width(6.dp))
                 Text("تعليم الجاهز مُرسلًا")
             }
-            OutlinedButton(onClick = {
-                    clipsPicker.launch(arrayOf("video/*")) },
-                modifier = Modifier.heightIn(min = 52.dp)) {
-                Icon(Icons.Default.VideoLibrary,
-                    contentDescription = "استيراد مقاطع مولّدة")
-                Spacer(Modifier.width(6.dp))
-                Text("استيراد مقاطع")
-            }
+            SmartImportButton(project, onChange, onMessage)
             OutlinedButton(onClick = {
                     val next = nextIncompleteSceneIndex(project.scenes)
                     if (next == null) onMessage(
@@ -407,8 +413,10 @@ fun GenerationBoard(
                 Icon(Icons.Default.CheckCircle,
                     contentDescription = "لا مهام في هذه الحالة",
                     tint = MaterialTheme.colorScheme.primary)
-                Text(if (filter == "all")
-                    "كل المشاهد معتمدة؛ جاهز للإنتاج النهائي."
+                Text(if (qualityFilter != "all")
+                    "لا مقاطع بجودة «${clipQualityLabel(qualityFilter)}»."
+                    else if (filter == "all")
+                        "كل المشاهد معتمدة؛ جاهز للإنتاج النهائي."
                     else "لا مشاهد في حالة «${genStateLabel(filter)}».",
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -426,6 +434,11 @@ fun GenerationBoard(
                         Text("${genStateLabel(task.state)} · مهمة ${task.kind}" +
                             if (scene.genPlatform.isNotBlank())
                                 " · ${scene.genPlatform}" else "" +
+                            if (scene.videoUri.isNotBlank())
+                                " · جودة: " + clipQualityLabel(
+                                    sceneQualityVerdict(scene)) else "" +
+                            if (regenReasonText(scene).isNotBlank())
+                                " · إعادة: ${regenReasonText(scene)}" else "" +
                             if (!sceneReferenceReady(project, scene))
                                 " · مرجع شخصية ناقص" else "",
                             style = MaterialTheme.typography.bodySmall,

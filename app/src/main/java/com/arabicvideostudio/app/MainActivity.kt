@@ -236,7 +236,13 @@ data class Scene(
     val genSeed: String = "",
     val genModel: String = "",
     val genAspect: String = "",
-    val genDurationSec: Int = 0
+    val genDurationSec: Int = 0,
+    // 3.6 clip quality + regenerate + clip history (defaulted JSON/text;
+    // old saves keep loading, quality is stale-guarded by clip URI)
+    val clipQualityJson: String = "",
+    val clipHistoryJson: String = "",
+    val regenReasonKind: String = "",
+    val regenReason: String = ""
 )
 
 data class VideoProject(
@@ -357,7 +363,11 @@ fun serializeProjects(projects: List<VideoProject>): String {
                 .put("refStyleUri", s.refStyleUri)
                 .put("genSeed", s.genSeed).put("genModel", s.genModel)
                 .put("genAspect", s.genAspect)
-                .put("genDurationSec", s.genDurationSec))
+                .put("genDurationSec", s.genDurationSec)
+                .put("clipQualityJson", s.clipQualityJson)
+                .put("clipHistoryJson", s.clipHistoryJson)
+                .put("regenReasonKind", s.regenReasonKind)
+                .put("regenReason", s.regenReason))
         }
         arr.put(JSONObject().put("id", p.id).put("title", p.title)
             .put("platform", p.platform).put("style", p.style)
@@ -469,7 +479,11 @@ fun parseProjects(json: String?): List<VideoProject> {
                 genSeed = x.optString("genSeed"),
                 genModel = x.optString("genModel"),
                 genAspect = x.optString("genAspect"),
-                genDurationSec = x.optInt("genDurationSec", 0).coerceIn(0, 600)
+                genDurationSec = x.optInt("genDurationSec", 0).coerceIn(0, 600),
+                clipQualityJson = x.optString("clipQualityJson"),
+                clipHistoryJson = x.optString("clipHistoryJson"),
+                regenReasonKind = x.optString("regenReasonKind"),
+                regenReason = x.optString("regenReason")
             )
         }
         VideoProject(
@@ -794,7 +808,10 @@ fun projectToJson(p: VideoProject): String {
             .put("status", s.status)
             .put("gen_state", effectiveGenState(s))
             .put("gen_platform", s.genPlatform)
-            .put("gen_sent_at", s.genSentAt))
+            .put("gen_sent_at", s.genSentAt)
+            .put("clip_quality", sceneQualityVerdict(s))
+            .put("regen_reason", regenReasonText(s))
+            .put("clip_history_count", sceneClipHistory(s).size))
     }
     return JSONObject().put("title", p.title).put("platform", p.platform)
         .put("visual_style", p.style).put("narration", p.narration)
@@ -912,6 +929,10 @@ fun buildPromptPack(project: VideoProject): String {
         if (sceneRefs.isNotBlank())
             sb.appendLine("مراجع هذا المشهد: $sceneRefs")
         sb.appendLine("البرومبت السلبي: " + negativePromptText(project))
+        sceneClipQuality(scene)?.let {
+            sb.appendLine("جودة المقطع الحالي: " + clipQualitySummary(it)) }
+        if (regenReasonText(scene).isNotBlank())
+            sb.appendLine("سبب إعادة التوليد: " + regenReasonText(scene))
         if (scene.notes.isNotBlank()) sb.appendLine("ملاحظات: ${scene.notes}")
     }
     if (project.narration.isNotBlank()) {
@@ -2016,7 +2037,9 @@ fun qcCheckResults(project: VideoProject): List<Pair<String, Boolean>> {
             (!project.subtitleBurnIn || cues.isNotEmpty()),
         "الوسوم مكتوبة للنشر" to parseTags(project.tags).isNotEmpty(),
         "كل المشاهد معتمدة توليديًا" to (project.scenes.isNotEmpty() &&
-            approvedSceneCount(project.scenes) == project.scenes.size)
+            approvedSceneCount(project.scenes) == project.scenes.size),
+        "لا مقاطع ضعيفة الجودة" to
+            scenesWithFailedQuality(project).isEmpty()
     )
 }
 
@@ -6109,6 +6132,7 @@ fun SceneCard(
                                 Icons.Default.Subtitles)
                         MetaChip(genStateLabel(effectiveGenState(scene)),
                             Icons.Default.AutoAwesome)
+                        ClipQualityBadge(scene)
                         if (scene.locked)
                             MetaChip("مقفل", Icons.Default.Lock)
                         if (scene.notes.isNotBlank())
@@ -6438,6 +6462,8 @@ fun SceneCard(
                 }
                 GenerationScenePanel(scene, onChange,
                     onMessage = { panelMessage = it })
+                ClipQualityPanel(project, scene, onChange,
+                    onMessage = { panelMessage = it })
                 SceneReferencesPanel(scene, onChange,
                     onMessage = { panelMessage = it })
                 if (panelMessage.isNotBlank()) Text(panelMessage,
@@ -6491,7 +6517,11 @@ fun mediaBinEntries(project: VideoProject): List<MediaBinEntry> {
         if (scene.imageUri.isNotBlank()) entries += MediaBinEntry(
             "image", "مشهد ${index + 1} — صورة", scene.imageUri, scene.id)
         if (scene.videoUri.isNotBlank()) entries += MediaBinEntry(
-            "video", "مشهد ${index + 1} — فيديو", scene.videoUri, scene.id)
+            "video", "مشهد ${index + 1} — فيديو — مصدر: " +
+                scene.genPlatform.ifBlank { "مستورد" } +
+                "/حالة: " + genStateLabel(effectiveGenState(scene)) +
+                " — جودة: " + clipQualityLabel(sceneQualityVerdict(scene)),
+            scene.videoUri, scene.id)
     }
     if (project.narrationAudioUri.isNotBlank()) entries += MediaBinEntry(
         "narration", "التعليق الصوتي", project.narrationAudioUri)
@@ -6881,6 +6911,13 @@ fun validateExport(context: Context, project: VideoProject): ExportValidation {
             "(المشاهد ${missingRefs.joinToString("، ") { (it + 1).toString() }})؛ " +
             "أرفق مرجع شخصية لثبات المظهر قبل التوليد."
     }
+    scenesWithFailedQuality(project).forEach { index ->
+        val quality = sceneClipQuality(project.scenes[index])
+        warnings += "جودة مقطع: المشهد ${index + 1} " +
+            "(${project.scenes[index].title}) مقطعه ضعيف الجودة" +
+            (quality?.issues?.firstOrNull()?.let { " — $it" } ?: "") +
+            "؛ أعد توليده أو استبدله قبل الإنتاج."
+    }
     val approved = approvedSceneCount(project.scenes)
     if (approved < project.scenes.size) {
         warnings += "توليد: ${generationProgressLabel(project.scenes)}؛ " +
@@ -6908,6 +6945,13 @@ fun buildQcReport(context: Context, project: VideoProject): String {
         generationCounts(project.scenes).entries
             .filter { it.value > 0 }
             .joinToString("، ") { "${genStateLabel(it.key)} ${it.value}" })
+    sb.appendLine(qualityCountsLabel(project))
+    scenesWithQualityVerdict(project, "warn").forEach { index ->
+        sb.appendLine("• جودة مقطع: المشهد ${index + 1} " +
+            "(${project.scenes[index].title}) تحذير — " +
+            (sceneClipQuality(project.scenes[index])?.issues
+                ?.firstOrNull() ?: "راجع تفاصيل الفحص"))
+    }
     sb.appendLine("المراجع وقفل الأسلوب: " + referenceReadinessLabel(project) +
         if (project.styleLock.isNotBlank()) " — الأسلوب مقفل" else " — لا قفل أسلوب")
     sb.appendLine("الحركة: ${project.scenes.count { it.motion != "none" }} مشهد متحرك، " +

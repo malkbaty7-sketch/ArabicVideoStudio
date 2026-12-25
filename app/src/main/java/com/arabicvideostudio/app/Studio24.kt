@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -513,31 +512,6 @@ fun VideoEngine24Card(
                 ?.takeIf { File(it).exists() } else null
     }
     var promptsOpen by remember { mutableStateOf(false) }
-    val bulkClipsPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) {
-            uris.forEach { uri -> runCatching {
-                context.contentResolver.takePersistableUriPermission(uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
-            val scenes = project.scenes.toMutableList()
-            uris.forEachIndexed { index, uri ->
-                if (index < scenes.size) {
-                    scenes[index] = sceneAfterMediaAttached(
-                        scenes[index], "video", uri.toString())
-                } else {
-                    scenes += Scene(
-                        title = "مشهد ${scenes.size + 1}",
-                        videoUri = uri.toString(),
-                        preferredMedia = "video",
-                        genState = "imported",
-                        status = genStateLabel("imported"))
-                }
-            }
-            onChange(project.copy(scenes = scenes))
-            onMessage("استُورد ${uris.size} مقطع مولّد ووُزّع " +
-                "على المشاهد بالترتيب")
-        }
-    }
     LaunchedEffect(project.id) {
         Thread { warmMediaCaches(context, project) }.start()
     }
@@ -620,14 +594,8 @@ fun VideoEngine24Card(
                 modifier = Modifier.heightIn(min = 52.dp)) {
                 Text("حفظ الحزمة ملفًا")
             }
-            OutlinedButton(onClick = {
-                    bulkClipsPicker.launch(arrayOf("video/*")) },
-                modifier = Modifier.heightIn(min = 52.dp)) {
-                Icon(Icons.Default.VideoLibrary,
-                    contentDescription = "استيراد مقاطع مولّدة")
-                Spacer(Modifier.width(6.dp))
-                Text("استيراد مقاطع مولّدة بالترتيب")
-            }
+            SmartImportButton(project, onChange, onMessage,
+                label = "استيراد ذكي للمقاطع المولّدة")
             OutlinedButton(onClick = { promptsOpen = !promptsOpen },
                 modifier = Modifier.heightIn(min = 52.dp)) {
                 Text(if (promptsOpen) "إخفاء برومبتات المشاهد"
