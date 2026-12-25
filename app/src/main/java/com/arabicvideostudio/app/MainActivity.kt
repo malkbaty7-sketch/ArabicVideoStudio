@@ -255,7 +255,7 @@ fun Dashboard(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(projects, key = { it.id }) { p ->
-                    Card(Modifier.fillMaxWidth(), onClick = { onOpen(p.id) }) {
+                    Card(onClick = { onOpen(p.id) }, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.title, fontWeight = FontWeight.Bold)
