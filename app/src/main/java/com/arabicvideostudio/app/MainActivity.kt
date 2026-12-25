@@ -340,7 +340,9 @@ data class VideoProject(
     val genHistoryJson: String = "",
     val genCostPerAttempt: Double = 0.0,
     val genCostCurrency: String = "USD",
-    val genPlatformCostsJson: String = ""
+    val genPlatformCostsJson: String = "",
+    // 3.9 generation recipe kind (empty = none; old saves keep loading)
+    val recipeKind: String = ""
 )
 
 fun serializeProjects(projects: List<VideoProject>): String {
@@ -453,7 +455,8 @@ fun serializeProjects(projects: List<VideoProject>): String {
             .put("genHistoryJson", p.genHistoryJson)
             .put("genCostPerAttempt", p.genCostPerAttempt)
             .put("genCostCurrency", p.genCostCurrency)
-            .put("genPlatformCostsJson", p.genPlatformCostsJson))
+            .put("genPlatformCostsJson", p.genPlatformCostsJson)
+            .put("recipeKind", p.recipeKind))
     }
     return arr.toString()
 }
@@ -610,7 +613,8 @@ fun parseProjects(json: String?): List<VideoProject> {
                 .coerceIn(0.0, 1_000_000.0),
             genCostCurrency = o.optString("genCostCurrency", "USD")
                 .ifBlank { "USD" },
-            genPlatformCostsJson = o.optString("genPlatformCostsJson")
+            genPlatformCostsJson = o.optString("genPlatformCostsJson"),
+            recipeKind = o.optString("recipeKind")
         )
     }
 }
@@ -1052,7 +1056,8 @@ fun moveScene(scenes: List<Scene>, from: Int, to: Int): List<Scene> {
 }
 
 /** Built-in templates: pre-filled scenes/styles, media attached by user. */
-fun templateProject(kind: String, title: String): VideoProject = when (kind) {
+fun templateProject(kind: String, title: String): VideoProject =
+    if (isRecipeKind(kind)) recipeProject(kind, title) else when (kind) {
     "shorts" -> VideoProject(
         title = title.ifBlank { "شورتس جديد" }, platform = "Shorts 9:16",
         style = "عمودي سينمائي سريع، هوك قوي في أول ثانيتين",
@@ -1161,6 +1166,10 @@ fun templateProject(kind: String, title: String): VideoProject = when (kind) {
 }
 
 val templateKinds = listOf(
+    "recipe_muluk" to "وصفة: وثائقي ملوك اليمن (توليد كامل)",
+    "recipe_city30" to "وصفة: مدينة يمنية 30ث (توليد كامل)",
+    "recipe_curiosity" to "وصفة: حلقة فضول (توليد كامل)",
+    "recipe_story" to "وصفة: قصصي (توليد كامل)",
     "muluk" to "ملوك اليمن وثائقي 16:9",
     "city_yemen" to "مدينة يمنية 30ث (12 مشهدًا عموديًا)",
     "curiosity" to "حلقة فضول (هوكات عمودية)",
@@ -1711,6 +1720,9 @@ fun projectSummaryLabels(project: VideoProject): List<String> {
 
 /** Short description shown for each new-project template kind. */
 fun templateDescription(kind: String): String = when (kind) {
+    "recipe_muluk", "recipe_city30", "recipe_curiosity", "recipe_story" ->
+        recipeKinds.first { it.kind == kind }.description +
+            " ثم يُفتح المحرر قسم المشاهد ولوحة التوليد."
     "muluk" -> "٦ مشاهد وثائقية 16:9 بهوك منارة وخاتمة، ثم يُفتح المحرر قسم المشاهد."
     "shorts" -> "٤ مشاهد عمودية 9:16 سريعة مع حرق ترجمة، ثم يُفتح المحرر قسم المشاهد."
     "education" -> "٤ مشاهد تعليمية 16:9 مع حرق ترجمة، ثم يُفتح المحرر قسم المشاهد."
@@ -4341,7 +4353,11 @@ fun ProjectEditor(
       }
       if (section == EditorSection.PREVIEW) {
         SectionHeader(Icons.Default.Visibility, "المعاينة",
-            "آخر فيديو مُنتج من هذا المشروع")
+            "اللوحة القصصية قبل الإنتاج وآخر فيديو مُنتج")
+        StoryboardPreview(project,
+            onEditScene = { index -> openSceneAt(index) },
+            onNavigate = onNavigate)
+        Spacer(Modifier.height(14.dp))
         if (lastExportPath == null || !File(lastExportPath!!).exists()) {
             EmptyState(Icons.Default.SmartDisplay, "لا فيديو للمعاينة بعد",
                 "صدّر المشروع أولًا وستظهر المعاينة هنا مباشرة.",
@@ -4977,6 +4993,8 @@ fun ProjectEditor(
             onMessage = { exportMessage = it })
         GenerationDashboard(project, onChange,
             onOpenScene = { index -> openSceneAt(index) },
+            onMessage = { exportMessage = it })
+        RecipeApplyCard(project, onChange,
             onMessage = { exportMessage = it })
         // ---- Timeline (stage 6) ----
         val (totalSeconds, readyCount) = remember(project.scenes) {
@@ -7014,6 +7032,7 @@ fun buildQcReport(context: Context, project: VideoProject): String {
         generationCounts(project.scenes).entries
             .filter { it.value > 0 }
             .joinToString("، ") { "${genStateLabel(it.key)} ${it.value}" })
+    sb.appendLine(recipeSummaryLabel(project))
     sb.appendLine(qualityCountsLabel(project))
     sb.appendLine(genStatsLabel(project))
     scenesWithQualityVerdict(project, "warn").forEach { index ->

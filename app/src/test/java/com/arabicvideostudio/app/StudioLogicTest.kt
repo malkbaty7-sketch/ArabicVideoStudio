@@ -2302,4 +2302,118 @@ class StudioLogicTest {
         assertTrue(sceneNeedsVideoEffects(source, "image", false, false))
         assertFalse(sceneNeedsVideoEffects(source, "video", false, false))
     }
+
+    @Test
+    fun recipe39_fullProjectFromOneTitle() {
+        val muluk = recipeProject("recipe_muluk", "إفريقيس")
+        assertEquals("recipe_muluk", muluk.recipeKind)
+        assertEquals("YouTube 16:9", muluk.platform)
+        assertTrue(muluk.scenes.size >= 6)
+        assertTrue(muluk.scenes.all {
+            it.imagePrompt.isNotBlank() && it.videoPrompt.isNotBlank() &&
+                it.voiceText.isNotBlank() &&
+                effectiveGenState(it) == "prompt_ready" })
+        assertTrue(muluk.styleLock.isNotBlank())
+        assertTrue(muluk.forbiddenElements.isNotBlank())
+        assertEquals("documentary", muluk.voicePreset)
+        assertTrue(muluk.narration.contains("إفريقيس"))
+        val cues = parseSrt(muluk.subtitlesSrt).first
+        assertEquals(muluk.scenes.size, cues.size)
+        assertEquals(0L, cues.first().startMs)
+        assertEquals(muluk.scenes.sumOf { it.duration } * 1000L,
+            cues.last().endMs)
+        assertTrue(pendingPromptsText(muluk).contains("قفل الأسلوب"))
+        // template entry point routes recipes too
+        assertEquals("recipe_muluk",
+            templateProject("recipe_muluk", "س").recipeKind)
+        assertTrue(templateKinds.any { it.first == "recipe_story" })
+        assertTrue(templateDescription("recipe_city30").contains("٣٠"))
+    }
+
+    @Test
+    fun recipe39_city30AndOtherRecipes() {
+        val city = recipeProject("recipe_city30", "شبام")
+        assertEquals(12, city.scenes.size)
+        assertEquals(30, city.scenes.sumOf { it.duration })
+        assertEquals("Shorts 9:16", city.platform)
+        assertTrue(city.subtitleBurnIn)
+        assertEquals("yellow", city.subtitleColor)
+        assertTrue(city.scenes.all { it.genAspect == "9:16" })
+        val curiosity = recipeProject("recipe_curiosity", "")
+        assertEquals("excited", curiosity.voicePreset)
+        assertTrue(curiosity.scenes.first().title.contains("هوك"))
+        val story = recipeProject("recipe_story", "حكاية")
+        assertEquals("story", story.voicePreset)
+        assertTrue(story.scenes.any { it.needsCharacter })
+        assertTrue(recipeKinds.all {
+            recipeProject(it.kind, "عنوان").scenes.isNotEmpty() })
+    }
+
+    @Test
+    fun recipe39_applyToExistingModes() {
+        val existing = VideoProject(title = "مشروعي", tags = "خاص",
+            narrationAudioUri = "content://voice",
+            scenes = listOf(Scene(title = "قديم", duration = 5,
+                imageUri = "content://img")))
+        val replaced = applyRecipeToProject(existing, "recipe_story", "replace")
+        assertEquals(existing.id, replaced.id)
+        assertEquals("مشروعي", replaced.title)
+        assertEquals("content://voice", replaced.narrationAudioUri)
+        assertTrue(replaced.tags.contains("خاص"))
+        assertTrue(replaced.scenes.none { it.title == "قديم" })
+        val appended = applyRecipeToProject(existing, "recipe_city30", "append")
+        assertEquals(13, appended.scenes.size)
+        assertEquals("قديم", appended.scenes.first().title)
+        assertEquals(appended.scenes.size,
+            parseSrt(appended.subtitlesSrt).first.size)
+        val defaults = applyRecipeToProject(existing, "recipe_muluk", "defaults")
+        assertEquals(existing.scenes, defaults.scenes)
+        assertTrue(defaults.styleLock.isNotBlank())
+        assertEquals("recipe_muluk", defaults.recipeKind)
+    }
+
+    @Test
+    fun recipe39_settingsDoNotFlattenRecipe() {
+        val recipe = recipeProject("recipe_city30", "كوكبان")
+        val settings = AppSettings(defaultResolution = "720",
+            defaultVoicePreset = "news", defaultStyleLock = "أسلوب آخر",
+            defaultGenPlatform = "منصة", defaultGenCostPerAttempt = 2.5)
+        val applied = applyAppSettingsToProject(recipe, settings)
+        assertEquals(recipe.resolution, applied.resolution)
+        assertEquals(recipe.voicePreset, applied.voicePreset)
+        assertEquals(recipe.styleLock, applied.styleLock)
+        assertEquals(2.5, applied.genCostPerAttempt, 0.0001)
+        assertTrue(applied.scenes.all { it.genPlatform == "منصة" })
+        // persistence + legacy migration
+        val parsed = parseProjects(serializeProjects(listOf(recipe)))[0]
+        assertEquals("recipe_city30", parsed.recipeKind)
+        val legacy = parseProjects(
+            "[{\"title\":\"قديم\",\"scenes\":[]}]")[0]
+        assertEquals("", legacy.recipeKind)
+        assertTrue(recipeSummaryLabel(recipe).contains("مدينة"))
+        assertTrue(recipeSummaryLabel(legacy).contains("بلا وصفة"))
+    }
+
+    @Test
+    fun storyboard39_timingAndNavigation() {
+        val scenes = listOf(
+            Scene(title = "أ", duration = 3, voiceText = "أول"),
+            Scene(title = "ب", duration = 5, voiceText = "ثان"),
+            Scene(title = "ج", duration = 2, notes = "ثالث"))
+        val frames = storyboardFrames(scenes)
+        assertEquals(listOf(0L, 3000L, 8000L), frames.map { it.startMs })
+        assertEquals(10000L, storyboardTotalMs(scenes))
+        assertEquals(0, storyboardSceneAt(scenes, 0L))
+        assertEquals(1, storyboardSceneAt(scenes, 3000L))
+        assertEquals(2, storyboardSceneAt(scenes, 99999L))
+        assertEquals(null, storyboardSceneAt(emptyList(), 0L))
+        assertEquals(0.5f, storyboardProgress(scenes, 5000L), 0.0001f)
+        assertEquals(8000L, storyboardJumpMs(scenes, 3500L, 1))
+        assertEquals(0L, storyboardJumpMs(scenes, 3500L, -1))
+        assertEquals(8000L, storyboardJumpMs(scenes, 9000L, 5))
+        assertEquals("ثالث", storyboardNarration(scenes[2]))
+        val cues = recipeSubtitleCues(scenes)
+        assertEquals("ثان", storyboardCueAt(cues, 4000L)?.text)
+        assertEquals(null, storyboardCueAt(cues, 10000L))
+    }
 }

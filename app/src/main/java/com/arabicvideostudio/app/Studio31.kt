@@ -604,6 +604,20 @@ fun resetSettingsSection(s: AppSettings, sectionId: String): AppSettings {
  *  defaults apply to every new project. */
 fun applyAppSettingsToProject(project: VideoProject,
                               s: AppSettings): VideoProject {
+    // 3.9: a generation recipe carries its own linked defaults (style
+    // lock, voice, subtitles, export); user settings still supply the
+    // generation platform/cost defaults, but must not flatten the recipe.
+    if (project.recipeKind.isNotBlank()) {
+        return project.copy(
+            genCostPerAttempt = s.defaultGenCostPerAttempt,
+            genCostCurrency = s.defaultGenCurrency,
+            genPlatformCostsJson = s.genPlatformCostsJson,
+            scenes = project.scenes.map { scene ->
+                if (scene.genPlatform.isBlank() &&
+                    s.defaultGenPlatform.isNotBlank())
+                    scene.copy(genPlatform = s.defaultGenPlatform)
+                else scene })
+    }
     var p = project.copy(
         resolution = s.defaultResolution, fps = s.defaultFps,
         bitrateMbps = s.defaultBitrateMbps,
