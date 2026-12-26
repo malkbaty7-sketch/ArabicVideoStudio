@@ -106,7 +106,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-const val APP_VERSION = "5.3.0"
+const val APP_VERSION = "5.4.0"
 
 /** 4.2: approved brand identity (DESIGN.md) — purple-to-orange play
  *  ribbon from the official 4.1.5 icon; default theme, others kept. */

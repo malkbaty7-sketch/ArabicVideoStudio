@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Restore
@@ -5642,6 +5643,50 @@ fun ProjectEditorContent(
         GenerationDashboard(project, onChange,
             onOpenScene = { index -> openSceneAt(index) },
             onMessage = { exportMessage = it })
+        // 5.4 DeepGen pack: board/gates/regen/references/stats + bulk send.
+        Spacer(Modifier.height(12.dp))
+        remember(project) { runCatching {
+            deepenGenBoard(project) }.getOrNull() }
+            ?.let { DeepGenBoardCard(it) { index -> openSceneAt(index) }
+                Spacer(Modifier.height(12.dp)) }
+        DeepGenGatesCard(
+            remember(project) { runCatching {
+                deepenGenBlockedScenes(project) }
+                .getOrDefault(emptyList()) }) { openSceneAt(it) }
+        Spacer(Modifier.height(12.dp))
+        DeepGenRegenCard(
+            remember(project) { runCatching {
+                deepenGenRegenQueue(project) }
+                .getOrDefault(emptyList()) }) { openSceneAt(it) }
+        Spacer(Modifier.height(12.dp))
+        remember(project) { runCatching {
+            deepenGenReferences(project) }.getOrNull() }
+            ?.let { DeepGenReferencesCard(it) { index ->
+                    openSceneAt(index) }
+                Spacer(Modifier.height(12.dp)) }
+        remember(project) { runCatching {
+            deepenGenStatsSummary(project) }.getOrNull() }
+            ?.let { DeepGenStatsCard(it)
+                Spacer(Modifier.height(12.dp)) }
+        Deep3DButton51(
+            tr("نسخ حزمة الإرسال الجماعي للتوليد",
+                "Copy bulk generation pack"),
+            Icons.Default.Send, Modifier.fillMaxWidth()) {
+            val text = runCatching {
+                deepenGenBulkSendText(project) }.getOrDefault("")
+            if (text.isBlank()) {
+                exportMessage =
+                    "لا مشاهد معلّقة للإرسال؛ كلها أُرسلت أو اعتُمدت"
+            } else {
+                val clipboard = context.getSystemService(
+                    ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(
+                    ClipData.newPlainText("حزمة إرسال جماعي", text))
+                exportMessage =
+                    "نُسخت حزمة الإرسال الجماعي للمشاهد المعلّقة"
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         RecipeApplyCard(project, onChange = { changed ->
             // 4.3: recipe apply pushes a scene-undo snapshot first,
             // so the dialog's undo promise is real.
