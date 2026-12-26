@@ -2372,7 +2372,13 @@ class StudioLogicTest {
         assertEquals(appended.scenes.size - existing.scenes.size,
             parseSrt(appended.subtitlesSrt).first.size)
         val defaults = applyRecipeToProject(existing, "recipe_muluk", "defaults")
-        assertEquals(existing.scenes, defaults.scenes)
+        // Defaults mode keeps the user's scenes, only stamping the
+        // generation aspect from the recipe platform.
+        assertEquals(existing.scenes.map { it.title },
+            defaults.scenes.map { it.title })
+        assertEquals(existing.scenes.map { it.duration },
+            defaults.scenes.map { it.duration })
+        assertTrue(defaults.scenes.all { it.genAspect.isNotBlank() })
         assertTrue(defaults.styleLock.isNotBlank())
         assertEquals("recipe_muluk", defaults.recipeKind)
     }
