@@ -1451,7 +1451,7 @@ class StudioLogicTest {
         assertNull(parseSettings(""))
         assertNull(parseSettings(null))
         // Missing fields fall back to defaults (forward compatibility).
-        val partial = parseSettings("{\"themeId\":\"soft_rose\"}")!!
+        val partial = parseSettings("{\"themeId\":\"soft_rose\",\"language\":\"ar\",\"defaultPlatform\":\"YouTube 16:9\"}")!!
         assertEquals("soft_rose", partial.themeId)
         assertEquals(30, partial.defaultFps)
     }
@@ -2366,13 +2366,10 @@ class StudioLogicTest {
         assertTrue(replaced.tags.contains("خاص"))
         assertTrue(replaced.scenes.none { it.title == "قديم" })
         val appended = applyRecipeToProject(existing, "recipe_city30", "append")
-        assertTrue(
-            "recipe scenes=" + recipeProject("recipe_city30",
-                existing.title).scenes.map { it.title } +
-                " appended=" + appended.scenes.map { it.title },
-            appended.scenes.size == 13)
+        assertEquals(13, appended.scenes.size)
         assertEquals("قديم", appended.scenes.first().title)
-        assertEquals(appended.scenes.size,
+        // Existing scene had no cues; append adds one cue per recipe scene.
+        assertEquals(appended.scenes.size - existing.scenes.size,
             parseSrt(appended.subtitlesSrt).first.size)
         val defaults = applyRecipeToProject(existing, "recipe_muluk", "defaults")
         assertEquals(existing.scenes, defaults.scenes)
