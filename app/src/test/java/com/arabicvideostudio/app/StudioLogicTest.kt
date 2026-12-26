@@ -2424,7 +2424,7 @@ class StudioLogicTest {
 
     @Test
     fun appVersion_is400() {
-        assertEquals("4.3.0", APP_VERSION)
+        assertEquals("5.0.0", APP_VERSION)
     }
 
     // ---------- 4.1 crash fixes + global ----------
@@ -2686,5 +2686,66 @@ class StudioLogicTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun assistant50_nluIntentsAndPlan() {
+        val doc = parseAssistantRequest("أريد وثائقي عن صنعاء القديمة 60 ثانية أفقي")
+        assertEquals(AssistantIntent.CREATE, doc.intent)
+        assertEquals(60, doc.plan.durationSec)
+        assertEquals("YouTube 16:9", doc.plan.platform)
+        assertTrue(doc.plan.topic.contains("صنعاء"))
+        val city = parseAssistantRequest("فيديو مدينة ٣٠ ثانية عمودي 12 مشهد")
+        assertEquals("recipe_travel30", city.plan.templateKind)
+        assertEquals(30, city.plan.durationSec)
+        assertEquals(12, city.plan.sceneCount)
+        assertEquals("Shorts 9:16", city.plan.platform)
+        assertEquals(AssistantIntent.HELP,
+            parseAssistantRequest("ماذا تستطيع أن تفعل؟").intent)
+        assertEquals(AssistantIntent.GREETING,
+            parseAssistantRequest("مرحبا").intent)
+        val mins = parseAssistantRequest("قصة عن البحر دقيقتين")
+        assertEquals(120, mins.plan.durationSec)
+        assertEquals("recipe_story", mins.plan.templateKind)
+    }
+
+    @Test
+    fun assistant50_conversationFlowCreatesThenGuides() {
+        var turn = assistantTurn("وثائقي عن مأرب 90 ثانية",
+            AssistantDraft(), emptyList())
+        assertEquals(AssistantStage.PLAN_PROPOSED, turn.draft.stage)
+        assertTrue(turn.chips.contains("أنشئ المشروع"))
+        turn = assistantTurn("أنشئ المشروع", turn.draft, emptyList())
+        assertEquals(AssistantAction.CREATE_PROJECT, turn.action)
+        assertEquals(AssistantStage.ASK_NARRATION, turn.draft.stage)
+        val project = projectFromAssistantPlan(turn.draft.plan)
+        assertEquals(90, project.scenes.sumOf { it.duration })
+        assertTrue(project.scenes.all { it.imagePrompt.isNotBlank() })
+        turn = assistantTurn("ولّد مسودة تعليق",
+            turn.draft.copy(projectId = project.id), emptyList())
+        assertEquals(AssistantStage.ASK_MEDIA, turn.draft.stage)
+        turn = assistantTurn("أعطني البرومبتات", turn.draft, emptyList())
+        assertEquals(AssistantAction.OPEN_PROMPTS, turn.action)
+        turn = assistantTurn("صوت حماسي", turn.draft, emptyList())
+        assertEquals(AssistantStage.READY, turn.draft.stage)
+        turn = assistantTurn("أنتج الفيديو الآن", turn.draft, emptyList())
+        assertEquals(AssistantAction.OPEN_EXPORT, turn.action)
+    }
+
+    @Test
+    fun assistant50_chatPersistenceAndOpen() {
+        val msgs = listOf(
+            ChatMessage(fromUser = true, text = "مرحبا"),
+            ChatMessage(fromUser = false, text = "أهلا",
+                chips = listOf("فيديو جديد"), projectId = "p1"))
+        val back = parseChat(serializeChat(msgs))
+        assertEquals(2, back.size)
+        assertEquals("p1", back[1].projectId)
+        assertEquals(listOf("فيديو جديد"), back[1].chips)
+        assertTrue(parseChat("not json").isEmpty())
+        val open = assistantTurn("افتح مشروع المدينة",
+            AssistantDraft(), listOf("id9" to "المدينة القديمة"))
+        assertEquals(AssistantAction.OPEN_EDITOR, open.action)
+        assertEquals("id9", open.draft.projectId)
     }
 }

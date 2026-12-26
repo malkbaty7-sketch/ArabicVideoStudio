@@ -135,6 +135,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -2462,7 +2463,7 @@ fun StudioCard(modifier: Modifier = Modifier, highlighted: Boolean = false,
     Card(modifier.fillMaxWidth(), shape = StudioCardShape,
         border = studioBorder(highlighted),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (highlighted) 4.dp else 2.dp),
+            defaultElevation = if (highlighted) 14.dp else 10.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
                 .copy(alpha = 0.94f))) {
@@ -2477,8 +2478,10 @@ fun StudioCard(modifier: Modifier = Modifier, highlighted: Boolean = false,
 fun CrossLinkButton(icon: ImageVector, label: String,
                     onClick: () -> Unit, modifier: Modifier = Modifier) {
     OutlinedButton(onClick = onClick, shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.55f)),
-        modifier = modifier.heightIn(min = 48.dp)) {
+        border = BorderStroke(1.5.dp, StudioGold.copy(alpha = 0.75f)),
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = 8.dp, pressedElevation = 2.dp),
+        modifier = modifier.heightIn(min = 52.dp)) {
         Icon(icon, contentDescription = label,
             tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(6.dp))
@@ -2637,6 +2640,8 @@ fun StudioApp() {
         runCatching { !ux.onboardingDone }.getOrDefault(false)) }
     var onboardingReopened by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    // 5.0: one assistant interface; advanced dashboard behind one door.
+    var showAdvancedHome by remember { mutableStateOf(false) }
     var crashInfo by remember { mutableStateOf(
         runCatching {
             val f = CrashRecovery.crashFile(context)
@@ -2659,6 +2664,8 @@ fun StudioApp() {
     }
     // System back: editor -> home (never exits the app from the editor).
     BackHandler(enabled = selectedId != null) { selectedId = null }
+    BackHandler(enabled = selectedId == null && showAdvancedHome) {
+        showAdvancedHome = false }
     LaunchedEffect(selectedId) {
         if (selectedId != null) ux.lastProjectId = selectedId!!
     }
@@ -2685,7 +2692,7 @@ fun StudioApp() {
         projects = next
         pendingSave[0] = next
         saveHandler.removeCallbacks(saveRunnable)
-        saveHandler.postDelayed(saveRunnable, 700)
+        saveHandler.postDelayed(saveRunnable, 1200)
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -2827,7 +2834,7 @@ fun StudioApp() {
               }
             },
             floatingActionButton = {
-                if (selected == null) FloatingActionButton(
+                if (selected == null && showAdvancedHome) FloatingActionButton(
                     onClick = { showNew = true },
                     containerColor = StudioGoldBright,
                     contentColor = StudioCharcoal,
@@ -2839,7 +2846,23 @@ fun StudioApp() {
                 }
             }
         ) { padding ->
-            if (selected == null) {
+            if (selected == null && !showAdvancedHome) {
+                // 5.0 assistant-first single interface.
+                AssistantHome(
+                    projects = projects, padding = padding,
+                    onCreateProject = { created ->
+                        persist(listOf(applyAppSettingsToProject(
+                            created, appSettings)) + projects) },
+                    onUpdateProject = { changed ->
+                        persist(projects.map {
+                            if (it.id == changed.id) changed.copy(
+                                updatedAt = System.currentTimeMillis())
+                            else it }) },
+                    onOpenProject = { id, sec ->
+                        selectedId = id; section = sec },
+                    onAdvancedHome = { showAdvancedHome = true })
+            } else if (selected == null) {
+                Box {
                 Dashboard(projects, padding, notice,
                     onOpen = { selectedId = it; section = EditorSection.SCENES },
                     onDelete = { id ->
@@ -2876,6 +2899,12 @@ fun StudioApp() {
                     onBackup = { backupLauncher.safeLaunch("arabic-video-studio-backup.json") },
                     onRestore = { restoreLauncher.safeLaunch(arrayOf("application/json", "text/*")) },
                     onNew = { showNew = true })
+                RaisedButton(tr("عودة للمساعد", "Back to assistant"),
+                    Icons.Default.AutoAwesome,
+                    Modifier.align(Alignment.TopStart)
+                        .padding(padding).padding(12.dp),
+                    primary = false) { showAdvancedHome = false }
+                }
             } else {
                 ProjectEditor(
                     project = selected,
@@ -3631,8 +3660,47 @@ fun ChoiceRow(label: String, options: List<Pair<String, String>>,
 // ---------------------------------------------------------------------------
 
 @OptIn(UnstableApi::class)
+/**
+ * 5.0 typing-lag isolation: the editor edits a LOCAL project state, so
+ * every keystroke recomposes only the editor — never the app shell,
+ * dashboard, or save serialization. Changes sync upward debounced
+ * (450 ms) and flush on dispose (back navigation loses nothing).
+ */
 @Composable
 fun ProjectEditor(
+    project: VideoProject, modifier: Modifier = Modifier,
+    section: EditorSection = EditorSection.SCENES,
+    onNavigate: (EditorSection) -> Unit = {},
+    dismissedHints: Set<String> = emptySet(),
+    onDismissHint: (EditorSection) -> Unit = {},
+    onUndoNotice: (String, () -> Unit) -> Unit = { _, _ -> },
+    onBackHome: () -> Unit = {},
+    appSettings: AppSettings = AppSettings(),
+    onChange: (VideoProject) -> Unit
+) {
+    var local by remember(project.id) { mutableStateOf(project) }
+    val latestLocal = rememberUpdatedState(local)
+    val latestOnChange = rememberUpdatedState(onChange)
+    LaunchedEffect(local) {
+        if (local != project) {
+            kotlinx.coroutines.delay(450)
+            latestOnChange.value(latestLocal.value)
+        }
+    }
+    DisposableEffect(project.id) {
+        onDispose { latestOnChange.value(latestLocal.value) }
+    }
+    ProjectEditorContent(
+        project = local, modifier = modifier, section = section,
+        onNavigate = onNavigate, dismissedHints = dismissedHints,
+        onDismissHint = onDismissHint, onUndoNotice = onUndoNotice,
+        onBackHome = onBackHome, appSettings = appSettings,
+        onChange = { local = it })
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun ProjectEditorContent(
     project: VideoProject, modifier: Modifier = Modifier,
     section: EditorSection = EditorSection.SCENES,
     onNavigate: (EditorSection) -> Unit = {},
