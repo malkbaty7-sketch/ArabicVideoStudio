@@ -1369,7 +1369,11 @@ fun filterAndSortProjects(projects: List<VideoProject>, query: String,
         "scenes" -> filtered.sortedByDescending { it.scenes.size }
         "ready" -> filtered.sortedByDescending {
             projectReadinessPercent(it) }
-        else -> filtered.sortedByDescending { it.updatedAt }
+        // 5.2 DeepPlus: relevance ranking when searching.
+        else -> if (query.isBlank())
+            filtered.sortedByDescending { it.updatedAt }
+            else deepPlusSearchRank(filtered, query)
+                .ifEmpty { filtered }
     }
 }
 
@@ -4178,6 +4182,11 @@ fun ProjectEditorContent(
       if (section == EditorSection.SCENES) {
         SectionHeader(Icons.Default.Tune, tr("إعدادات المشروع والمشاهد", "Project & scenes"),
             "الاسم والمنصة والأسلوب ونص التعليق، ثم الخط الزمني والمشاهد")
+        DeepPlusAdviceCard(tr("جاهزية المشاهد", "Scene readiness"),
+            remember(project) { runCatching {
+                deepPlusSceneReadiness(project)
+            }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
+        Spacer(Modifier.height(12.dp))
         val savedTime = remember(project.updatedAt) {
             if (project.updatedAt > 0) SimpleDateFormat("HH:mm:ss", Locale.US)
                 .format(Date(project.updatedAt)) else ""
@@ -4342,6 +4351,50 @@ fun ProjectEditorContent(
       if (section == EditorSection.EXPORT) {
         SectionHeader(Icons.Default.SmartDisplay, tr("التصدير", "Export"),
             "إعدادات الإخراج وإنتاج MP4 وتقرير الجودة")
+        // 5.2 deepening pack: project health + next steps (محمد's code).
+        val deepenReport = remember(project) {
+            runCatching { analyzeProjectDeepen(project) }.getOrNull() }
+        if (deepenReport != null) {
+            DeepHealthCard(report = deepenReport) { issue ->
+                val idx = issue.sceneIndex
+                if (idx != null && issue.section == EditorSection.SCENES) {
+                    openSceneAt(idx)
+                } else {
+                    if (idx != null) project.scenes.getOrNull(idx)?.let {
+                        selectedSceneId = it.id }
+                    onNavigate(issue.section)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            DeepNextStepsCard(
+                steps = remember(project) {
+                    runCatching { deepenNextSteps(project) }
+                        .getOrDefault(emptyList()) }) { step ->
+                val idx = step.sceneIndex
+                if (idx != null && step.section == EditorSection.SCENES) {
+                    openSceneAt(idx)
+                } else {
+                    if (idx != null) project.scenes.getOrNull(idx)?.let {
+                        selectedSceneId = it.id }
+                    onNavigate(step.section)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // 5.2 DeepPlus: export advice by device + publishing list.
+            DeepPlusAdviceCard(
+                tr("نصائح ذكية", "Smart advice"),
+                remember(project) { runCatching {
+                    listOf(deepPlusExportAdvice(project,
+                        readDeviceProfile(context)),
+                        deepPlusVoiceCoverage(project),
+                        deepPlusSubtitleAdvice(project))
+                }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
+            Spacer(Modifier.height(12.dp))
+            DeepPlusChecklistCard(remember(project) { runCatching {
+                deepPlusPublishingChecklist(project)
+            }.getOrDefault(emptyList()) })
+            Spacer(Modifier.height(12.dp))
+        }
         // ---- Export card (stage 9 settings + stage 10 QC) ----
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.4f))) {
@@ -5100,6 +5153,11 @@ fun ProjectEditorContent(
       if (section == EditorSection.AUDIO) {
         SectionHeader(Icons.Default.LibraryMusic, tr("استوديو الصوت", "Audio studio"),
             "الراوي والموسيقى والمستويات والتلاشي والشعار")
+        DeepPlusAdviceCard(tr("نصيحة الصوت", "Voice advice"),
+            remember(project) { runCatching {
+                listOf(deepPlusVoiceCoverage(project))
+            }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
+        Spacer(Modifier.height(12.dp))
         // ---- Audio studio (stage 7) ----
         // 2.1 track summary cards with decorative duration bars.
         val narrationTrackMs by produceState<Long?>(
@@ -5455,6 +5513,11 @@ fun ProjectEditorContent(
       if (section == EditorSection.SUBTITLES) {
         SectionHeader(Icons.Default.Subtitles, tr("استوديو الترجمة", "Subtitle studio"),
             "أسطر SRT والحرق داخل الفيديو والمعاينة")
+        DeepPlusAdviceCard(tr("نصيحة الترجمة", "Subtitle advice"),
+            remember(project) { runCatching {
+                listOf(deepPlusSubtitleAdvice(project))
+            }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
+        Spacer(Modifier.height(12.dp))
         // ---- Subtitles (stage 8) ----
         SubtitleSection(project, onChange,
             onPreview = { onNavigate(EditorSection.PREVIEW) },
@@ -5948,8 +6011,10 @@ fun ProjectEditorContent(
                 .getOrDefault(emptyList()) }
         // 4.1: render scene cards in pages so opening a huge project
         // never composes hundreds of heavy cards at once (OOM/ANR).
-        project.scenes.take(visibleSceneCount)
-            .forEachIndexed { index, scene ->
+        // 5.2 deepening pack: safe paging for huge scene lists.
+        val scenePage = deepenPage(project.scenes,
+            pagesShown = (visibleSceneCount + 29) / 30, pageSize = 30)
+        scenePage.items.forEachIndexed { index, scene ->
           key(index.toString() + "|" + scene.id) {
             SceneCard(index + 1, scene, project,
                 selected = scene.id == selectedSceneId,
@@ -6033,7 +6098,7 @@ fun ProjectEditorContent(
           }
         }
 
-        if (project.scenes.size > visibleSceneCount) {
+        if (scenePage.hasMore) {
             OutlinedButton(onClick = { visibleSceneCount += 30 },
                 modifier = Modifier.fillMaxWidth()
                     .heightIn(min = 52.dp)) {
@@ -6910,6 +6975,24 @@ fun SceneCard(
                     Icon(Icons.Default.AutoAwesome, contentDescription = "توليد برومبتات")
                     Spacer(Modifier.width(6.dp)); Text("توليد برومبتات محليًا")
                 }
+                // 5.2 deepening pack: copy-ready prompt for this scene.
+                OutlinedButton(onClick = {
+                    val clipboard = context.getSystemService(
+                        ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText(
+                        "برومبت المشهد $index",
+                        deepenScenePromptCopy(scene, index - 1,
+                            project.styleLock)))
+                    panelMessage = "نُسخ برومبت المشهد $index جاهزًا للتوليد الخارجي"
+                }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Default.ContentPaste,
+                        contentDescription = "نسخ برومبت المشهد")
+                    Spacer(Modifier.width(6.dp))
+                    Text("نسخ برومبت هذا المشهد")
+                }
+                if (panelMessage.isNotBlank()) Text(panelMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary)
                 OutlinedTextField(scene.notes, { onChange(scene.copy(notes = it)) },
                     label = { Text("ملاحظات الإنتاج") },
                     modifier = Modifier.fillMaxWidth(), minLines = 2)

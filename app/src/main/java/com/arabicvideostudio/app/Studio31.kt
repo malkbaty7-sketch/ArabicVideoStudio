@@ -106,7 +106,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-const val APP_VERSION = "5.1.0"
+const val APP_VERSION = "5.2.0"
 
 /** 4.2: approved brand identity (DESIGN.md) — purple-to-orange play
  *  ribbon from the official 4.1.5 icon; default theme, others kept. */
@@ -1517,6 +1517,20 @@ fun SettingsControlCenter(
                                     .onSurfaceVariant)
                         }
                     }
+                    // 5.2 DeepPlus integrity summary (loaded off UI thread).
+                    val integrityCtx =
+                        androidx.compose.ui.platform.LocalContext.current
+                    val integrity by androidx.compose.runtime.produceState(
+                        "", integrityCtx) {
+                        value = kotlinx.coroutines.withContext(
+                            kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { deepPlusIntegritySummary(
+                                ProjectStore(integrityCtx).load()) }
+                                .getOrDefault("") } }
+                    if (integrity.isNotBlank()) Text(
+                        "سلامة البيانات: $integrity",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     PerformanceSettingsCard()
                     CrossLinkButton(Icons.Default.Help,
                         "دليل الاستخدام (التعريف من جديد)",

@@ -331,6 +331,7 @@ val assistantQuickStarts = listOf(
     "حلقة فضول عن البحر",
     "قصة قصيرة للأطفال",
     "إعلان منتج 20 ثانية",
+    "ما حالة مشروعي؟",
     "ماذا تستطيع أن تفعل؟")
 
 fun assistantTurn(input: String, draft: AssistantDraft,
@@ -748,6 +749,29 @@ fun AssistantHome(
             .putString("chat", serializeChat(next)).apply() }
     }
     fun handle(input: String) {
+        // 5.2 deepening pack: project health brief + next steps in chat.
+        val norm = normalizeAssistantText(input)
+        if (containsAny(norm, "حاله المشروع", "صحه المشروع",
+                "الخطوه التاليه", "ما الناقص", "جاهزيه", "status")) {
+            val target = projects.firstOrNull { it.id == draft.projectId }
+                ?: projects.maxByOrNull { it.updatedAt }
+            val reply = if (target == null)
+                "لا يوجد مشروع بعد. اشرح لي فكرة فيديو وسأبدأ معك."
+            else runCatching {
+                deepenAssistantBrief(target) + "\n\nالخطوات التالية:\n" +
+                    deepenNextSteps(target).take(3)
+                        .joinToString("\n") { "- ${it.title}" }
+            }.getOrDefault("تعذر تحليل المشروع الآن.")
+            val next = messages + ChatMessage(fromUser = true,
+                text = input) + ChatMessage(fromUser = false,
+                text = reply,
+                chips = listOf("أنتج الفيديو الآن", "افتح المحرر المتقدم",
+                    "فيديو جديد"),
+                projectId = target?.id ?: draft.projectId)
+            messages = next.takeLast(100)
+            persistChat(messages)
+            return
+        }
         val turn = assistantTurn(input, draft,
             projects.map { it.id to it.title })
         var nextDraft = turn.draft
