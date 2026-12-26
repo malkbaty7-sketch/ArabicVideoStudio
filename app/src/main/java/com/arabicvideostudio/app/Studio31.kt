@@ -272,11 +272,13 @@ fun contrastRatio42(foreground: Color, background: Color): Double {
 object StudioPalette {
     var tokens by mutableStateOf(tokensFor(studioThemes.first(), true, -1f))
     var animationsEnabled by mutableStateOf(true)
+    var glassEnabled by mutableStateOf(true)
     var largerTouch by mutableStateOf(false)
     var density by mutableStateOf("comfortable") // compact|comfortable|large
     fun apply(settings: AppSettings, dark: Boolean) {
         tokens = tokensFor(themeById(settings.themeId), dark, settings.accentHue)
         animationsEnabled = settings.animations && !settings.reduceMotion
+        glassEnabled = settings.glassEffect
         largerTouch = settings.largerTouch
         density = settings.density
     }
@@ -292,6 +294,12 @@ fun HapticFeedback.performIf(enabled: Boolean, type: HapticFeedbackType) {
 fun studioColorScheme(settings: AppSettings, dark: Boolean): ColorScheme {
     val theme = themeById(settings.themeId)
     val t = tokensFor(theme, dark, settings.accentHue)
+    // Glassmorphism: surfaces turn translucent over the gradient
+    // backdrop (StudioGlass.kt); disabling glass restores opaque fills.
+    val surfaceAlpha = glassSurfaceAlpha(dark, settings.glassEffect)
+    val variantAlpha = glassVariantAlpha(dark, settings.glassEffect)
+    val highAlpha = (variantAlpha + 0.10f).coerceAtMost(1f)
+    val highestAlpha = (variantAlpha + 0.16f).coerceAtMost(1f)
     // 4.2: exact DESIGN.md schemes for the approved brand identity.
     if (t.isBrand) return if (dark) darkColorScheme(
         primary = Color(0xFFA78BFA), onPrimary = Color(0xFF1A1025),
@@ -301,8 +309,14 @@ fun studioColorScheme(settings: AppSettings, dark: Boolean): ColorScheme {
         onSecondaryContainer = Color(0xFFEDEAF6),
         tertiary = Color(0xFFFF8A3D), onTertiary = Color(0xFF1A1025),
         background = Color(0xFF12101F), onBackground = Color(0xFFEDEAF6),
-        surface = Color(0xFF1D1930), onSurface = Color(0xFFEDEAF6),
-        surfaceVariant = Color(0xFF2A2444),
+        surface = Color(0xFF1D1930).copy(alpha = surfaceAlpha),
+        onSurface = Color(0xFFEDEAF6),
+        surfaceVariant = Color(0xFF2A2444).copy(alpha = variantAlpha),
+        surfaceContainerLow = Color(0xFF1D1930).copy(alpha = surfaceAlpha),
+        surfaceContainer = Color(0xFF1D1930).copy(alpha = surfaceAlpha),
+        surfaceContainerHigh = Color(0xFF2A2444).copy(alpha = highAlpha),
+        surfaceContainerHighest = Color(0xFF2A2444)
+            .copy(alpha = highestAlpha),
         onSurfaceVariant = Color(0xFFC9C2DE),
         outline = Color(0xFF8E87A8),
         error = Color(0xFFFFB4AB), errorContainer = Color(0xFF5C2018),
@@ -316,8 +330,14 @@ fun studioColorScheme(settings: AppSettings, dark: Boolean): ColorScheme {
         onSecondaryContainer = Color(0xFF17122B),
         tertiary = Color(0xFF9A3412), onTertiary = Color.White,
         background = Color(0xFFFAF8FF), onBackground = Color(0xFF17122B),
-        surface = Color(0xFFFFFFFF), onSurface = Color(0xFF17122B),
-        surfaceVariant = Color(0xFFEDE9FE),
+        surface = Color(0xFFFFFFFF).copy(alpha = surfaceAlpha),
+        onSurface = Color(0xFF17122B),
+        surfaceVariant = Color(0xFFEDE9FE).copy(alpha = variantAlpha),
+        surfaceContainerLow = Color(0xFFFFFFFF).copy(alpha = surfaceAlpha),
+        surfaceContainer = Color(0xFFFFFFFF).copy(alpha = surfaceAlpha),
+        surfaceContainerHigh = Color(0xFFEDE9FE).copy(alpha = highAlpha),
+        surfaceContainerHighest = Color(0xFFEDE9FE)
+            .copy(alpha = highestAlpha),
         onSurfaceVariant = Color(0xFF4B4560),
         outline = Color(0xFF7A7392),
         error = Color(0xFFBA1A1A), errorContainer = Color(0xFFF9DEDC),
@@ -331,8 +351,15 @@ fun studioColorScheme(settings: AppSettings, dark: Boolean): ColorScheme {
         onSecondaryContainer = theme.ivory,
         tertiary = theme.tertiary, onTertiary = t.charcoal,
         background = theme.ink, onBackground = theme.ivory,
-        surface = theme.surfaceDark, onSurface = theme.ivory,
-        surfaceVariant = theme.surfaceVariantDark,
+        surface = theme.surfaceDark.copy(alpha = surfaceAlpha),
+        onSurface = theme.ivory,
+        surfaceVariant = theme.surfaceVariantDark.copy(alpha = variantAlpha),
+        surfaceContainerLow = theme.surfaceDark.copy(alpha = surfaceAlpha),
+        surfaceContainer = theme.surfaceDark.copy(alpha = surfaceAlpha),
+        surfaceContainerHigh = theme.surfaceVariantDark
+            .copy(alpha = highAlpha),
+        surfaceContainerHighest = theme.surfaceVariantDark
+            .copy(alpha = highestAlpha),
         onSurfaceVariant = theme.sand.copy(alpha = 0.88f),
         outline = theme.bronze.copy(alpha = 0.9f),
         error = Color(0xFFFFB4A2), errorContainer = Color(0xFF5C2018),
@@ -346,8 +373,15 @@ fun studioColorScheme(settings: AppSettings, dark: Boolean): ColorScheme {
         onSecondaryContainer = t.charcoal,
         tertiary = theme.accentDeep, onTertiary = Color.White,
         background = theme.lightBackground, onBackground = Color(0xFF211A10),
-        surface = theme.lightSurface, onSurface = Color(0xFF211A10),
-        surfaceVariant = theme.lightSurfaceVariant,
+        surface = theme.lightSurface.copy(alpha = surfaceAlpha),
+        onSurface = Color(0xFF211A10),
+        surfaceVariant = theme.lightSurfaceVariant.copy(alpha = variantAlpha),
+        surfaceContainerLow = theme.lightSurface.copy(alpha = surfaceAlpha),
+        surfaceContainer = theme.lightSurface.copy(alpha = surfaceAlpha),
+        surfaceContainerHigh = theme.lightSurfaceVariant
+            .copy(alpha = highAlpha),
+        surfaceContainerHighest = theme.lightSurfaceVariant
+            .copy(alpha = highestAlpha),
         onSurfaceVariant = Color(0xFF55483A),
         outline = theme.accentDeep.copy(alpha = 0.65f),
         error = Color(0xFFB3261E), errorContainer = Color(0xFFF9DEDC),
@@ -392,6 +426,9 @@ data class AppSettings(
     val fontScale: Float = 1f,
     val density: String = "comfortable", // compact|comfortable|large
     val animations: Boolean = true,
+    // Modern glassmorphism: translucent frosted surfaces over a soft
+    // gradient backdrop on every display screen (StudioGlass.kt).
+    val glassEffect: Boolean = true,
     // Production defaults (new projects)
     val defaultPlatform: String = "YouTube 16:9",
     val defaultResolution: String = "1080",
@@ -486,11 +523,12 @@ fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
 fun serializeSettings(s: AppSettings): String {
     val n = normalizeSettings(s)
     return JSONObject()
-        .put("app", "arabic-video-studio-settings").put("version", 43)
+        .put("app", "arabic-video-studio-settings").put("version", 44)
         .put("language", n.language)
         .put("themeId", n.themeId).put("accentHue", n.accentHue.toDouble())
         .put("fontScale", n.fontScale.toDouble()).put("density", n.density)
         .put("animations", n.animations)
+        .put("glassEffect", n.glassEffect)
         .put("defaultPlatform", n.defaultPlatform)
         .put("defaultResolution", n.defaultResolution)
         .put("defaultFps", n.defaultFps)
@@ -554,6 +592,7 @@ fun parseSettings(json: String?): AppSettings? {
         fontScale = o.optDouble("fontScale", 1.0).toFloat(),
         density = o.optString("density", d.density),
         animations = o.optBoolean("animations", d.animations),
+        glassEffect = o.optBoolean("glassEffect", d.glassEffect),
         defaultPlatform = o.optString("defaultPlatform", d.defaultPlatform),
         defaultResolution = o.optString("defaultResolution", d.defaultResolution),
         defaultFps = o.optInt("defaultFps", d.defaultFps),
@@ -629,7 +668,7 @@ val settingsSections: List<Pair<String, String>> = listOf(
     "about" to "حول ودليل ونقل الإعدادات")
 
 private val settingsKeywords: Map<String, String> = mapOf(
-    "appearance" to "ثيم لون ألوان خط كثافة حركة مظهر داكن فاتح",
+    "appearance" to "ثيم لون ألوان خط كثافة حركة مظهر داكن فاتح زجاجي شفاف شفافة ضبابي زجاج عصري",
     "production" to "منصة دقة إطارات معدل بت وضع إنتاج يوتيوب شورتس",
     "audio" to "صوت راوٍ موسيقى تلاشي خفض aac مستوى صوت شخصية طبقة سرعة معادل",
     "subtitles" to "ترجمة حرق موضع حجم لون أسلوب هورموزي",
@@ -655,7 +694,7 @@ fun resetSettingsSection(s: AppSettings, sectionId: String): AppSettings {
     return when (sectionId) {
         "appearance" -> s.copy(themeId = d.themeId, accentHue = d.accentHue,
             fontScale = d.fontScale, density = d.density,
-            animations = d.animations)
+            animations = d.animations, glassEffect = d.glassEffect)
         "production" -> s.copy(defaultPlatform = d.defaultPlatform,
             defaultResolution = d.defaultResolution, defaultFps = d.defaultFps,
             defaultBitrateMbps = d.defaultBitrateMbps,
@@ -765,10 +804,8 @@ private fun SettingsSectionCard(
     expanded: Boolean, onToggle: () -> Unit, onReset: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.35f)),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface)) {
+    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        highlighted = expanded) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically,
@@ -843,11 +880,14 @@ private fun ThemePreviewCard(settings: AppSettings, dark: Boolean) {
     val theme = themeById(settings.themeId)
     val t = tokensFor(theme, dark, settings.accentHue)
     val bg = if (dark) theme.ink else theme.lightBackground
-    val surface = if (dark) theme.surfaceDark else theme.lightSurface
+    val surface = (if (dark) theme.surfaceDark else theme.lightSurface)
+        .copy(alpha = glassSurfaceAlpha(dark, settings.glassEffect))
     val onBg = if (dark) theme.ivory
         else if (t.isBrand) Color(0xFF17122B) else Color(0xFF211A10)
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-        .background(bg)
+        .background(Brush.verticalGradient(listOf(bg,
+            glassBlendOver(t.accentDeep, bg,
+                if (settings.glassEffect) 0.35f else 0f))))
         .border(1.5.dp, t.accent.copy(alpha = 0.7f),
             RoundedCornerShape(24.dp))
         .padding(14.dp)) {
@@ -1127,6 +1167,11 @@ fun SettingsControlCenter(
                         "حركات التنقل والضغط في الواجهة",
                         settings.animations) {
                         update(settings.copy(animations = it)) }
+                    SettingsSwitchRow("المظهر الزجاجي العصري",
+                        "أسطح شفافة متدرجة فوق خلفية ملوّنة ناعمة في كل الشاشات: " +
+                            "الرئيسية والمحرر والمساعد والإعدادات",
+                        settings.glassEffect) {
+                        update(settings.copy(glassEffect = it)) }
                 }
 
                 if (sectionVisible("production")) SettingsSectionCard(

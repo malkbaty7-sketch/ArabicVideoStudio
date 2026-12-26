@@ -2460,13 +2460,10 @@ fun studioBorder(highlighted: Boolean = false): BorderStroke =
 @Composable
 fun StudioCard(modifier: Modifier = Modifier, highlighted: Boolean = false,
                content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth(), shape = StudioCardShape,
-        border = studioBorder(highlighted),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = if (highlighted) 14.dp else 10.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-                .copy(alpha = 0.94f))) {
+    // Glassmorphism pass: frosted translucent panel (StudioGlass.kt)
+    // over the gradient backdrop; opaque flat fill when glass is off.
+    Box(modifier.fillMaxWidth()
+        .glassPanel(shape = StudioCardShape, highlighted = highlighted)) {
         Column(Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content)
@@ -2786,8 +2783,15 @@ fun StudioApp() {
             if (appSettings.language == "en") LayoutDirection.Ltr
             else LayoutDirection.Rtl) {
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHost) },
+            // Transparent shell: the glass gradient backdrop (below)
+            // shows through every display screen.
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHost) { data ->
+                Snackbar(snackbarData = data,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        .copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = RoundedCornerShape(18.dp)) } },
             bottomBar = {
                 // 3.0 floating pill navigation (same routing callbacks).
                 if (selected != null) FloatingSectionNav(section) {
@@ -2797,7 +2801,9 @@ fun StudioApp() {
               Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
+                        containerColor = MaterialTheme.colorScheme.background
+                            .copy(alpha = glassTopBarAlpha(
+                                StudioPalette.glassEnabled)),
                         titleContentColor = MaterialTheme.colorScheme.onBackground),
                     title = { Text(if (selected == null) tr("استوديو الفيديو العربي", "Arabic Video Studio") else selected.title,
                         fontWeight = FontWeight.Bold, maxLines = 1,
@@ -2836,7 +2842,7 @@ fun StudioApp() {
             floatingActionButton = {
                 if (selected == null && showAdvancedHome) FloatingActionButton(
                     onClick = { showNew = true },
-                    containerColor = StudioGoldBright,
+                    containerColor = StudioGoldBright.copy(alpha = 0.92f),
                     contentColor = StudioCharcoal,
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.size(62.dp)
@@ -2846,6 +2852,11 @@ fun StudioApp() {
                 }
             }
         ) { padding ->
+          // Frosted-glass backdrop behind every display screen
+          // (assistant home, dashboard, editor sections, preview).
+          Box(Modifier.fillMaxSize()) {
+            GlassBackdrop(Modifier.matchParentSize(), dark = useDark)
+            Box(Modifier.fillMaxSize()) {
             if (selected == null && !showAdvancedHome) {
                 // 5.0 assistant-first single interface.
                 AssistantHome(
@@ -2932,6 +2943,8 @@ fun StudioApp() {
                     }
                 )
             }
+            }
+          }
         }
 
         if (showNew) NewProjectDialog(

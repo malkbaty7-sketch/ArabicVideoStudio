@@ -375,10 +375,12 @@ fun FloatingSectionNav(section: EditorSection,
     Box(Modifier.fillMaxWidth()
         .padding(horizontal = 14.dp, vertical = 10.dp)) {
         Surface(shape = RoundedCornerShape(navPillCornerDp().dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            color = MaterialTheme.colorScheme.surface.copy(
+                alpha = if (StudioPalette.glassEnabled) 0.80f else 1f),
             border = androidx.compose.foundation.BorderStroke(1.dp,
-                StudioGold.copy(alpha = 0.45f)),
-            shadowElevation = 10.dp,
+                StudioGold.copy(alpha = if (StudioPalette.glassEnabled)
+                    0.60f else 0.45f)),
+            shadowElevation = 14.dp,
             modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
