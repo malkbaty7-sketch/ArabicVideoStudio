@@ -7847,18 +7847,39 @@ fun startLocalMp4Export(
     onFailure: (String) -> Unit
 ): Transformer? {
     return try {
-        val usableScenes = project.scenes.mapNotNull { scene ->
-            sceneMediaChoice(context, scene)?.let { choice -> scene to choice }
+        // Export-start speedup: probe each scene's media choice and
+        // decode its motion effects in parallel (bounded by device
+        // cores) instead of sequentially on the service main thread.
+        // Submission order is preserved, so output order is unchanged.
+        val prepPool = java.util.concurrent.Executors.newFixedThreadPool(
+            boundedWorkers(Runtime.getRuntime().availableProcessors(), 4))
+        val prepared = try {
+            val futures = project.scenes.map { scene ->
+                prepPool.submit(java.util.concurrent.Callable {
+                    val choice = sceneMediaChoice(context, scene)
+                    val effects = if (choice == "image")
+                        motionEffectsForScene38(context, scene,
+                            scene.duration.coerceIn(1, 600) * 1000L)
+                    else emptyList<androidx.media3.common.Effect>()
+                    Triple(scene, choice, effects)
+                })
+            }
+            futures.map { it.get() }
+        } finally {
+            prepPool.shutdown()
+        }
+        val usableScenes = prepared.mapNotNull { (scene, choice, effects) ->
+            choice?.let { Triple(scene, it, effects) }
         }
         if (usableScenes.isEmpty()) {
             onFailure("أرفق صورة أو فيديو قابلًا للقراءة واحدًا على الأقل.")
             return null
         }
-        val totalDurationMs = usableScenes.sumOf { (scene, _) ->
+        val totalDurationMs = usableScenes.sumOf { (scene, _, _) ->
             scene.duration.coerceIn(1, 600) * 1000L
         }
 
-        val videoItems = usableScenes.mapIndexed { index, (scene, choice) ->
+        val videoItems = usableScenes.mapIndexed { index, (scene, choice, preMotion) ->
             val durationMs = scene.duration.coerceIn(1, 600) * 1000L
             val item = if (choice == "video") {
                 // 2.0: real trim — start offset + scene duration window.
@@ -7893,8 +7914,7 @@ fun startLocalMp4Export(
             }
             if (choice == "image") {
                 focusEffect(scene)?.let { videoEffects += it }
-                videoEffects += motionEffectsForScene38(
-                    context, scene, durationMs)
+                videoEffects += preMotion
             }
             val fadeIn = scene.transition == "fade"
             val nextScene = usableScenes.getOrNull(index + 1)?.first
@@ -8265,8 +8285,9 @@ class ExportService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        // 2.4: warm media caches before encoding (parallel-safe).
-        Thread { runCatching { warmMediaCaches(applicationContext, project) } }.start()
+        // Media caches are warmed from the editor at export start
+        // (beginExport); warming again here only contended IO with
+        // the encoder startup, so the duplicate pass was removed.
         fun attempt(target: VideoProject, retried720: Boolean) {
             ExportState.transformer = startLocalMp4Export(
                 applicationContext, target,
@@ -8286,21 +8307,26 @@ class ExportService : Service() {
                 },
                 onComplete = { path ->
                     // 2.4 render cache for unchanged-input reuse.
-                    runCatching {
-                        val sizes = (target.scenes.flatMap {
-                            listOf(it.imageUri, it.videoUri) } +
-                            listOf(target.narrationAudioUri,
-                                target.musicAudioUri)).map {
-                            if (it.isBlank()) 0L
-                            else uriSizeBytes(applicationContext, it) }
-                        RenderCacheStore(applicationContext).save(
-                            target.id,
-                            renderInputHash(project, sizes), path)
-                    }
-                    ExportState.resultPath = path
-                    ExportState.progress = 100
-                    finish()
-                    runCatching { postCompletionNotification() }
+                    // Probing every media size must not freeze the
+                    // service main thread at completion, so the whole
+                    // finish sequence runs on a background thread.
+                    Thread {
+                        runCatching {
+                            val sizes = (target.scenes.flatMap {
+                                listOf(it.imageUri, it.videoUri) } +
+                                listOf(target.narrationAudioUri,
+                                    target.musicAudioUri)).map {
+                                if (it.isBlank()) 0L
+                                else uriSizeBytes(applicationContext, it) }
+                            RenderCacheStore(applicationContext).save(
+                                target.id,
+                                renderInputHash(project, sizes), path)
+                        }
+                        ExportState.resultPath = path
+                        ExportState.progress = 100
+                        finish()
+                        runCatching { postCompletionNotification() }
+                    }.start()
                 },
                 onFailure = { message ->
                     // 2.4: one automatic 720p retry on encoder failure

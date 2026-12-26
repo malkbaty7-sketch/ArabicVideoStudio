@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -499,6 +500,17 @@ private fun centerCropBitmap(source: Bitmap, fraction: Float): Bitmap {
     return Bitmap.createBitmap(source, left, top, width, height)
 }
 
+// Export-start speedup: decoded+cropped parallax foregrounds are
+// reused across scenes/exports instead of re-decoding per scene.
+object ParallaxBitmapCache {
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            value.byteCount
+    }
+    fun get(uri: String): Bitmap? = cache.get(uri)
+    fun put(uri: String, bitmap: Bitmap) { cache.put(uri, bitmap) }
+}
+
 /**
  * All 3.8 video effects for an image scene, in pipeline order:
  * camera matrix, simulated parallax foreground, atmosphere. Returns an
@@ -515,17 +527,17 @@ fun motionEffectsForScene38(
     val wantsParallax = scene.motionParallax > 0.01f ||
         scene.motion == "parallax"
     if (wantsParallax && scene.imageUri.isNotBlank()) {
-        val decoded = runCatching {
-            decodeDownsampled(context, scene.imageUri, 720)
-        }.getOrNull()
-        if (decoded != null) {
-            val foreground = runCatching {
+        val foreground = ParallaxBitmapCache.get(scene.imageUri)
+            ?: runCatching {
+                val decoded = decodeDownsampled(
+                    context, scene.imageUri, 720)
+                    ?: return@runCatching null
                 centerCropBitmap(decoded, 0.72f)
-            }.getOrNull()
-            if (foreground != null) {
-                overlays += ParallaxForegroundOverlay38(
-                    foreground, scene, durationMs)
-            }
+            }.getOrNull()?.also {
+                ParallaxBitmapCache.put(scene.imageUri, it) }
+        if (foreground != null) {
+            overlays += ParallaxForegroundOverlay38(
+                foreground, scene, durationMs)
         }
     }
     val atmosphere = normalizeMotionAtmosphere(scene.motionAtmosphere)
