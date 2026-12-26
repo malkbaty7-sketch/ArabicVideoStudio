@@ -122,8 +122,8 @@ fun GlobalSkyline41(modifier: androidx.compose.ui.Modifier =
         androidx.compose.ui.Modifier) {
     androidx.compose.foundation.Canvas(modifier) {
         val w = size.width; val h = size.height
-        val gold = androidx.compose.ui.graphics.Color(0xFFD8A94E)
-        val dim = androidx.compose.ui.graphics.Color(0xFF8A6A2F)
+        val gold = StudioGoldBright
+        val dim = StudioBronze
         // rising sun
         drawCircle(gold.copy(alpha = 0.85f), radius = h * 0.16f,
             center = androidx.compose.ui.geometry.Offset(w * 0.82f, h * 0.30f))

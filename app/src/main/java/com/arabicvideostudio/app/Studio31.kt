@@ -3,7 +3,7 @@ package com.arabicvideostudio.app
 // ---------------------------------------------------------------------------
 // 3.1 — themes, colours and a settings control centre.
 //
-// Six complete themes (dark + light each), an accent colour picker
+// Seven complete themes (dark + light each; 4.2 brand default), accent picker
 // (swatches + custom hue), and one AppSettings model that the user fully
 // owns: every value is persisted locally, applied instantly app-wide via
 // the live StudioPalette tokens, exportable/importable as JSON, and wired
@@ -106,7 +106,13 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-const val APP_VERSION = "4.1.5"
+const val APP_VERSION = "4.2.0"
+
+/** 4.2: approved brand identity (DESIGN.md) — purple-to-orange play
+ *  ribbon from the official 4.1.5 icon; default theme, others kept. */
+const val BRAND_THEME_ID = "studio_ribbon"
+val BrandGradientStart = Color(0xFF7C3AED)
+val BrandGradientEnd = Color(0xFFFF8A3D)
 
 // --- Themes -----------------------------------------------------------------
 
@@ -121,6 +127,17 @@ data class StudioThemeDef(
 )
 
 val studioThemes: List<StudioThemeDef> = listOf(
+    // 4.2 default identity, exact DESIGN.md tokens: accent is the
+    // readable dark-mode primary, bright is the orange ribbon end,
+    // deep is the purple ribbon start; surfaces/text per DESIGN.md.
+    StudioThemeDef(
+        BRAND_THEME_ID, "شريط الاستوديو",
+        "الهوية الرسمية: شريط تشغيل بنفسجي إلى برتقالي على داكن سينمائي",
+        Color(0xFFA78BFA), Color(0xFFFF8A3D), Color(0xFF7C3AED),
+        Color(0xFF12101F), Color(0xFF1D1930), Color(0xFF2A2444),
+        Color(0xFFEDEAF6), Color(0xFFC9C2DE), Color(0xFF8E87A8),
+        Color(0xFFFAF8FF), Color(0xFFFFFFFF), Color(0xFFEDE9FE),
+        Color(0xFFFF8A3D)),
     StudioThemeDef(
         "yemeni_gold", "سينمائي يمني ذهبي", "هوية الاستوديو الأصلية: فحمي وذهبي عتيق",
         Color(0xFFD9A441), Color(0xFFF2C14E), Color(0xFF8A5A12),
@@ -206,7 +223,10 @@ fun accentFamilyForHue(hue: Float): List<Color> = listOf(
 data class StudioTokens(
     val accent: Color, val accentBright: Color, val accentDeep: Color,
     val accentPale: Color, val ink: Color, val ivory: Color,
-    val sand: Color, val bronze: Color, val charcoal: Color)
+    val sand: Color, val bronze: Color, val charcoal: Color,
+    // 4.2 brand gradient (purple -> orange) + readable text on it.
+    val gradientStart: Color, val gradientEnd: Color,
+    val onGradient: Color, val isBrand: Boolean)
 
 fun tokensFor(theme: StudioThemeDef, dark: Boolean, accentHue: Float): StudioTokens {
     val family = if (accentHue >= 0f) accentFamilyForHue(accentHue)
@@ -214,13 +234,38 @@ fun tokensFor(theme: StudioThemeDef, dark: Boolean, accentHue: Float): StudioTok
             hueToColor(42f, 0.35f, 1f).let {
                 if (theme.id == "yemeni_gold") Color(0xFFFFE3A3)
                 else theme.accentBright.copy(alpha = 0.85f) })
+    val brand = theme.id == BRAND_THEME_ID && accentHue < 0f
     return StudioTokens(
         accent = family[0], accentBright = family[1],
-        accentDeep = family[2], accentPale = family[3],
+        accentDeep = family[2],
+        accentPale = if (brand) Color(0xFFEDE9FE) else family[3],
         ink = if (dark) theme.ink else theme.lightBackground,
-        ivory = if (dark) theme.ivory else Color(0xFF211A10),
+        ivory = if (dark) theme.ivory
+            else if (brand) Color(0xFF17122B) else Color(0xFF211A10),
         sand = theme.sand, bronze = theme.bronze,
-        charcoal = Color(0xFF12100D))
+        charcoal = if (brand) Color(0xFF1A1025) else Color(0xFF12100D),
+        gradientStart = if (brand) BrandGradientStart else family[2],
+        gradientEnd = if (brand) BrandGradientEnd else family[1],
+        onGradient = if (brand) Color.White else Color(0xFF12100D),
+        isBrand = brand)
+}
+
+/** WCAG relative luminance (pure, unit-tested in 4.2). */
+fun relativeLuminance42(color: Color): Double {
+    fun channel(c: Float): Double {
+        val v = c.toDouble()
+        return if (v <= 0.03928) v / 12.92
+            else Math.pow((v + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) +
+        0.0722 * channel(color.blue)
+}
+
+/** WCAG contrast ratio 1..21 (pure, unit-tested in 4.2). */
+fun contrastRatio42(foreground: Color, background: Color): Double {
+    val a = relativeLuminance42(foreground)
+    val b = relativeLuminance42(background)
+    return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
 }
 
 /** Global live palette + UX switches read during composition. */
@@ -247,6 +292,36 @@ fun HapticFeedback.performIf(enabled: Boolean, type: HapticFeedbackType) {
 fun studioColorScheme(settings: AppSettings, dark: Boolean): ColorScheme {
     val theme = themeById(settings.themeId)
     val t = tokensFor(theme, dark, settings.accentHue)
+    // 4.2: exact DESIGN.md schemes for the approved brand identity.
+    if (t.isBrand) return if (dark) darkColorScheme(
+        primary = Color(0xFFA78BFA), onPrimary = Color(0xFF1A1025),
+        primaryContainer = Color(0xFF7C3AED), onPrimaryContainer = Color.White,
+        secondary = Color(0xFFFF8A3D), onSecondary = Color(0xFF1A1025),
+        secondaryContainer = Color(0xFF2A2444),
+        onSecondaryContainer = Color(0xFFEDEAF6),
+        tertiary = Color(0xFFFF8A3D), onTertiary = Color(0xFF1A1025),
+        background = Color(0xFF12101F), onBackground = Color(0xFFEDEAF6),
+        surface = Color(0xFF1D1930), onSurface = Color(0xFFEDEAF6),
+        surfaceVariant = Color(0xFF2A2444),
+        onSurfaceVariant = Color(0xFFC9C2DE),
+        outline = Color(0xFF8E87A8),
+        error = Color(0xFFFFB4AB), errorContainer = Color(0xFF5C2018),
+        onErrorContainer = Color(0xFFFFDAD2)
+    ) else lightColorScheme(
+        primary = Color(0xFF6D28D9), onPrimary = Color.White,
+        primaryContainer = Color(0xFFEDE9FE),
+        onPrimaryContainer = Color(0xFF17122B),
+        secondary = Color(0xFF9A3412), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFEDE9FE),
+        onSecondaryContainer = Color(0xFF17122B),
+        tertiary = Color(0xFF9A3412), onTertiary = Color.White,
+        background = Color(0xFFFAF8FF), onBackground = Color(0xFF17122B),
+        surface = Color(0xFFFFFFFF), onSurface = Color(0xFF17122B),
+        surfaceVariant = Color(0xFFEDE9FE),
+        onSurfaceVariant = Color(0xFF4B4560),
+        outline = Color(0xFF7A7392),
+        error = Color(0xFFBA1A1A), errorContainer = Color(0xFFF9DEDC),
+        onErrorContainer = Color(0xFF410E0B))
     return if (dark) darkColorScheme(
         primary = t.accentBright, onPrimary = t.charcoal,
         primaryContainer = t.accentDeep.copy(alpha = 0.55f),
@@ -279,22 +354,26 @@ fun studioColorScheme(settings: AppSettings, dark: Boolean): ColorScheme {
         onErrorContainer = Color(0xFF410E0B))
 }
 
-/** Typography scaled by the user's font-size setting. */
+/** Typography scaled by the user's font-size setting.
+ *  4.2: DESIGN.md Arabic scale (generous line heights); system sans
+ *  fallback — no font is downloaded, the app stays fully local. */
 fun studioTypography(fontScale: Float): Typography {
     val s = fontScale.coerceIn(0.85f, 1.3f)
     return Typography(
-        headlineSmall = TextStyle(fontSize = (26f * s).sp,
-            lineHeight = (34f * s).sp, fontWeight = FontWeight.Bold),
+        headlineSmall = TextStyle(fontSize = (28f * s).sp,
+            lineHeight = (38f * s).sp, fontWeight = FontWeight.Bold),
         titleLarge = TextStyle(fontSize = (22f * s).sp,
-            lineHeight = (29f * s).sp, fontWeight = FontWeight.Bold),
+            lineHeight = (32f * s).sp, fontWeight = FontWeight.Bold),
         titleMedium = TextStyle(fontSize = (17f * s).sp,
-            lineHeight = (24f * s).sp, fontWeight = FontWeight.SemiBold),
+            lineHeight = (26f * s).sp, fontWeight = FontWeight.SemiBold),
         bodyMedium = TextStyle(fontSize = (15f * s).sp,
-            lineHeight = (23f * s).sp),
+            lineHeight = (25f * s).sp),
         bodySmall = TextStyle(fontSize = (13f * s).sp,
-            lineHeight = (19f * s).sp),
-        labelSmall = TextStyle(fontSize = (11f * s).sp,
-            lineHeight = (15f * s).sp, fontWeight = FontWeight.SemiBold))
+            lineHeight = (20f * s).sp),
+        labelMedium = TextStyle(fontSize = (13f * s).sp,
+            lineHeight = (20f * s).sp, fontWeight = FontWeight.SemiBold),
+        labelSmall = TextStyle(fontSize = (12f * s).sp,
+            lineHeight = (19f * s).sp, fontWeight = FontWeight.SemiBold))
 }
 
 // --- App settings model -----------------------------------------------------
@@ -308,7 +387,7 @@ data class AppSettings(
     // 4.1 global UI language: ar (RTL) | en (LTR)
     val language: String = "ar",
     // Appearance
-    val themeId: String = "yemeni_gold",
+    val themeId: String = BRAND_THEME_ID, // 4.2 approved identity default
     val accentHue: Float = -1f,          // -1 = theme accent
     val fontScale: Float = 1f,
     val density: String = "comfortable", // compact|comfortable|large
@@ -407,7 +486,7 @@ fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
 fun serializeSettings(s: AppSettings): String {
     val n = normalizeSettings(s)
     return JSONObject()
-        .put("app", "arabic-video-studio-settings").put("version", 41)
+        .put("app", "arabic-video-studio-settings").put("version", 42)
         .put("language", n.language)
         .put("themeId", n.themeId).put("accentHue", n.accentHue.toDouble())
         .put("fontScale", n.fontScale.toDouble()).put("density", n.density)
@@ -458,7 +537,11 @@ fun parseSettings(json: String?): AppSettings? {
     val d = AppSettings()
     return normalizeSettings(AppSettings(
         language = o.optString("language", d.language),
-        themeId = o.optString("themeId", d.themeId),
+        // 4.2 visual migration only: pre-4.2 settings on the old gold
+        // default move to the approved identity; gold stays selectable.
+        themeId = o.optString("themeId", d.themeId).let { saved ->
+            if (o.optInt("version", 0) < 42 && saved == "yemeni_gold")
+                BRAND_THEME_ID else saved },
         accentHue = o.optDouble("accentHue", -1.0).toFloat(),
         fontScale = o.optDouble("fontScale", 1.0).toFloat(),
         density = o.optString("density", d.density),
@@ -753,7 +836,8 @@ private fun ThemePreviewCard(settings: AppSettings, dark: Boolean) {
     val t = tokensFor(theme, dark, settings.accentHue)
     val bg = if (dark) theme.ink else theme.lightBackground
     val surface = if (dark) theme.surfaceDark else theme.lightSurface
-    val onBg = if (dark) theme.ivory else Color(0xFF211A10)
+    val onBg = if (dark) theme.ivory
+        else if (t.isBrand) Color(0xFF17122B) else Color(0xFF211A10)
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
         .background(bg)
         .border(1.5.dp, t.accent.copy(alpha = 0.7f),
@@ -764,12 +848,11 @@ private fun ThemePreviewCard(settings: AppSettings, dark: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
                     .background(Brush.linearGradient(
-                        listOf(t.accentPale, t.accentBright,
-                            t.accent, t.accentDeep))),
+                        listOf(t.gradientStart, t.gradientEnd))),
                     contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Movie,
                         contentDescription = "معاينة الثيم",
-                        tint = t.charcoal, modifier = Modifier.size(24.dp))
+                        tint = t.onGradient, modifier = Modifier.size(24.dp))
                 }
                 Column {
                     Text(theme.label, color = onBg,
@@ -796,10 +879,9 @@ private fun ThemePreviewCard(settings: AppSettings, dark: Boolean) {
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(Brush.linearGradient(
-                    listOf(t.accentPale, t.accentBright,
-                        t.accent, t.accentDeep))),
+                    listOf(t.gradientStart, t.gradientEnd))),
                 contentAlignment = Alignment.Center) {
-                Text("⬆ إنتاج MP4", color = t.charcoal,
+                Text("⬆ إنتاج MP4", color = t.onGradient,
                     fontWeight = FontWeight.Bold)
             }
             Row(Modifier.fillMaxWidth()

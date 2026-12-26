@@ -1513,10 +1513,16 @@ val StudioGold: Color get() = StudioPalette.tokens.accent
 val StudioGoldBright: Color get() = StudioPalette.tokens.accentBright
 val StudioGoldDeep: Color get() = StudioPalette.tokens.accentDeep
 val StudioCharcoal: Color get() = StudioPalette.tokens.charcoal
+// 4.2 approved brand gradient tokens (purple -> orange by default).
+val StudioGradientStart: Color get() = StudioPalette.tokens.gradientStart
+val StudioGradientEnd: Color get() = StudioPalette.tokens.gradientEnd
+val StudioOnGradient: Color get() = StudioPalette.tokens.onGradient
 
 @Composable
-fun goldBrush(): Brush = Brush.linearGradient(
-    listOf(StudioGoldBright, StudioGold, StudioGoldDeep))
+fun goldBrush(): Brush = if (StudioPalette.tokens.isBrand)
+    Brush.linearGradient(listOf(StudioGradientStart, StudioGradientEnd))
+    else Brush.linearGradient(
+        listOf(StudioGoldBright, StudioGold, StudioGoldDeep))
 
 /** Small metadata pill used on project/scene cards. */
 @Composable
@@ -2355,8 +2361,8 @@ fun EmptyState(icon: ImageVector, title: String, body: String,
 // one dialog title, one editor context header. Incremental extraction:
 // existing screens keep their layout, new/shared pieces use these.
 // ---------------------------------------------------------------------------
-val StudioCardShape = RoundedCornerShape(24.dp)
-val StudioInnerShape = RoundedCornerShape(18.dp)
+val StudioCardShape = RoundedCornerShape(22.dp) // DESIGN.md lg
+val StudioInnerShape = RoundedCornerShape(16.dp) // DESIGN.md md
 
 @Composable
 fun studioBorder(highlighted: Boolean = false): BorderStroke =
@@ -2672,10 +2678,12 @@ fun StudioApp() {
     MaterialTheme(
         colorScheme = studioColorScheme(appSettings, useDark),
         typography = studioTypography(appSettings.fontScale),
+        // 4.2 DESIGN.md radii: sm 10 / md 16 / lg 22 / xl 28.
         shapes = Shapes(
-            small = RoundedCornerShape(14.dp),
-            medium = RoundedCornerShape(22.dp),
-            large = RoundedCornerShape(30.dp))
+            small = RoundedCornerShape(10.dp),
+            medium = RoundedCornerShape(16.dp),
+            large = RoundedCornerShape(22.dp),
+            extraLarge = RoundedCornerShape(28.dp))
     ) {
       CompositionLocalProvider(LocalLayoutDirection provides
             if (appSettings.language == "en") LayoutDirection.Ltr
@@ -2951,7 +2959,7 @@ fun Dashboard(
                         Text(tr("مساحة إنتاجك", "Your production space"),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFF5EAD9))
+                            color = Color(0xFFEDEAF6))
                         Text(tr("استوديو سينمائي عربي على هاتفك", "A cinematic video studio on your phone"),
                             style = MaterialTheme.typography.bodySmall,
                             color = StudioGoldBright)
@@ -2960,7 +2968,7 @@ fun Dashboard(
                 Text("خطّط، اكتب، قسّم المشاهد، ثم صدّر فيديو MP4 " +
                     "من هاتفك دون خادم ودون إنفاق.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFE8DCC3))
+                    color = Color(0xFFC9C2DE))
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetaChip("${projects.size} مشروع", Icons.Default.VideoLibrary)
@@ -3339,7 +3347,7 @@ fun ProjectThumbnail(project: VideoProject) {
     } else {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
             .background(Brush.linearGradient(listOf(
-                Color(0xFF3A2A12), StudioCharcoal)))
+                StudioGradientStart.copy(alpha = 0.55f), StudioCharcoal)))
             .border(1.dp, StudioGold.copy(alpha = 0.45f),
                 RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center) {
@@ -3374,7 +3382,7 @@ fun SceneThumbnail(scene: Scene) {
     val bmp = bitmap
     Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
         .background(Brush.linearGradient(listOf(
-            Color(0xFF3A2A12), StudioCharcoal)))
+            StudioGradientStart.copy(alpha = 0.55f), StudioCharcoal)))
         .border(1.dp, StudioGold.copy(alpha = 0.45f),
             RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center) {
@@ -4241,11 +4249,12 @@ fun ProjectEditor(
                     if (progress != null) {
                         LinearProgressIndicator(
                             progress = { progress / 100f },
-                            modifier = Modifier.fillMaxWidth().height(10.dp)
-                                .clip(RoundedCornerShape(50)),
-                            color = StudioGold,
+                            // 4.2 brand progress (orange ribbon end).
+                            color = StudioGradientEnd,
                             trackColor = MaterialTheme.colorScheme
-                                .surfaceVariant)
+                                .surfaceVariant,
+                            modifier = Modifier.fillMaxWidth().height(10.dp)
+                                .clip(RoundedCornerShape(50)))
                         val elapsedMs =
                             System.currentTimeMillis() - exportStartedMs
                         val speedFactor = renderSpeedFactor(elapsedMs,

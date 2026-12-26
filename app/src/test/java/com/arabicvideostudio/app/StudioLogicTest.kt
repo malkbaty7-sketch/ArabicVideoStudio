@@ -1382,9 +1382,12 @@ class StudioLogicTest {
 
     @Test
     fun themesSixCompleteAndUnique() {
-        assertEquals(6, studioThemes.size)
-        assertEquals(6, studioThemes.map { it.id }.distinct().size)
-        assertEquals("yemeni_gold", themeById("unknown").id)
+        // 4.2: approved brand identity added first; six prior kept.
+        assertEquals(7, studioThemes.size)
+        assertEquals(7, studioThemes.map { it.id }.distinct().size)
+        assertEquals(BRAND_THEME_ID, studioThemes.first().id)
+        assertEquals(BRAND_THEME_ID, themeById("unknown").id)
+        assertEquals("yemeni_gold", themeById("yemeni_gold").id)
         studioThemes.forEach { theme ->
             assertTrue(theme.label.isNotBlank())
             // Dark and light surfaces must actually differ.
@@ -1417,7 +1420,7 @@ class StudioLogicTest {
     @Test
     fun settingsDefaultsMatchPre31Behaviour() {
         val d = AppSettings()
-        assertEquals("yemeni_gold", d.themeId)
+        assertEquals(BRAND_THEME_ID, d.themeId)
         assertEquals(-1f, d.accentHue, 0.001f)
         assertEquals("1080", d.defaultResolution)
         assertEquals(30, d.defaultFps)
@@ -1459,7 +1462,7 @@ class StudioLogicTest {
             defaultFps = 99, defaultSceneMotion = "spin",
             defaultAudioBitrateKbps = 200, backupIntervalDays = 0,
             exportHistoryLimit = 9999))
-        assertEquals("yemeni_gold", n.themeId)
+        assertEquals(BRAND_THEME_ID, n.themeId)
         assertEquals(40f, n.accentHue, 0.001f)
         assertEquals(1.3f, n.fontScale, 0.001f)
         assertEquals("comfortable", n.density)
@@ -1475,7 +1478,7 @@ class StudioLogicTest {
         val custom = AppSettings(themeId = "night_blue",
             defaultFps = 24, haptics = false)
         val resetAppearance = resetSettingsSection(custom, "appearance")
-        assertEquals("yemeni_gold", resetAppearance.themeId)
+        assertEquals(BRAND_THEME_ID, resetAppearance.themeId)
         assertEquals(24, resetAppearance.defaultFps)
         assertFalse(resetAppearance.haptics)
         assertEquals(AppSettings(), resetSettingsSection(custom, "all"))
@@ -2421,7 +2424,7 @@ class StudioLogicTest {
 
     @Test
     fun appVersion_is400() {
-        assertEquals("4.1.5", APP_VERSION)
+        assertEquals("4.2.0", APP_VERSION)
     }
 
     // ---------- 4.1 crash fixes + global ----------
@@ -2475,5 +2478,60 @@ class StudioLogicTest {
         val big = readTextCapped(
             java.io.ByteArrayInputStream(ByteArray(100)), 10)
         assertEquals(null, big)
+    }
+
+    // ---------- 4.2 approved brand identity ----------
+
+    @Test
+    fun brand42_tokensAndGradient() {
+        val dark = tokensFor(themeById(BRAND_THEME_ID), true, -1f)
+        assertTrue(dark.isBrand)
+        assertEquals(BrandGradientStart, dark.gradientStart)
+        assertEquals(BrandGradientEnd, dark.gradientEnd)
+        val light = tokensFor(themeById(BRAND_THEME_ID), false, -1f)
+        assertTrue(light.isBrand)
+        // Prior themes keep their own non-brand gradient family.
+        val gold = tokensFor(themeById("yemeni_gold"), true, -1f)
+        assertFalse(gold.isBrand)
+        assertEquals(themeById("yemeni_gold").accentDeep, gold.gradientStart)
+    }
+
+    @Test
+    fun brand42_contrastMeetsAA() {
+        // DESIGN.md measured pairs must stay >= 4.5:1 (WCAG AA text).
+        val pairs = listOf(
+            androidx.compose.ui.graphics.Color(0xFFEDEAF6) to
+                androidx.compose.ui.graphics.Color(0xFF12101F),
+            androidx.compose.ui.graphics.Color(0xFFEDEAF6) to
+                androidx.compose.ui.graphics.Color(0xFF1D1930),
+            androidx.compose.ui.graphics.Color(0xFFC9C2DE) to
+                androidx.compose.ui.graphics.Color(0xFF1D1930),
+            androidx.compose.ui.graphics.Color.White to BrandGradientStart,
+            androidx.compose.ui.graphics.Color(0xFF1A1025) to BrandGradientEnd,
+            androidx.compose.ui.graphics.Color(0xFF17122B) to
+                androidx.compose.ui.graphics.Color(0xFFFAF8FF),
+            androidx.compose.ui.graphics.Color(0xFF4B4560) to
+                androidx.compose.ui.graphics.Color(0xFFFAF8FF),
+            androidx.compose.ui.graphics.Color.White to
+                androidx.compose.ui.graphics.Color(0xFF6D28D9),
+            androidx.compose.ui.graphics.Color(0xFF9A3412) to
+                androidx.compose.ui.graphics.Color(0xFFFAF8FF))
+        pairs.forEach { (fg, bg) ->
+            assertTrue(contrastRatio42(fg, bg) >= 4.5) }
+        assertEquals(21.0, contrastRatio42(
+            androidx.compose.ui.graphics.Color.Black,
+            androidx.compose.ui.graphics.Color.White), 0.01)
+    }
+
+    @Test
+    fun brand42_oldGoldSettingsMigrateVisually() {
+        val old = parseSettings(
+            "{\"version\":41,\"themeId\":\"yemeni_gold\"}")!!
+        assertEquals(BRAND_THEME_ID, old.themeId)
+        // Explicit non-gold choice and new-version gold choice stay.
+        assertEquals("soft_rose", parseSettings(
+            "{\"version\":41,\"themeId\":\"soft_rose\"}")!!.themeId)
+        assertEquals("yemeni_gold", parseSettings(
+            "{\"version\":42,\"themeId\":\"yemeni_gold\"}")!!.themeId)
     }
 }

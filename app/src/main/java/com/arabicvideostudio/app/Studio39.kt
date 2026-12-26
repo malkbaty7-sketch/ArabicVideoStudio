@@ -689,7 +689,7 @@ private fun StoryboardSceneImage(scene: Scene, modifier: Modifier) {
         }
     }
     val bmp = bitmap
-    Box(modifier.background(Color(0xFF14100C)),
+    Box(modifier.background(StudioCharcoal),
         contentAlignment = Alignment.Center) {
         if (bmp != null) Image(bmp.asImageBitmap(),
             contentDescription = "صورة مشهد ${scene.title}",
@@ -703,7 +703,7 @@ private fun StoryboardSceneImage(scene: Scene, modifier: Modifier) {
                 tint = StudioGoldBright, modifier = Modifier.size(44.dp))
             Text(if (videoUri.isNotBlank()) "جارٍ جلب إطار المقطع…"
                 else "لا صورة بعد — برومبت جاهز للتوليد",
-                color = Color(0xFFD8C08A),
+                color = StudioSand,
                 style = MaterialTheme.typography.bodySmall)
         }
     }

@@ -257,7 +257,7 @@ private fun ReferenceThumb(uriString: String, description: String) {
     val bmp = bitmap
     Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
         .background(Brush.linearGradient(
-            listOf(Color(0xFF3A2A12), StudioCharcoal)))
+            listOf(StudioGradientStart.copy(alpha = 0.55f), StudioCharcoal)))
         .border(1.dp, StudioGold.copy(alpha = 0.45f),
             RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center) {

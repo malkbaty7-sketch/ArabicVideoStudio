@@ -100,14 +100,19 @@ fun sprocketCountForWidth(widthDp: Int): Int =
     max(4, min(40, widthDp / 22))
 
 /** Radiant premiere gradient: pale gold heart to antique bronze edge. */
-fun premiereBrush(): Brush = Brush.linearGradient(
-    listOf(StudioGoldPale, StudioGoldBright, StudioGold, StudioGoldDeep))
+fun premiereBrush(): Brush = if (StudioPalette.tokens.isBrand)
+    Brush.linearGradient(listOf(StudioGradientStart, StudioGradientEnd))
+    else Brush.linearGradient(
+        listOf(StudioGoldPale, StudioGoldBright, StudioGold, StudioGoldDeep))
 
 /** Cinematic backdrop gradient for hero / cinema surfaces. */
 fun cinemaBrush(): Brush = Brush.verticalGradient(
     // Hero/cinema surfaces stay deep in both modes (ivory text on them),
     // tinted by the chosen theme's bronze/accent family.
-    listOf(StudioBronze.copy(alpha = 0.75f), StudioCharcoal,
+    if (StudioPalette.tokens.isBrand)
+        listOf(StudioGradientStart.copy(alpha = 0.55f), StudioCharcoal,
+            StudioCharcoal)
+    else listOf(StudioBronze.copy(alpha = 0.75f), StudioCharcoal,
         StudioCharcoal))
 
 // --- Yemeni lattice (mashrabiya diamonds) ----------------------------------
@@ -343,14 +348,14 @@ fun PremiereButton(label: String, icon: ImageVector, enabled: Boolean,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (busy) CircularProgressIndicator(
                 Modifier.size(20.dp), strokeWidth = 2.5.dp,
-                color = StudioCharcoal)
+                color = StudioOnGradient)
             else Icon(icon, contentDescription = null,
-                tint = if (enabled) StudioCharcoal
+                tint = if (enabled) StudioOnGradient
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp))
             Text(label, fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (enabled) StudioCharcoal
+                color = if (enabled) StudioOnGradient
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -437,14 +442,14 @@ fun OnboardingArt(kind: String, modifier: Modifier = Modifier) {
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (i == 1) premiereBrush()
                                 else Brush.linearGradient(listOf(
-                                    Color(0xFF33291A),
-                                    Color(0xFF241A0D))))
+                                    StudioGradientStart.copy(alpha = 0.45f),
+                                    StudioCharcoal)))
                             .border(1.dp,
                                 StudioGold.copy(alpha = 0.55f),
                                 RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center) {
                             Text("${i + 1}", fontWeight = FontWeight.Bold,
-                                color = if (i == 1) StudioCharcoal
+                                color = if (i == 1) StudioOnGradient
                                     else StudioGoldBright)
                         }
                     }
