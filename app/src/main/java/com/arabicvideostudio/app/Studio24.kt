@@ -308,7 +308,8 @@ fun warmMediaCaches(context: Context, project: VideoProject) {
             project.watermarkUri)).filter { it.isNotBlank() }.distinct()
     val imageUris = project.scenes.map { it.imageUri }
         .filter { it.isNotBlank() }.toSet()
-    val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+    val pool = java.util.concurrent.Executors.newFixedThreadPool(
+        boundedWorkers(Runtime.getRuntime().availableProcessors(), 4))
     uris.forEach { uri ->
         pool.execute {
             runCatching { uriReadable(context, uri) }

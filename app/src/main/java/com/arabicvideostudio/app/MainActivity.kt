@@ -932,8 +932,7 @@ fun formatBytes(bytes: Long): String = when {
     else -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
 }
 
-fun countWords(text: String): Int =
-    text.split(Regex("\\s+")).count { it.isNotBlank() }
+fun countWords(text: String): Int = countWordsFast(text)
 
 /** Arabic documentary narration runs ~120-150 words/minute; 135 default. */
 fun estimateSpeakingSeconds(text: String, wordsPerMinute: Int = 135): Int {
@@ -1798,7 +1797,7 @@ fun cueIndicesForScene(cues: List<SubtitleCue>, scenes: List<Scene>,
 /** Scene index named in a QC/validation issue ("المشهد ٣ ..." -> 2). */
 fun qcSceneIndex(issue: String): Int? {
     // 4.3: also parse plural lists like «المشاهد 1، 3» (first scene).
-    val match = Regex("المشاهد?\\s+(\\d+)").find(issue) ?: return null
+    val match = Regex("(?:المشهد|المشاهد)\\s+(\\d+)").find(issue) ?: return null
     val number = match.groupValues[1].toIntOrNull() ?: return null
     return if (number >= 1) number - 1 else null
 }
@@ -2301,7 +2300,7 @@ fun characterSheetText(project: VideoProject): String {
 fun backupReminderDue(enabled: Boolean, lastBackupMs: Long,
                       nowMs: Long, intervalDays: Int = 7): Boolean =
     enabled && (lastBackupMs <= 0L ||
-        nowMs - lastBackupMs >
+        nowMs - lastBackupMs >=
             intervalDays.coerceAtLeast(1).toLong() * 24 * 60 * 60 * 1000)
 
 /** Recursive size of a directory (0 when missing). */
@@ -2458,22 +2457,14 @@ fun EmptyState(icon: ImageVector, title: String, body: String,
 val StudioCardShape = RoundedCornerShape(22.dp) // DESIGN.md lg
 val StudioInnerShape = RoundedCornerShape(16.dp) // DESIGN.md md
 
-@Composable
-fun studioBorder(highlighted: Boolean = false): BorderStroke =
-    if (highlighted) BorderStroke(1.5.dp, StudioGold.copy(alpha = 0.70f))
-    else BorderStroke(1.dp, StudioGold.copy(alpha = 0.28f))
-
 /** Shared card: same shape, border and inner rhythm on every screen. */
 @Composable
 fun StudioCard(modifier: Modifier = Modifier, highlighted: Boolean = false,
                content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth(), shape = StudioCardShape,
-        border = studioBorder(highlighted),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = if (highlighted) 14.dp else 10.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-                .copy(alpha = 0.94f))) {
+    // Glassmorphism pass: frosted translucent panel (StudioGlass.kt)
+    // over the gradient backdrop; opaque flat fill when glass is off.
+    Box(modifier.fillMaxWidth()
+        .glassPanel(shape = StudioCardShape, highlighted = highlighted)) {
         Column(Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content)
@@ -2794,8 +2785,15 @@ fun StudioApp() {
             if (appSettings.language == "en") LayoutDirection.Ltr
             else LayoutDirection.Rtl) {
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHost) },
+            // Transparent shell: the glass gradient backdrop (below)
+            // shows through every display screen.
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHost) { data ->
+                Snackbar(snackbarData = data,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        .copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = RoundedCornerShape(18.dp)) } },
             bottomBar = {
                 // 5.1 taskbar at home; editor keeps its section nav.
                 if (selected != null) FloatingSectionNav(section) {
@@ -2806,7 +2804,9 @@ fun StudioApp() {
               Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
+                        containerColor = MaterialTheme.colorScheme.background
+                            .copy(alpha = glassTopBarAlpha(
+                                StudioPalette.glassEnabled)),
                         titleContentColor = MaterialTheme.colorScheme.onBackground),
                     title = { Text(if (selected == null) tr("استوديو الفيديو العربي", "Arabic Video Studio") else selected.title,
                         fontWeight = FontWeight.Bold, maxLines = 1,
@@ -2845,7 +2845,7 @@ fun StudioApp() {
             floatingActionButton = {
                 if (selected == null && homeTab == HomeTab51.PROJECTS) FloatingActionButton(
                     onClick = { showNew = true },
-                    containerColor = StudioGoldBright,
+                    containerColor = StudioGoldBright.copy(alpha = 0.92f),
                     contentColor = StudioCharcoal,
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.size(62.dp)
@@ -2855,6 +2855,11 @@ fun StudioApp() {
                 }
             }
         ) { padding ->
+          // Frosted-glass backdrop behind every display screen
+          // (assistant home, dashboard, editor sections, preview).
+          Box(Modifier.fillMaxSize()) {
+            GlassBackdrop(Modifier.matchParentSize(), dark = useDark)
+            Box(Modifier.fillMaxSize()) {
             if (selected == null && homeTab == HomeTab51.HOME) {
                 // 5.1 reference home: manual card, talk card, tools.
                 ReferenceHome51(
@@ -2994,6 +2999,8 @@ fun StudioApp() {
                     }
                 )
             }
+            }
+          }
         }
 
         if (showNew) NewProjectDialog(
@@ -3120,6 +3127,10 @@ fun Dashboard(
             query, sortMode) }
     val exportHistory = remember(projects) {
         ExportHistoryStore(context).load() }
+    val totalScenes = remember(projects) {
+        projects.sumOf { it.scenes.size } }
+    val totalDurationSec = remember(projects) {
+        projects.sumOf { p -> p.scenes.sumOf { it.duration } } }
     Column(Modifier.fillMaxSize().padding(padding)
         .padding(horizontal = adaptiveScreenPadding(), vertical = 16.dp)) {
         // 1.5 branded home header: gold gradient, app motif, live stats.
@@ -3155,10 +3166,9 @@ fun Dashboard(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetaChip("${projects.size} مشروع", Icons.Default.VideoLibrary)
-                    MetaChip("${projects.sumOf { it.scenes.size }} مشهد",
+                    MetaChip("$totalScenes مشهد",
                         Icons.Default.Timeline)
-                    MetaChip(formatDuration(projects.sumOf { project ->
-                        project.scenes.sumOf { it.duration } }),
+                    MetaChip(formatDuration(totalDurationSec),
                         Icons.Default.Speed)
                     MetaChip(tr("إنتاج محلي ١٠٠٪", "100% local"), Icons.Default.CloudOff)
                 }
@@ -4677,7 +4687,7 @@ fun ProjectEditorContent(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // 2.3 quick QC score + export history statistics
-                val qcChecks = qcCheckResults(project)
+                val qcChecks = remember(project) { qcCheckResults(project) }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MetaChip("نتيجة الجودة " +
@@ -8064,10 +8074,11 @@ fun buildQcReport(context: Context, project: VideoProject): String {
     sb.appendLine("المشروع: ${project.title}")
     sb.appendLine("المنصة: ${project.platform} — الإخراج: $w×$h، ${project.fps} إطار/ث، " +
         if (project.bitrateMbps == 0) "معدل بت تلقائي" else "${project.bitrateMbps} Mbps")
+    val qcChecks = qcCheckResults(project)
     sb.appendLine("نتيجة الجودة السريعة: " +
-        "${qcScorePercent(qcCheckResults(project))}٪ " +
-        "(${qcCheckResults(project).count { it.second }}/" +
-        "${qcCheckResults(project).size} فحصًا ناجحًا)")
+        "${qcScorePercent(qcChecks)}٪ " +
+        "(${qcChecks.count { it.second }}/" +
+        "${qcChecks.size} فحصًا ناجحًا)")
     sb.appendLine("المشاهد: ${project.scenes.size} — المدة الإجمالية: " +
         formatDuration(totalSec))
     sb.appendLine("التوليد: ${generationProgressLabel(project.scenes)} — " +
@@ -8384,18 +8395,39 @@ fun startLocalMp4Export(
     onFailure: (String) -> Unit
 ): Transformer? {
     return try {
-        val usableScenes = project.scenes.mapNotNull { scene ->
-            sceneMediaChoice(context, scene)?.let { choice -> scene to choice }
+        // Export-start speedup: probe each scene's media choice and
+        // decode its motion effects in parallel (bounded by device
+        // cores) instead of sequentially on the service main thread.
+        // Submission order is preserved, so output order is unchanged.
+        val prepPool = java.util.concurrent.Executors.newFixedThreadPool(
+            boundedWorkers(Runtime.getRuntime().availableProcessors(), 4))
+        val prepared = try {
+            val futures = project.scenes.map { scene ->
+                prepPool.submit(java.util.concurrent.Callable {
+                    val choice = sceneMediaChoice(context, scene)
+                    val effects = if (choice == "image")
+                        motionEffectsForScene38(context, scene,
+                            scene.duration.coerceIn(1, 600) * 1000L)
+                    else emptyList<androidx.media3.common.Effect>()
+                    Triple(scene, choice, effects)
+                })
+            }
+            futures.map { it.get() }
+        } finally {
+            prepPool.shutdown()
+        }
+        val usableScenes = prepared.mapNotNull { (scene, choice, effects) ->
+            choice?.let { Triple(scene, it, effects) }
         }
         if (usableScenes.isEmpty()) {
             onFailure("أرفق صورة أو فيديو قابلًا للقراءة واحدًا على الأقل.")
             return null
         }
-        val totalDurationMs = usableScenes.sumOf { (scene, _) ->
+        val totalDurationMs = usableScenes.sumOf { (scene, _, _) ->
             scene.duration.coerceIn(1, 600) * 1000L
         }
 
-        val videoItems = usableScenes.mapIndexed { index, (scene, choice) ->
+        val videoItems = usableScenes.mapIndexed { index, (scene, choice, preMotion) ->
             val durationMs = scene.duration.coerceIn(1, 600) * 1000L
             val item = if (choice == "video") {
                 // 2.0: real trim — start offset + scene duration window.
@@ -8430,8 +8462,7 @@ fun startLocalMp4Export(
             }
             if (choice == "image") {
                 focusEffect(scene)?.let { videoEffects += it }
-                videoEffects += motionEffectsForScene38(
-                    context, scene, durationMs)
+                videoEffects += preMotion
             }
             val fadeIn = scene.transition == "fade"
             val nextScene = usableScenes.getOrNull(index + 1)?.first
@@ -8802,8 +8833,9 @@ class ExportService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        // 2.4: warm media caches before encoding (parallel-safe).
-        Thread { runCatching { warmMediaCaches(applicationContext, project) } }.start()
+        // Media caches are warmed from the editor at export start
+        // (beginExport); warming again here only contended IO with
+        // the encoder startup, so the duplicate pass was removed.
         fun attempt(target: VideoProject, retried720: Boolean) {
             ExportState.transformer = startLocalMp4Export(
                 applicationContext, target,
@@ -8823,21 +8855,26 @@ class ExportService : Service() {
                 },
                 onComplete = { path ->
                     // 2.4 render cache for unchanged-input reuse.
-                    runCatching {
-                        val sizes = (target.scenes.flatMap {
-                            listOf(it.imageUri, it.videoUri) } +
-                            listOf(target.narrationAudioUri,
-                                target.musicAudioUri)).map {
-                            if (it.isBlank()) 0L
-                            else uriSizeBytes(applicationContext, it) }
-                        RenderCacheStore(applicationContext).save(
-                            target.id,
-                            renderInputHash(project, sizes), path)
-                    }
-                    ExportState.resultPath = path
-                    ExportState.progress = 100
-                    finish()
-                    runCatching { postCompletionNotification() }
+                    // Probing every media size must not freeze the
+                    // service main thread at completion, so the whole
+                    // finish sequence runs on a background thread.
+                    Thread {
+                        runCatching {
+                            val sizes = (target.scenes.flatMap {
+                                listOf(it.imageUri, it.videoUri) } +
+                                listOf(target.narrationAudioUri,
+                                    target.musicAudioUri)).map {
+                                if (it.isBlank()) 0L
+                                else uriSizeBytes(applicationContext, it) }
+                            RenderCacheStore(applicationContext).save(
+                                target.id,
+                                renderInputHash(project, sizes), path)
+                        }
+                        ExportState.resultPath = path
+                        ExportState.progress = 100
+                        finish()
+                        runCatching { postCompletionNotification() }
+                    }.start()
                 },
                 onFailure = { message ->
                     // 2.4: one automatic 720p retry on encoder failure

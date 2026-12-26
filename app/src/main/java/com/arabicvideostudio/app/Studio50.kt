@@ -139,7 +139,7 @@ fun parseAssistantRequest(raw: String): ParsedRequest {
     var duration = 0
     Regex("(\\d+)\\s*(ثانيه|ثواني|ث|sec|seconds|s\\b)").find(t)?.let {
         duration = it.groupValues[1].toIntOrNull() ?: 0 }
-    Regex("(\\d+)\\s*(دقيقه|دقائق|min|minutes)").find(t)?.let {
+    Regex("(\\d+)\\s*(دقيقه|دقايق|min|minutes)").find(t)?.let {
         duration = (it.groupValues[1].toIntOrNull() ?: 0) * 60 }
     if (duration == 0 && containsAny(t, "دقيقتين")) duration = 120
     if (duration == 0 && containsAny(t, "نصف دقيقه")) duration = 30
@@ -170,13 +170,13 @@ fun parseAssistantRequest(raw: String): ParsedRequest {
         else -> ""
     }
     val voice = when {
-        containsAny(t, "صوت امرأه", "صوت نسائي", "راويه") -> "woman"
+        containsAny(t, "صوت امراه", "صوت نسائي", "راويه") -> "woman"
         containsAny(t, "صوت طفل") -> "child"
         containsAny(t, "صوت شيخ", "صوت حكيم") -> "elder"
         containsAny(t, "صوت مذيع", "اخباري") -> "news"
-        containsAny(t, "صوت هادئ", "هادئ") -> "calm"
+        containsAny(t, "صوت هادي", "هادي") -> "calm"
         containsAny(t, "صوت حماسي", "حماسي") -> "epic"
-        containsAny(t, "قصصي دافئ", "حكواتي") -> "storyteller"
+        containsAny(t, "قصصي دافي", "حكواتي") -> "storyteller"
         else -> "documentary"
     }
     val subtitles = !containsAny(t, "بدون ترجمه", "بلا ترجمه",
@@ -189,17 +189,17 @@ fun parseAssistantRequest(raw: String): ParsedRequest {
     }
     if (topic.isBlank()) {
         topic = t
-        for (w in listOf("اريد", "ابغى", "عايز", "اصنع", "انشئ", "اعمل",
-            "فيديو", "حلقه", "وثائقي", "قصير", "جديد", "لي", "من فضلك",
+        for (w in listOf("اريد", "ابغى", "عايز", "اصنع", "انشي", "اعمل",
+            "فيديو", "حلقه", "وثايقي", "قصير", "جديد", "لي", "من فضلك",
             "make", "create", "video", "please", "a ", "an ")) {
             topic = topic.replace(w, " ")
         }
-        topic = topic.replace(Regex("\\d+\\s*(ثانيه|ثواني|دقيقه|دقائق|مشهد|مشاهد)?"), " ")
+        topic = topic.replace(Regex("\\d+\\s*(ثانيه|ثواني|دقيقه|دقايق|مشهد|مشاهد)?"), " ")
             .replace(Regex("\\s+"), " ").trim()
             .trim(' ', '،', '.', '؟', '?')
     }
     topic = topic
-        .replace(Regex("\\d+\\s*(ثانيه|ثواني|دقيقه|دقائق|مشهد|مشاهد|لقطه|لقطات)?"), " ")
+        .replace(Regex("\\d+\\s*(ثانيه|ثواني|دقيقه|دقايق|مشهد|مشاهد|لقطه|لقطات)?"), " ")
         .replace("عمودي", " ").replace("افقي", " ")
         .replace("9:16", " ").replace("16:9", " ")
         .replace(Regex("\\s+"), " ").trim().trim(' ', '،', '.', '؟', '?')
@@ -221,16 +221,16 @@ fun parseAssistantRequest(raw: String): ParsedRequest {
         containsAny(t, "ترجمه", "subtitles") &&
             !containsAny(t, "فيديو", "حلقه") -> AssistantIntent.SUBTITLES
         containsAny(t, "صوت", "تعليق صوتي", "voice") &&
-            !containsAny(t, "فيديو", "حلقه", "اصنع", "انشئ") ->
+            !containsAny(t, "فيديو", "حلقه", "اصنع", "انشي") ->
             AssistantIntent.VOICE
         containsAny(t, "مساعده", "كيف", "help", "ماذا تستطيع") ->
             AssistantIntent.HELP
         t in listOf("مرحبا", "السلام عليكم", "هلا", "hi", "hello") ->
             AssistantIntent.GREETING
-        containsAny(t, "نعم", "تمام", "موافق", "انشئ المشروع", "ابدأ",
+        containsAny(t, "نعم", "تمام", "موافق", "انشي المشروع", "ابدأ",
             "ابدا", "yes", "ok") && topic.length < 25 ->
             AssistantIntent.CONFIRM
-        containsAny(t, "فيديو", "حلقه", "وثائقي", "قصه", "مدينه",
+        containsAny(t, "فيديو", "حلقه", "وثايقي", "قصه", "مدينه",
             "شورتس", "اعلان", "درس", "video", "make", "create") ->
             AssistantIntent.CREATE
         else -> AssistantIntent.UNKNOWN
@@ -350,7 +350,7 @@ fun assistantTurn(input: String, draft: AssistantDraft,
     when (draft.stage) {
         AssistantStage.PLAN_PROPOSED -> {
             when {
-                containsAny(t, "انشئ", "نعم", "تمام", "ابدأ", "ابدا",
+                containsAny(t, "انشي", "نعم", "تمام", "ابدأ", "ابدا",
                     "موافق", "yes", "create") -> return AssistantTurn(
                     "تم! أنشأت مشروع «${draft.plan.topic.ifBlank {
                         draft.plan.label }}» بمشاهده وبرومبتاته. 🎬\n\n" +
@@ -414,7 +414,7 @@ fun assistantTurn(input: String, draft: AssistantDraft,
             }
         }
         AssistantStage.ASK_VOICE -> {
-            if (containsAny(t, "صوت", "راو", "حماسي", "هادئ", "اسجل",
+            if (containsAny(t, "صوت", "راو", "حماسي", "هادي", "اسجل",
                 "اختر")) return AssistantTurn(
                 "ممتاز! مشروعك صار جاهزًا تقريبًا. ✅\n\n" +
                 "قائمة الإنجاز:\n✓ المشاهد والبرومبتات\n✓ التعليق\n" +
