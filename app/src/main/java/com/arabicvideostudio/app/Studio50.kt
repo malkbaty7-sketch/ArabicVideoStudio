@@ -751,6 +751,16 @@ fun AssistantHome(
     fun handle(input: String) {
         // 5.2 deepening pack: project health brief + next steps in chat.
         val norm = normalizeAssistantText(input)
+        if (containsAny(norm, "دليل", "مساعده", "ماذا تستطيع",
+                "help", "guide")) {
+            val next = messages + ChatMessage(fromUser = true,
+                text = input) + ChatMessage(fromUser = false,
+                text = deep3AssistantGuide(),
+                chips = assistantQuickStarts)
+            messages = next.takeLast(100)
+            persistChat(messages)
+            return
+        }
         if (containsAny(norm, "حاله المشروع", "صحه المشروع",
                 "الخطوه التاليه", "ما الناقص", "جاهزيه", "status")) {
             val target = projects.firstOrNull { it.id == draft.projectId }

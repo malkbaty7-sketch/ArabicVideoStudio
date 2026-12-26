@@ -106,7 +106,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-const val APP_VERSION = "5.2.0"
+const val APP_VERSION = "5.2.1"
 
 /** 4.2: approved brand identity (DESIGN.md) — purple-to-orange play
  *  ribbon from the official 4.1.5 icon; default theme, others kept. */
@@ -1524,11 +1524,19 @@ fun SettingsControlCenter(
                         "", integrityCtx) {
                         value = kotlinx.coroutines.withContext(
                             kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { deepPlusIntegritySummary(
-                                ProjectStore(integrityCtx).load()) }
-                                .getOrDefault("") } }
+                            runCatching {
+                                val loaded = ProjectStore(integrityCtx).load()
+                                deepPlusIntegritySummary(loaded) + "\n" +
+                                    deep3BackupAudit(loaded)
+                            }.getOrDefault("") } }
                     if (integrity.isNotBlank()) Text(
                         "سلامة البيانات: $integrity",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(runCatching {
+                        deep3SettingsAudit(serializeSettings(settings)) +
+                            "\n" + deep3ThemeSummary(settings.themeId)
+                    }.getOrDefault(""),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     PerformanceSettingsCard()

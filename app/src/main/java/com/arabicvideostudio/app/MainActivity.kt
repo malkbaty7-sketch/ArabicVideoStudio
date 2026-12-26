@@ -4182,6 +4182,12 @@ fun ProjectEditorContent(
       if (section == EditorSection.SCENES) {
         SectionHeader(Icons.Default.Tune, tr("إعدادات المشروع والمشاهد", "Project & scenes"),
             "الاسم والمنصة والأسلوب ونص التعليق، ثم الخط الزمني والمشاهد")
+        Deep3SummaryCard(tr("الخط الزمني", "Timeline"),
+            remember(project) { runCatching { listOf(
+                deep3TimelineSummary(project),
+                deep3RecipeTagsSummary(project)) }
+                .getOrDefault(emptyList()) })
+        Spacer(Modifier.height(12.dp))
         DeepPlusAdviceCard(tr("جاهزية المشاهد", "Scene readiness"),
             remember(project) { runCatching {
                 deepPlusSceneReadiness(project)
@@ -4393,6 +4399,13 @@ fun ProjectEditorContent(
             DeepPlusChecklistCard(remember(project) { runCatching {
                 deepPlusPublishingChecklist(project)
             }.getOrDefault(emptyList()) })
+            Spacer(Modifier.height(12.dp))
+            Deep3SummaryCard(tr("دورة المشروع والجودة", "Lifecycle & QC"),
+                remember(project) { runCatching { listOf(
+                    deep3LifecycleSummary(project),
+                    deep3ExportEstimate(project),
+                    deep3QcSummary(project)) }
+                    .getOrDefault(emptyList()) })
             Spacer(Modifier.height(12.dp))
         }
         // ---- Export card (stage 9 settings + stage 10 QC) ----
@@ -5153,6 +5166,11 @@ fun ProjectEditorContent(
       if (section == EditorSection.AUDIO) {
         SectionHeader(Icons.Default.LibraryMusic, tr("استوديو الصوت", "Audio studio"),
             "الراوي والموسيقى والمستويات والتلاشي والشعار")
+        Deep3SummaryCard(tr("الصوت والتوليد", "Voice & TTS"),
+            remember(project) { runCatching {
+                listOf(deep3VoiceSummary(project)) }
+                .getOrDefault(emptyList()) })
+        Spacer(Modifier.height(12.dp))
         DeepPlusAdviceCard(tr("نصيحة الصوت", "Voice advice"),
             remember(project) { runCatching {
                 listOf(deepPlusVoiceCoverage(project))
