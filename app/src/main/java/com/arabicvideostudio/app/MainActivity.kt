@@ -2451,11 +2451,6 @@ fun EmptyState(icon: ImageVector, title: String, body: String,
 val StudioCardShape = RoundedCornerShape(22.dp) // DESIGN.md lg
 val StudioInnerShape = RoundedCornerShape(16.dp) // DESIGN.md md
 
-@Composable
-fun studioBorder(highlighted: Boolean = false): BorderStroke =
-    if (highlighted) BorderStroke(1.5.dp, StudioGold.copy(alpha = 0.70f))
-    else BorderStroke(1.dp, StudioGold.copy(alpha = 0.28f))
-
 /** Shared card: same shape, border and inner rhythm on every screen. */
 @Composable
 fun StudioCard(modifier: Modifier = Modifier, highlighted: Boolean = false,
@@ -4403,7 +4398,7 @@ fun ProjectEditorContent(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // 2.3 quick QC score + export history statistics
-                val qcChecks = qcCheckResults(project)
+                val qcChecks = remember(project) { qcCheckResults(project) }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MetaChip("نتيجة الجودة " +

@@ -15,12 +15,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -191,21 +188,3 @@ fun GlassCard(
     }
 }
 
-/** Clickable frosted chip row surface used by quick-action bars. */
-@Composable
-fun Modifier.glassClickablePanel(
-    shape: Shape = RoundedCornerShape(18.dp),
-    onClick: () -> Unit
-): Modifier = this.glassPanel(shape).clickable { onClick() }
-
-@Composable
-fun GlassPaddedCard(
-    modifier: Modifier = Modifier,
-    highlighted: Boolean = false,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    GlassCard(modifier = modifier, highlighted = highlighted, onClick = onClick) {
-        Column(modifier = Modifier.padding(16.dp)) { content() }
-    }
-}
