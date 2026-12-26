@@ -1269,7 +1269,7 @@ class StudioLogicTest {
         assertNotEquals(renderInputHash(project, listOf(10L)),
             renderInputHash(project, listOf(11L)))
         assertNotEquals(renderInputHash(project, listOf(10L)),
-            renderInputHash(project.copy(fps = 24), listOf(10L)))
+            renderInputHash(project.copy(fps = 25), listOf(10L)))
     }
 
     @Test
@@ -1454,7 +1454,7 @@ class StudioLogicTest {
         // Missing fields fall back to defaults (forward compatibility).
         val partial = parseSettings("{\"themeId\":\"soft_rose\",\"language\":\"ar\",\"defaultPlatform\":\"YouTube 16:9\"}")!!
         assertEquals("soft_rose", partial.themeId)
-        assertEquals(30, partial.defaultFps)
+        assertEquals(24, partial.defaultFps)
     }
 
     @Test
@@ -2433,7 +2433,7 @@ class StudioLogicTest {
 
     @Test
     fun appVersion_is400() {
-        assertEquals("5.2.1", APP_VERSION)
+        assertEquals("5.7.0", APP_VERSION)
     }
 
     // ---------- 4.1 crash fixes + global ----------
