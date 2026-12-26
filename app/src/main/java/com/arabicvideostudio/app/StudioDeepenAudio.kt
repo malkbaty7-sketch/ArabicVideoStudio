@@ -443,10 +443,10 @@ fun deepenAudioMixPlan(project: VideoProject): DeepAudioMixPlan {
     val warnings = mutableListOf<String>()
     warnings += exportAudioWarnings(project)
     if (project.narrationOffsetSec > totalSec && totalSec > 0) {
-        warnings += "إزاحة الراوي (${project.narrationOffsetSec}ث) تتجاوز مدة الفيديو ($totalSecث) — سيبدأ بعد النهاية."
+        warnings += "إزاحة الراوي (${project.narrationOffsetSec}ث) تتجاوز مدة الفيديو (${totalSec}ث) — سيبدأ بعد النهاية."
     }
     if (project.musicOffsetSec > totalSec && totalSec > 0) {
-        warnings += "إزاحة الموسيقى (${project.musicOffsetSec}ث) تتجاوز مدة الفيديو ($totalSecث)."
+        warnings += "إزاحة الموسيقى (${project.musicOffsetSec}ث) تتجاوز مدة الفيديو (${totalSec}ث)."
     }
     if (narrationEst > 0 &&
         project.narrationFadeOutSec > narrationEst.toFloat()

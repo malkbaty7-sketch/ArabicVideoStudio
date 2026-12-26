@@ -432,7 +432,7 @@ fun deepenPreviewAudit(
     if (narrationEst > 0 && totalSec > 0 &&
         narrationEst > (totalSec * 5) / 4) {
         lines += "التعليق التقديري (${narrationEst}ث) أطول من مدة المعاينة " +
-            "($totalSecث) — راجع مدد المشاهد أو النص."
+            "(${totalSec}ث) — راجع مدد المشاهد أو النص."
     }
     longest?.let {
         lines += "أطول مشهد في المعاينة: ${project.scenes[it].title}."

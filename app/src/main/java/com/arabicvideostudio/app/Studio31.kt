@@ -106,7 +106,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-const val APP_VERSION = "5.5.0"
+const val APP_VERSION = "5.6.0"
 
 /** 4.2: approved brand identity (DESIGN.md) — purple-to-orange play
  *  ribbon from the official 4.1.5 icon; default theme, others kept. */
@@ -936,6 +936,8 @@ fun SettingsControlCenter(
     var expanded by remember {
         mutableStateOf(setOf("appearance")) }
     var pendingReset by remember { mutableStateOf<String?>(null) }
+    // 5.6 DeepCore: imported settings wait for diff preview + approval.
+    var pendingImported by remember { mutableStateOf<AppSettings?>(null) }
     var pendingCacheClear by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var cacheBytes by remember {
@@ -969,8 +971,8 @@ fun SettingsControlCenter(
             }.getOrNull()
             val imported = parseSettings(text)
             if (imported != null) {
-                update(imported)
-                message = "استُوردت الإعدادات وطُبّقت فورًا"
+                pendingImported = normalizeSettings(imported)
+                message = "راجع فروق الإعدادات المستوردة ثم اعتمدها"
             } else message = "تعذر الاستيراد: الملف غير صالح"
         }
     }
@@ -1016,6 +1018,12 @@ fun SettingsControlCenter(
                         UiLang.apply(it)
                         update(settings.copy(language = it)) }
                     ThemePreviewCard(settings, dark)
+                    // 5.6 DeepCore: WCAG contrast audit of chosen theme.
+                    remember(settings.themeId, dark, settings.accentHue) {
+                        runCatching { deepenCoreContrastAudit(
+                            settings.themeId, dark, settings.accentHue) }
+                            .getOrNull() }
+                        ?.let { DeepCoreThemeCard(it) }
                     Text("اختر ثيمك", fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodySmall)
                     studioThemes.chunked(2).forEach { pair ->
@@ -1539,6 +1547,60 @@ fun SettingsControlCenter(
                     }.getOrDefault(""),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // 5.6 DeepCore: settings diff preview before apply.
+                    pendingImported?.let { imported ->
+                        DeepCoreSettingsDiffCard(
+                            remember(settings, imported) {
+                                runCatching { deepenCoreSettingsPreview(
+                                    settings, imported) }
+                                    .getOrDefault(emptyList()) })
+                        Row(horizontalArrangement =
+                            Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                update(imported)
+                                pendingImported = null
+                                message = "طُبّقت الإعدادات المستوردة"
+                            }, modifier = Modifier.weight(1f)
+                                .heightIn(min = studioTouchDp().dp)) {
+                                Text("اعتماد المستوردة") }
+                            OutlinedButton(onClick = {
+                                pendingImported = null
+                                message = "أُلغي استيراد الإعدادات"
+                            }, modifier = Modifier.weight(1f)
+                                .heightIn(min = studioTouchDp().dp)) {
+                                Text("إلغاء الاستيراد") }
+                        }
+                    }
+                    // 5.6 DeepCore: read-only recovery-chain status
+                    // (main -> backup -> prefs mirrors; never writes).
+                    val recovery by androidx.compose.runtime.produceState(
+                        null as DeepCoreRecoveryPick?, integrityCtx) {
+                        value = kotlinx.coroutines.withContext(
+                            kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                fun readCapped(name: String): String? {
+                                    val f = java.io.File(
+                                        integrityCtx.filesDir, name)
+                                    return if (f.exists() &&
+                                        f.length() in 1..33_554_432L)
+                                        f.readText(Charsets.UTF_8)
+                                    else null
+                                }
+                                val prefs = integrityCtx
+                                    .getSharedPreferences(
+                                        "studio_projects",
+                                        android.content.Context.MODE_PRIVATE)
+                                deepenCorePickRecovery(listOf(
+                                    "الملف الرئيسي" to
+                                        readCapped("projects.json"),
+                                    "النسخة الاحتياطية" to
+                                        readCapped("projects.json.bak"),
+                                    "مرآة التفضيلات" to
+                                        prefs.getString("projects", null),
+                                    "مرآة احتياطية" to prefs.getString(
+                                        "projects_backup", null)))
+                            }.getOrNull() } }
+                    recovery?.let { DeepCoreRecoveryCard(it) }
                     PerformanceSettingsCard()
                     CrossLinkButton(Icons.Default.Help,
                         "دليل الاستخدام (التعريف من جديد)",

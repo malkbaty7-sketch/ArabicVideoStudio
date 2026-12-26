@@ -121,6 +121,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Merge
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -3906,6 +3907,9 @@ fun ProjectEditorContent(
     // 4.3 hoisted so cross-links can reveal scenes beyond page one.
     var visibleSceneCount by remember(project.id) { mutableStateOf(30) }
     var showMore51 by remember(project.id) { mutableStateOf(false) }
+    // 5.6 DeepCore: batch duration scale dialog percent (null = closed).
+    var pendingScalePercent by remember(project.id) {
+        mutableStateOf<Int?>(null) }
     var timelineZoom by rememberSaveable { mutableStateOf(1f) }
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var previewLabel by remember { mutableStateOf("") }
@@ -4194,6 +4198,54 @@ fun ProjectEditorContent(
                 deepPlusSceneReadiness(project)
             }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
         Spacer(Modifier.height(12.dp))
+        // 5.6 DeepCore: real undo/redo depths + batch duration scaling.
+        DeepCoreHistoryCard(undoStack.size, redoStack.size,
+            onUndo = { undoScenes() }, onRedo = { redoScenes() })
+        Spacer(Modifier.height(12.dp))
+        Deep3DButton51(
+            tr("تكبير/تصغير مدد كل المشاهد", "Scale all scene durations"),
+            Icons.Default.Speed, Modifier.fillMaxWidth()) {
+            pendingScalePercent = 125 }
+        Spacer(Modifier.height(12.dp))
+        val scalePercent = pendingScalePercent
+        if (scalePercent != null) {
+            val scaled = remember(project.scenes, scalePercent) {
+                runCatching {
+                    deepenCoreScaledDurations(project.scenes, scalePercent)
+                }.getOrDefault(project.scenes.map { it.duration }) }
+            AlertDialog(
+                onDismissRequest = { pendingScalePercent = null },
+                title = { Text("مدد المشاهد جماعيًا") },
+                text = { Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("المشاهد المقفلة تحتفظ بمدتها. " +
+                        "المدة الكلية: ${project.scenes.sumOf { it.duration }} " +
+                        "← ${scaled.sum()} ثانية. التراجع متاح بعد التطبيق.")
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(50, 75, 125, 150, 200).forEach { pct ->
+                            FilterChip(selected = scalePercent == pct,
+                                onClick = { pendingScalePercent = pct },
+                                label = { Text("$pct٪") },
+                                modifier = Modifier.heightIn(min = 48.dp))
+                        }
+                    }
+                } },
+                confirmButton = { Button(onClick = {
+                    updateScenes(project.scenes.mapIndexed { i, s ->
+                        if (s.locked) s
+                        else s.copy(duration = scaled.getOrElse(i) {
+                            s.duration }) })
+                    exportMessage =
+                        "طُبّق تكبير المدد $scalePercent٪ (المقفل لم يتغير)"
+                    pendingScalePercent = null
+                }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("تطبيق") } },
+                dismissButton = { TextButton(
+                    onClick = { pendingScalePercent = null },
+                    modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("إلغاء") } })
+        }
         val savedTime = remember(project.updatedAt) {
             if (project.updatedAt > 0) SimpleDateFormat("HH:mm:ss", Locale.US)
                 .format(Date(project.updatedAt)) else ""
@@ -4451,6 +4503,11 @@ fun ProjectEditorContent(
             DeepExportPreflightCard(deepPreflight)
             Spacer(Modifier.height(12.dp))
         }
+        // 5.6 DeepCore: per-scene export effects plan.
+        remember(project) { runCatching {
+            deepenCoreEffectPlan(project) }.getOrNull() }
+            ?.let { DeepCoreEffectsCard(it) { index -> openSceneAt(index) }
+                Spacer(Modifier.height(12.dp)) }
         val deepCachePlan by produceState<DeepExportCachePlan?>(
             null, project) {
             value = kotlinx.coroutines.withContext(
@@ -6333,6 +6390,16 @@ fun ProjectEditorContent(
                     updateScenes(inserted)
                     selectedSceneId = inserted.getOrNull(index + 1)?.id
                 },
+                onMergeNext = {
+                    val merged = deepenCoreMergeScenes(
+                        project.scenes, index)
+                    if (merged != project.scenes) {
+                        updateScenes(merged)
+                        exportMessage = "دُمج المشهد ${index + 1} مع التالي؛ " +
+                            "التراجع متاح"
+                    } else exportMessage =
+                        "تعذر الدمج: مشهد مقفل أو لا مشهد تالٍ"
+                },
                 onProjectChange = onChange)
             Spacer(Modifier.height(10.dp))
           }
@@ -6608,6 +6675,18 @@ fun SubtitleSection(
 ) {
     val (cues, errors) = remember(project.subtitlesSrt) { parseSrt(project.subtitlesSrt) }
     var pendingCueDelete by remember { mutableStateOf<Int?>(null) }
+    // 5.6 DeepCore cue tools: last results + one-step SRT undo.
+    var cueOpResults by remember(project.id) {
+        mutableStateOf<List<DeepCoreCueOpResult>>(emptyList()) }
+    var previousSrt by remember(project.id) { mutableStateOf<String?>(null) }
+    fun applyCueOp(result: DeepCoreCueOpResult) {
+        if (result.applied) {
+            previousSrt = project.subtitlesSrt
+            onChange(project.copy(subtitlesSrt = formatSrt(result.cues)))
+        }
+        cueOpResults = (listOf(result) + cueOpResults).take(5)
+        onNotice(result.detail)
+    }
     // 2.2 cohesion: same summary-chip language as every other section.
     Row(Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -6625,6 +6704,44 @@ fun SubtitleSection(
         Icons.Default.Timeline,
         "أول مشهد بلا سطر ترجمة: المشهد ${firstUncovered + 1}",
         onClick = { onOpenScene(firstUncovered) })
+    Spacer(Modifier.height(8.dp))
+    // 5.6 DeepCore: clamp to video / retime to scene bounds / undo.
+    DeepCoreCueToolsCard(cueOpResults)
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = {
+            val totalMs = storyboardTotalMs(project.scenes)
+            val clamped = deepenCoreClampCues(cues, totalMs)
+            applyCueOp(DeepCoreCueOpResult(clamped,
+                clamped != cues,
+                if (clamped != cues)
+                    "قُصّت الأسطر إلى حدود مدة الفيديو"
+                else "الأسطر داخل حدود الفيديو أصلًا"))
+        }, enabled = cues.isNotEmpty() && project.scenes.isNotEmpty(),
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("قصّ لحدود الفيديو") }
+        OutlinedButton(onClick = {
+            val retimed = deepenCoreRetimedToScenes(cues, project.scenes)
+            applyCueOp(DeepCoreCueOpResult(retimed,
+                retimed != cues,
+                if (retimed != cues)
+                    "أُعيد توقيت الأسطر داخل حدود مشاهدها"
+                else "لا سطر يتجاوز حدود مشهده"))
+        }, enabled = cues.isNotEmpty() && project.scenes.isNotEmpty(),
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("إعادة توقيت على المشاهد") }
+        OutlinedButton(onClick = {
+            val prev = previousSrt
+            if (prev != null) {
+                onChange(project.copy(subtitlesSrt = prev))
+                previousSrt = null
+                onNotice("تراجعت عن آخر عملية أسطر")
+            }
+        }, enabled = previousSrt != null,
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("تراجع عن عملية الأسطر") }
+    }
     Spacer(Modifier.height(8.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -6802,35 +6919,27 @@ fun SubtitleSection(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
-                        onChange(project.copy(subtitlesSrt =
-                            formatSrt(splitCue(cues, index))))
-                        onNotice("قُسّم السطر ${index + 1} من منتصفه")
+                        applyCueOp(deepenCoreSplitCueAt(cues, index))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.ContentCut,
                             contentDescription = "تقسيم السطر")
                         Spacer(Modifier.width(4.dp)); Text("تقسيم")
                     }
                     OutlinedButton(onClick = {
-                        onChange(project.copy(subtitlesSrt =
-                            formatSrt(mergeCueWithNext(cues, index))))
-                        onNotice("دُمج السطر ${index + 1} مع التالي")
+                        applyCueOp(deepenCoreMergeCueAt(cues, index))
                     }, enabled = index < cues.lastIndex,
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("دمج مع التالي")
                     }
                     OutlinedButton(onClick = {
-                        onChange(project.copy(subtitlesSrt = formatSrt(
-                            shiftCuesFrom(cues, index, -500))))
-                        onNotice("أُزيح من السطر ${index + 1} " +
-                            "للنهاية نصف ثانية للخلف")
+                        applyCueOp(deepenCoreShiftCuesFrom(
+                            cues, index, -500))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("إزاحة من هنا −٠٫٥ث")
                     }
                     OutlinedButton(onClick = {
-                        onChange(project.copy(subtitlesSrt = formatSrt(
-                            shiftCuesFrom(cues, index, 500))))
-                        onNotice("أُزيح من السطر ${index + 1} " +
-                            "للنهاية نصف ثانية للأمام")
+                        applyCueOp(deepenCoreShiftCuesFrom(
+                            cues, index, 500))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("إزاحة من هنا +٠٫٥ث")
                     }
@@ -6984,10 +7093,13 @@ fun SceneCard(
     onExpandedChange: (Boolean) -> Unit = {},
     onOpenSubtitles: () -> Unit = {},
     onInsertAfter: () -> Unit = {},
+    // 5.6 DeepCore: merge with next scene (preview + confirm in card).
+    onMergeNext: () -> Unit = {},
     // 3.7: project-level changes (generation history logging)
     onProjectChange: (VideoProject) -> Unit = {}
 ) {
     var confirmDelete by remember(scene.id) { mutableStateOf(false) }
+    var confirmMerge by remember(scene.id) { mutableStateOf(false) }
     var panelMessage by remember(scene.id) { mutableStateOf("") }
     LaunchedEffect(selected) { if (selected) onExpandedChange(true) }
     val context = LocalContext.current
@@ -7186,6 +7298,42 @@ fun SceneCard(
                         Spacer(Modifier.width(6.dp))
                         Text("إدراج بعده")
                     }
+                    // 5.6 DeepCore merge-with-next (locked-safe).
+                    val mergePreview = deepenCoreMergePreview(
+                        project.scenes, index - 1)
+                    OutlinedButton(onClick = { confirmMerge = true },
+                        enabled = mergePreview.valid && !scene.locked &&
+                            project.scenes.getOrNull(index)?.locked != true,
+                        modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Default.Merge,
+                            contentDescription = "دمج مع المشهد التالي")
+                        Spacer(Modifier.width(6.dp))
+                        Text("دمج مع التالي")
+                    }
+                }
+                if (confirmMerge) {
+                    val preview = deepenCoreMergePreview(
+                        project.scenes, index - 1)
+                    AlertDialog(
+                        onDismissRequest = { confirmMerge = false },
+                        title = { Text("دمج المشهدين؟") },
+                        text = { Text(
+                            "سيُدمج «${preview.title}» مع المشهد التالي " +
+                            "بمدة ${preview.newDurationSec} ثانية" +
+                            (if (preview.lostSec > 0)
+                                " (يُفقد ${preview.lostSec} ثانية فوق سقف 600)"
+                             else "") +
+                            ". البرومبتات والوسائط والملاحظات تُحفظ، " +
+                            "والتراجع متاح بعد الدمج.") },
+                        confirmButton = { Button(onClick = {
+                            confirmMerge = false
+                            onMergeNext()
+                        }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("دمج") } },
+                        dismissButton = { TextButton(
+                            onClick = { confirmMerge = false },
+                            modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("إلغاء") } })
                 }
                 ChoiceRow("لون تمييز المشهد",
                     listOf("none" to "بلا لون", "gold" to "ذهبي",
