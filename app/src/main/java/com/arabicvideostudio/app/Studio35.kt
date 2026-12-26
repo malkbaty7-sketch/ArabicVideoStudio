@@ -173,6 +173,14 @@ fun styleLockSuffix(project: VideoProject): String {
     else ", locked style: " + parts.joinToString(", ")
 }
 
+/** 4.3: inject the locked style into a saved prompt at pack time (the
+ *  lock may have changed after prompts were filled), de-duplicated. */
+fun withStyleLock(prompt: String, project: VideoProject): String {
+    val suffix = styleLockSuffix(project)
+    if (suffix.isBlank() || prompt.contains("locked style:")) return prompt
+    return prompt.trimEnd().trimEnd(',') + suffix
+}
+
 /** Negative prompt: base quality terms + the project's forbidden list. */
 fun negativePromptText(project: VideoProject): String {
     val base = "blurry, deformed hands, extra fingers, modern clothing, " +

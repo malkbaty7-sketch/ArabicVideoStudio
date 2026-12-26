@@ -599,6 +599,22 @@ fun MotionRecipePanel38(
     onApplyToFollowing: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // 4.3: motion effects apply to stills at export; say so when
+        // the chosen medium is a video clip, with a one-tap switch.
+        if (scene.preferredMedia == "video" &&
+            scene.videoUri.isNotBlank() &&
+            normalizeMotion38(scene.motion) != "none") {
+            Text("⚠ الوسيط المختار فيديو: حركة الصورة المحلية لن " +
+                "تُطبَّق عند التصدير. بدّل الوسيط إلى الصورة إن " +
+                "أردت الحركة.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error)
+            if (scene.imageUri.isNotBlank()) OutlinedButton(
+                onClick = { onChange(scene.copy(
+                    preferredMedia = "image")) },
+                modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("استخدم الصورة مع الحركة") }
+        }
         ChoiceRow("حركة المشهد المحلية (للصور)", MOTION_OPTIONS_38,
             normalizeMotion38(scene.motion)) {
             onChange(scene.copy(motion = it)) }

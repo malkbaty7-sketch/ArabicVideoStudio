@@ -106,7 +106,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-const val APP_VERSION = "4.2.0"
+const val APP_VERSION = "4.3.0"
 
 /** 4.2: approved brand identity (DESIGN.md) — purple-to-orange play
  *  ribbon from the official 4.1.5 icon; default theme, others kept. */
@@ -486,7 +486,7 @@ fun normalizeSettings(s: AppSettings): AppSettings = s.copy(
 fun serializeSettings(s: AppSettings): String {
     val n = normalizeSettings(s)
     return JSONObject()
-        .put("app", "arabic-video-studio-settings").put("version", 42)
+        .put("app", "arabic-video-studio-settings").put("version", 43)
         .put("language", n.language)
         .put("themeId", n.themeId).put("accentHue", n.accentHue.toDouble())
         .put("fontScale", n.fontScale.toDouble()).put("density", n.density)
@@ -534,6 +534,14 @@ fun serializeSettings(s: AppSettings): String {
 fun parseSettings(json: String?): AppSettings? {
     if (json.isNullOrBlank()) return null
     val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
+    // 4.3: reject foreign/empty JSON instead of silently resetting.
+    val marker = o.optString("app", "")
+    if (marker.isNotBlank() &&
+        marker != "arabic-video-studio-settings") return null
+    val knownKeys = listOf("language", "themeId", "defaultPlatform",
+        "defaultResolution", "backupReminder", "defaultVoicePreset")
+    if (marker.isBlank() && !o.has("version") &&
+        knownKeys.count { o.has(it) } < 3) return null
     val d = AppSettings()
     return normalizeSettings(AppSettings(
         language = o.optString("language", d.language),
@@ -928,6 +936,7 @@ fun SettingsControlCenter(
     var expanded by remember {
         mutableStateOf(setOf("appearance")) }
     var pendingReset by remember { mutableStateOf<String?>(null) }
+    var pendingCacheClear by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var cacheBytes by remember {
         mutableStateOf(runCatching {
@@ -977,9 +986,9 @@ fun SettingsControlCenter(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("أنت صاحب القرار: كل خيار هنا يُحفظ على هاتفك " +
-                    "ويُطبَّق فورًا، وكل افتراضي يظهر في مشاريعك " +
-                    "ومشاهدك الجديدة.",
+                Text("أنت صاحب القرار: المظهر واللغة والوصول تُطبَّق " +
+                    "فورًا، وافتراضيات الإنتاج والصوت والترجمة والتوليد " +
+                    "تظهر في مشاريعك ومشاهدك الجديدة دون مس القائمة.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(query, { query = it },
@@ -1015,7 +1024,12 @@ fun SettingsControlCenter(
                                 val selected = settings.themeId == theme.id
                                 Card(onClick = {
                                     update(settings.copy(
-                                        themeId = theme.id)) },
+                                        themeId = theme.id,
+                                        // 4.3: choosing the brand theme
+                                        // restores the approved identity.
+                                        accentHue = if (theme.id ==
+                                            BRAND_THEME_ID) -1f
+                                            else settings.accentHue)) },
                                     modifier = Modifier.weight(1f)
                                         .heightIn(min = 76.dp),
                                     shape = RoundedCornerShape(18.dp),
@@ -1427,11 +1441,10 @@ fun SettingsControlCenter(
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
-                            val removed =
-                                clearDirectoryContents(context.cacheDir)
-                            cacheBytes = directorySizeBytes(context.cacheDir)
-                            message = "نُظّفت الذاكرة المؤقتة " +
-                                "($removed عنصرًا)"
+                            if (ExportState.running)
+                                message = "يوجد إنتاج جارٍ الآن؛ " +
+                                    "نظّف المؤقتة بعد اكتماله"
+                            else pendingCacheClear = true
                         }, modifier = Modifier.weight(1f)
                             .heightIn(min = studioTouchDp().dp)) {
                             Icon(Icons.Default.Delete,
@@ -1570,6 +1583,23 @@ fun SettingsControlCenter(
             modifier = Modifier.heightIn(min = studioTouchDp().dp)) {
             Text("تم") } })
 
+    if (pendingCacheClear) AlertDialog(
+        onDismissRequest = { pendingCacheClear = false },
+        title = { Text("تنظيف الذاكرة المؤقتة؟") },
+        text = { Text("ستُحذف الملفات المؤقتة فقط. فيديوهاتك " +
+            "المُنتجة ونسخ المعرض ومشاريعك لا تُمس.") },
+        confirmButton = {
+            Button(onClick = {
+                pendingCacheClear = false
+                val removed = clearCacheContents(context.cacheDir)
+                cacheBytes = directorySizeBytes(context.cacheDir)
+                message = "نُظّفت الذاكرة المؤقتة ($removed عنصرًا)"
+            }, modifier = Modifier.heightIn(
+                min = studioTouchDp().dp)) { Text("تنظيف") } },
+        dismissButton = {
+            TextButton(onClick = { pendingCacheClear = false },
+                modifier = Modifier.heightIn(
+                    min = studioTouchDp().dp)) { Text("إلغاء") } })
     val resetId = pendingReset
     if (resetId != null) {
         val label = if (resetId == "all") "كل الإعدادات"

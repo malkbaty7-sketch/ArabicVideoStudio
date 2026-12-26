@@ -381,6 +381,8 @@ class DeviceTts(context: Context, onReady: (Boolean) -> Unit) {
     fun voices(): List<Voice> = if (!ready) emptyList() else
         runCatching { tts?.voices?.toList() ?: emptyList() }
             .getOrDefault(emptyList())
+            // 4.3: local-only promise — hide network voices entirely.
+            .filter { !it.isNetworkConnectionRequired }
             .sortedWith(compareByDescending<Voice> {
                 it.locale?.language == "ar" }
                 .thenBy { it.locale?.displayLanguage ?: "" }
@@ -419,14 +421,39 @@ class DeviceTts(context: Context, onReady: (Boolean) -> Unit) {
         outDir.mkdirs()
         val parts = mutableListOf<File>()
         var index = 0
+        // 4.3 watchdog: a TTS engine that never calls back must not
+        // leave the UI generating forever. finish() fires exactly once.
+        val handler = android.os.Handler(
+            android.os.Looper.getMainLooper())
+        var finished = false
+        var watchdog: Runnable? = null
+        fun finish(file: File?) {
+            synchronized(this) {
+                if (finished) return
+                finished = true
+            }
+            watchdog?.let { handler.removeCallbacks(it) }
+            onDone(file)
+        }
+        fun armWatchdog() {
+            watchdog?.let { handler.removeCallbacks(it) }
+            val r = Runnable {
+                runCatching { tts?.stop() }
+                finish(null)
+            }
+            watchdog = r
+            handler.postDelayed(r, 120_000L)
+        }
         fun next() {
-            if (isCancelled()) { onDone(null); return }
+            if (finished) return
+            if (isCancelled()) { finish(null); return }
             if (index >= chunks.size) {
                 val merged = File(outDir,
                     "tts_${System.currentTimeMillis()}.wav")
-                onDone(if (mergeWavFiles(parts, merged)) merged else null)
+                finish(if (mergeWavFiles(parts, merged)) merged else null)
                 return
             }
+            armWatchdog()
             val part = File(outDir, "tts_part_$index.wav")
             parts += part
             val utteranceId = "tts33_$index"
@@ -434,17 +461,17 @@ class DeviceTts(context: Context, onReady: (Boolean) -> Unit) {
                 object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) {
-                        if (id != utteranceId) return
+                        if (id != utteranceId || finished) return
                         index++
                         onProgress(index, chunks.size)
                         next()
                     }
                     @Deprecated("deprecated")
                     override fun onError(id: String?) {
-                        if (id == utteranceId) onDone(null)
+                        if (id == utteranceId) finish(null)
                     }
                     override fun onError(id: String?, errorCode: Int) {
-                        if (id == utteranceId) onDone(null)
+                        if (id == utteranceId) finish(null)
                     }
                 }) }
             val params = Bundle()
@@ -452,7 +479,7 @@ class DeviceTts(context: Context, onReady: (Boolean) -> Unit) {
                 tts?.synthesizeToFile(chunks[index], params,
                     part, utteranceId)
             }.getOrNull()
-            if (result != TextToSpeech.SUCCESS) onDone(null)
+            if (result != TextToSpeech.SUCCESS) finish(null)
         }
         next()
     }
@@ -512,7 +539,8 @@ fun writeWavFile(file: File, sampleRate: Int, channels: Int,
 
 fun mergeWavFiles(parts: List<File>, out: File): Boolean {
     val payloads = parts.mapNotNull { readWavPcm(it) }
-    if (payloads.isEmpty()) return false
+    // 4.3: a missing chunk must fail loudly, never drop a sentence.
+    if (payloads.isEmpty() || payloads.size != parts.size) return false
     val (rate, channels) = payloads.first().let { it.first to it.second }
     val total = payloads.sumOf { it.third.size }
     val merged = ByteArray(total)
@@ -1142,7 +1170,11 @@ private fun VoiceTakes33Card(
                         Text("اختيار") }
                     TextButton(onClick = {
                             runCatching { take.delete() }; refresh++
-                            onMessage("حُذفت اللقطة") },
+                            if (isChosen) onChange(project.copy(
+                                narrationAudioUri = ""))
+                            onMessage(if (isChosen)
+                                "حُذفت اللقطة المختارة وأُلغي اختيارها"
+                                else "حُذفت اللقطة") },
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Delete,
                             contentDescription = "حذف اللقطة",

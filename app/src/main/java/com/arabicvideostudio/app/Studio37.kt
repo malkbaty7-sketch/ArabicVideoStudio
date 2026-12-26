@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -231,6 +232,31 @@ fun logGenVerdict(
     update = { it.copy(verdict = verdict,
         reason = reason.ifBlank { it.reason }) })
 
+/** 4.3: a verdict moves the scene itself, not only the history log.
+ *  Approve requires attached media and walks imported->checked->approved;
+ *  reject marks the scene for regeneration. Pure and unit-tested. */
+fun applyGenVerdict(project: VideoProject, sceneId: String,
+                    verdict: String): VideoProject {
+    val scene = project.scenes.firstOrNull { it.id == sceneId }
+        ?: return project
+    val updated = when (verdict) {
+        "approved" -> {
+            if (scene.videoUri.isBlank() && scene.imageUri.isBlank())
+                return project
+            var current = scene
+            if (effectiveGenState(current) == "imported")
+                current = transitionSceneGen(current, "checked") ?: current
+            transitionSceneGen(current, "approved") ?: current.copy(
+                genState = "approved", status = genStateLabel("approved"))
+        }
+        "rejected" -> markSceneNeedsRegen(scene, "manual",
+            scene.regenReason)
+        else -> scene
+    }
+    return project.copy(scenes = project.scenes.map {
+        if (it.id == sceneId) updated else it })
+}
+
 data class GenStats(
     val attempts: Int,
     val approved: Int,
@@ -371,6 +397,8 @@ fun GenerationDashboard(
     val attempts = remember(project.genHistoryJson) {
         projectGenHistory(project) }
     val stats = remember(attempts) { generationStats(attempts) }
+    var confirmClearHistory by remember(project.id) {
+        mutableStateOf(false) }
     var costText by remember(project.id, project.genCostPerAttempt) {
         mutableStateOf(if (project.genCostPerAttempt > 0)
             String.format(Locale.US, "%.2f", project.genCostPerAttempt)
@@ -555,8 +583,7 @@ fun GenerationDashboard(
                 Text("حفظ التقرير ملفًا")
             }
             if (attempts.isNotEmpty()) OutlinedButton(onClick = {
-                    onChange(withGenHistory(project, emptyList()))
-                    onMessage("مُسح سجل توليد المشروع")
+                    confirmClearHistory = true
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.Warning,
                     contentDescription = "مسح سجل التوليد")
@@ -565,6 +592,22 @@ fun GenerationDashboard(
             }
         }
     }
+    if (confirmClearHistory) AlertDialog(
+        onDismissRequest = { confirmClearHistory = false },
+        title = { Text("مسح سجل التوليد؟") },
+        text = { Text("سيُحذف سجل محاولات هذا المشروع وكلفته " +
+            "المسجلة نهائيًا. المشاهد والمقاطع لا تتأثر.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmClearHistory = false
+                onChange(withGenHistory(project, emptyList()))
+                onMessage("مُسح سجل توليد المشروع")
+            }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("مسح نهائي") } },
+        dismissButton = {
+            TextButton(onClick = { confirmClearHistory = false },
+                modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("إلغاء") } })
     Spacer(Modifier.height(14.dp))
 }
 
@@ -627,15 +670,25 @@ fun GenerationHistoryScenePanel(
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("تسجيل محاولة إرسال") }
             OutlinedButton(onClick = {
-                    onProjectChange(logGenVerdict(
-                        project, scene.id, "approved"))
-                    onMessage("سُجّلت آخر محاولة معتمدة")
+                    if (scene.videoUri.isBlank() &&
+                        scene.imageUri.isBlank())
+                        onMessage("لا وسائط مرفقة بالمشهد بعد؛ " +
+                            "اربط مقطعًا أو صورة قبل الاعتماد")
+                    else {
+                        onProjectChange(logGenVerdict(
+                            applyGenVerdict(project, scene.id, "approved"),
+                            scene.id, "approved"))
+                        onMessage("اعتُمد المشهد وصار «معتمد» " +
+                            "في اللوحة وQC")
+                    }
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("اعتماد آخر محاولة") }
             OutlinedButton(onClick = {
-                    onProjectChange(logGenVerdict(project, scene.id,
-                        "rejected", regenReasonText(scene)))
-                    onMessage("سُجّلت آخر محاولة مرفوضة")
+                    onProjectChange(logGenVerdict(
+                        applyGenVerdict(project, scene.id, "rejected"),
+                        scene.id, "rejected", regenReasonText(scene)))
+                    onMessage("رُفضت المحاولة وصار المشهد " +
+                        "«يحتاج إعادة»")
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("رفض آخر محاولة") }
         }

@@ -245,11 +245,11 @@ fun pendingPromptsText(project: VideoProject): String {
         sb.appendLine("== المشهد ${index + 1}: ${scene.title} " +
             "(${scene.duration}ث، ${genStateLabel(effectiveGenState(scene))}) ==")
         sb.appendLine("برومبت الصورة:")
-        sb.appendLine(scene.imagePrompt.ifBlank {
-            buildImagePrompt(project, scene) })
+        sb.appendLine(withStyleLock(scene.imagePrompt.ifBlank {
+            buildImagePrompt(project, scene) }, project))
         sb.appendLine("برومبت الفيديو:")
-        sb.appendLine(scene.videoPrompt.ifBlank {
-            buildVideoPrompt(project, scene) })
+        sb.appendLine(withStyleLock(scene.videoPrompt.ifBlank {
+            buildVideoPrompt(project, scene) }, project))
         sb.appendLine("إعدادات التوليد: " +
             generationSettingsText(project, scene))
         val sceneRefs = sceneReferenceText(project, scene)
@@ -286,13 +286,19 @@ fun GenerationBoard(
     val counts = remember(project.scenes) { generationCounts(project.scenes) }
     val approved = approvedSceneCount(project.scenes)
     val tasks = remember(project.scenes) { generationTasks(project.scenes) }
-    val visibleTasks = if (qualityFilter != "all") {
-        // 3.6: quality filter lists every matching scene, even approved.
-        scenesWithQualityVerdict(project, qualityFilter).map { index ->
-            GenTask(index, project.scenes[index].id, "فيديو",
-                effectiveGenState(project.scenes[index])) }
-    } else if (filter == "all") tasks
-        else tasks.filter { it.state == filter }
+    // 4.3: state and quality filters intersect; approved scenes are
+    // listable too (generationTasks excludes them from the queue).
+    val allTasks = project.scenes.mapIndexed { index, scene ->
+        GenTask(index, scene.id,
+            kind = if (scene.videoPrompt.isNotBlank() ||
+                scene.videoUri.isNotBlank()) "فيديو" else "صورة",
+            state = effectiveGenState(scene)) }
+    val visibleTasks = allTasks.filter { task ->
+        (filter == "all" && task.state != "approved" ||
+            filter != "all" && task.state == filter) &&
+        (qualityFilter == "all" ||
+            task.sceneIndex in scenesWithQualityVerdict(
+                project, qualityFilter)) }
     StudioCard {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,8 +457,13 @@ fun GenerationBoard(
                     }
                     TextButton(onClick = {
                             copyGenText(context, "برومبت مشهد",
-                                scene.videoPrompt.ifBlank {
-                                    buildVideoPrompt(project, scene) })
+                                withStyleLock(
+                                    if (task.kind == "صورة")
+                                        scene.imagePrompt.ifBlank {
+                                            buildImagePrompt(project, scene) }
+                                    else scene.videoPrompt.ifBlank {
+                                        buildVideoPrompt(project, scene) },
+                                    project))
                             onMessage("نُسخ برومبت المشهد " +
                                 "${task.sceneIndex + 1}")
                         }, modifier = Modifier.heightIn(min = 48.dp)) {

@@ -62,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -305,12 +306,16 @@ fun warmMediaCaches(context: Context, project: VideoProject) {
         listOf(it.imageUri, it.videoUri) } +
         listOf(project.narrationAudioUri, project.musicAudioUri,
             project.watermarkUri)).filter { it.isNotBlank() }.distinct()
+    val imageUris = project.scenes.map { it.imageUri }
+        .filter { it.isNotBlank() }.toSet()
     val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
     uris.forEach { uri ->
         pool.execute {
             runCatching { uriReadable(context, uri) }
             runCatching { mediaDurationMs(context, uri) }
-            runCatching { decodeDownsampled(context, uri, 112) }
+            // 4.3: never try to bitmap-decode audio/watermark URIs.
+            if (uri in imageUris)
+                runCatching { decodeDownsampled(context, uri, 112) }
         }
     }
     pool.shutdown()
@@ -485,8 +490,12 @@ fun VideoEngine24Card(
 ) {
     val context = LocalContext.current
     val (outW, outH) = outputSizeFor(project.platform, project.resolution)
-    val encoders = remember(outW, outH) {
-        runCatching { h264EncodersFor(outW, outH) }.getOrDefault(emptyList()) }
+    val encoders by produceState<List<EncoderInfo>>(
+        emptyList(), outW, outH) {
+        value = kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { h264EncodersFor(outW, outH) }
+                .getOrDefault(emptyList()) } }
     val durationSec = project.scenes.filter {
         it.imageUri.isNotBlank() || it.videoUri.isNotBlank()
     }.sumOf { it.duration }
@@ -504,11 +513,13 @@ fun VideoEngine24Card(
             }
         } }.start()
     }
-    val hash = remember(project, mediaSizes) {
-        renderInputHash(project, mediaSizes) }
+    val hash by produceState("", project, mediaSizes) {
+        value = kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.Default) {
+            renderInputHash(project, mediaSizes) } }
     val cacheStore = remember { RenderCacheStore(context) }
     val cachedPath = remember(hash) {
-        if (cacheStore.lastHash(project.id) == hash)
+        if (hash.isNotBlank() && cacheStore.lastHash(project.id) == hash)
             cacheStore.lastPath(project.id)
                 ?.takeIf { File(it).exists() } else null
     }
@@ -707,10 +718,15 @@ fun AudioMax24Card(
         }.start()
     }
 
+    var normalizedKeys by remember {
+        mutableStateOf<Set<String>>(emptySet()) }
+
     @Composable
     fun AnalysisBlock(title: String, analysis: AudioAnalysis?,
                       kind: String) {
         if (analysis == null) return
+        val normalizeKey = kind + "|" + analysis.peakDb + "|" +
+            analysis.durationMs
         WaveformView(analysis.peaks)
         Text("$title: ذروة " +
             "${String.format(Locale.US, "%.1f", analysis.peakDb)} dBFS • " +
@@ -733,6 +749,7 @@ fun AudioMax24Card(
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
+                    normalizedKeys = normalizedKeys + normalizeKey
                     val gain = normalizeGain(analysis.peakDb)
                     onChange(if (kind == "narration")
                         project.copy(narrationVolume =
@@ -744,11 +761,13 @@ fun AudioMax24Card(
                     onMessage("طُبّق ضبط مستوى $title " +
                         "(كسب ×${String.format(Locale.US, "%.2f", gain)}، " +
                         "ذروة مستهدفة ‎-1 dBFS دون تشويش)")
-                }, modifier = Modifier.heightIn(min = 52.dp)) {
+                }, enabled = normalizeKey !in normalizedKeys,
+                modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.GraphicEq,
                     contentDescription = "ضبط مستوى الصوت تلقائيًا")
                 Spacer(Modifier.width(6.dp))
-                Text("ضبط المستوى تلقائيًا")
+                Text(if (normalizeKey in normalizedKeys)
+                    "ضُبط المستوى" else "ضبط المستوى تلقائيًا")
             }
             if (kind == "narration" &&
                 (analysis.leadingSilenceMs > 100 ||

@@ -2424,7 +2424,7 @@ class StudioLogicTest {
 
     @Test
     fun appVersion_is400() {
-        assertEquals("4.2.0", APP_VERSION)
+        assertEquals("4.3.0", APP_VERSION)
     }
 
     // ---------- 4.1 crash fixes + global ----------
@@ -2533,5 +2533,158 @@ class StudioLogicTest {
             "{\"version\":41,\"themeId\":\"soft_rose\"}")!!.themeId)
         assertEquals("yemeni_gold", parseSettings(
             "{\"version\":42,\"themeId\":\"yemeni_gold\"}")!!.themeId)
+    }
+
+    // ---------- 4.3 cohesion deepening ----------
+
+    @Test
+    fun cohesion43_mediaBinReferenceNeverTouchesWatermark() {
+        val scene = Scene(id = "s1", refPlaceUri = "old-place")
+        val project = VideoProject(title = "p", scenes = listOf(scene),
+            watermarkUri = "logo",
+            characterRefUrisJson = uriListToJson(listOf("ref-a", "ref-b")))
+        val entries = mediaBinEntries(project)
+        val sceneRef = entries.first {
+            it.kind == "reference" && it.sceneId == "s1" }
+        val relinked = relinkMediaEntry(project, sceneRef, "new-place")
+        assertEquals("new-place", relinked.scenes[0].refPlaceUri)
+        assertEquals("logo", relinked.watermarkUri)
+        val charRef = entries.first {
+            it.kind == "reference" && it.sceneId == null }
+        val unlinked = unlinkMediaEntry(project, charRef)
+        assertEquals(listOf("ref-b"), characterReferenceUris(unlinked))
+        assertEquals("logo", unlinked.watermarkUri)
+    }
+
+    @Test
+    fun cohesion43_styleLockInjectedOnceAtPackTime() {
+        val project = VideoProject(title = "p",
+            styleLock = "locked look",
+            scenes = listOf(Scene(title = "s",
+                imagePrompt = "a city", videoPrompt = "a city moving")))
+        val pack = buildPromptPack(project)
+        assertTrue(pack.contains("a city, locked style: locked look"))
+        assertEquals("x, locked style: locked look",
+            withStyleLock("x, locked style: locked look", project))
+        assertTrue(pendingPromptsText(project.copy(scenes =
+            listOf(project.scenes[0].copy(genState = "prompt_ready"))))
+            .contains("locked style: locked look"))
+    }
+
+    @Test
+    fun cohesion43_verdictMovesSceneState() {
+        val scene = Scene(id = "s1", videoUri = "clip",
+            genState = "imported")
+        val project = VideoProject(title = "p", scenes = listOf(scene))
+        assertEquals("approved",
+            applyGenVerdict(project, "s1", "approved")
+                .scenes[0].genState)
+        assertEquals("redo",
+            applyGenVerdict(project, "s1", "rejected")
+                .scenes[0].genState)
+        val noMedia = VideoProject(title = "p",
+            scenes = listOf(Scene(id = "s2", genState = "checked")))
+        assertEquals("checked",
+            applyGenVerdict(noMedia, "s2", "approved")
+                .scenes[0].genState)
+    }
+
+    @Test
+    fun cohesion43_importNewSceneUsesClipDuration() {
+        val (scenes, applied) = applyImportMatches(emptyList(),
+            listOf(ImportClipCandidate("u1", "clip.mp4", 12_400L)),
+            listOf(IMPORT_NEW_SCENE))
+        assertEquals(1, applied)
+        assertEquals(12, scenes[0].duration)
+    }
+
+    @Test
+    fun cohesion43_recipeAppendReplaceDefaultsPreserveUserWork() {
+        val mine = VideoProject(title = "mine", platform = "YouTube 16:9",
+            scenes = listOf(Scene(title = "old", duration = 10,
+                voiceText = "hello")),
+            subtitlesSrt = formatSrt(listOf(
+                SubtitleCue(0, 9000, "my edited cue"))),
+            watermarkUri = "logo", projectSeed = "seed-7",
+            genCostPerAttempt = 2.5)
+        val appended = applyRecipeToProject(mine, "recipe_travel30",
+            "append")
+        assertTrue(appended.subtitlesSrt.contains("my edited cue"))
+        val cues = parseSrt(appended.subtitlesSrt).first
+        assertTrue(cues.any { it.startMs >= 10_000L })
+        val replaced = applyRecipeToProject(mine, "recipe_documentary",
+            "replace")
+        assertEquals("logo", replaced.watermarkUri)
+        assertEquals("seed-7", replaced.projectSeed)
+        assertEquals(2.5, replaced.genCostPerAttempt, 0.001)
+        val defaults = applyRecipeToProject(mine, "recipe_travel30",
+            "defaults")
+        assertEquals("Shorts 9:16", defaults.platform)
+        assertEquals("9:16", defaults.scenes[0].genAspect)
+        assertEquals("old", defaults.scenes[0].title)
+    }
+
+    @Test
+    fun cohesion43_qcPluralSceneAndAudioWarnings() {
+        assertEquals(0, qcSceneIndex("مراجع ناقصة في المشاهد 1، 3"))
+        val silent = VideoProject(title = "p", narration = "نص",
+            scenes = listOf(Scene(title = "s", imageUri = "i")))
+        assertEquals(1, exportAudioWarnings(silent).size)
+        val doubled = silent.copy(narrationAudioUri = "a",
+            voiceSegmentsJson = "[{\"uri\":\"b\"}]")
+        assertTrue(exportAudioWarnings(doubled).any {
+            it.contains("معًا") })
+        assertTrue(exportAudioWarnings(silent.copy(
+            narrationAudioUri = "a")).isEmpty())
+    }
+
+    @Test
+    fun cohesion43_readinessSearchSortAndHistoryScope() {
+        val ready = VideoProject(title = "ready", updatedAt = 1,
+            narrationAudioUri = "a", subtitlesSrt = "x",
+            scenes = listOf(Scene(title = "harbour", imageUri = "i")))
+        val empty = VideoProject(title = "empty", updatedAt = 99,
+            scenes = listOf(Scene(title = "desert")))
+        assertEquals(100, projectReadinessPercent(ready))
+        assertEquals(0, projectReadinessPercent(empty))
+        assertEquals("ready", filterAndSortProjects(
+            listOf(empty, ready), "", "ready")[0].title)
+        assertEquals(1, filterAndSortProjects(
+            listOf(empty, ready), "harbour", "recent").size)
+        val history = listOf(
+            ExportRecord("ready", "/a.mp4", "", 1, 1, 1, 1, 1),
+            ExportRecord("empty", "/b.mp4", "", 1, 1, 1, 1, 2))
+        assertEquals(1, exportHistoryForProject(history, "ready").size)
+    }
+
+    @Test
+    fun cohesion43_subtitleCoverageAndSettingsGuardAndKeyStrip() {
+        val project = VideoProject(title = "p", scenes = listOf(
+            Scene(title = "a", duration = 5),
+            Scene(title = "b", duration = 5)))
+        assertEquals(listOf(1), scenesWithoutCues(project,
+            listOf(SubtitleCue(0, 4000, "hi"))))
+        assertEquals(null, parseSettings("{}"))
+        assertEquals(null, parseSettings(
+            "{\"app\":\"other-app\",\"themeId\":\"x\"}"))
+        val json = serializeProjects(listOf(
+            VideoProject(title = "p", aiKey = "secret-key")))
+        assertFalse(json.contains("secret-key"))
+    }
+
+    @Test
+    fun cohesion43_cacheClearKeepsExports() {
+        val dir = java.nio.file.Files.createTempDirectory("cache43")
+            .toFile()
+        try {
+            java.io.File(dir, "tmp.bin").writeText("x")
+            java.io.File(dir, "movie.mp4").writeText("x")
+            java.io.File(dir, "export_project.json").writeText("x")
+            assertEquals(1, clearCacheContents(dir))
+            assertTrue(java.io.File(dir, "movie.mp4").exists())
+            assertTrue(java.io.File(dir, "export_project.json").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

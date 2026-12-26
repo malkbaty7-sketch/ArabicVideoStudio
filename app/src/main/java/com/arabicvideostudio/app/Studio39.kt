@@ -443,21 +443,30 @@ fun recipeProject(kind: String, title: String): VideoProject {
             "recipe_city30" ->
                 "historic Yemeni city, stone tower houses, qamariya windows, golden cinematic light, purely Yemeni identity"
             "recipe_curiosity" ->
-                "mysterious ancient Yemen, dramatic contrast, fast vertical cinematic hooks"
+                "mysterious dramatic subject, strong contrast, fast vertical cinematic hooks"
             "recipe_story" ->
                 "warm human story, natural environment, golden hour, emotional cinematic"
             else ->
                 "ancient Yemeni kingdom documentary, era-accurate Yemeni identity, majestic cinematic light"
         },
-        colorPalette = "ذهبي دافئ، حجري، سماوي عميق",
+        colorPalette = when (def.kind) {
+            "recipe_travel30" -> "ألوان طبيعية زاهية، سماوي، أخضر"
+            "recipe_documentary" -> "ألوان طبيعية محايدة، تباين هادئ"
+            "recipe_curiosity" -> "تباين درامي، بنفسجي وبرتقالي"
+            else -> "ذهبي دافئ، حجري، سماوي عميق"
+        },
         eraEnvironment = when (def.kind) {
             "recipe_muluk" -> "اليمن القديم قبل الإسلام، قصور وسدود ومعابد وقوافل"
             "recipe_story" -> "بيئة طبيعية دافئة وقت الغروب"
             "recipe_travel30", "recipe_documentary" -> "مكان حقيقي بإضاءة طبيعية"
+            "recipe_curiosity" -> "بيئة الموضوع الحقيقية بإضاءة درامية"
             else -> "مدينة يمنية تاريخية حية"
         },
-        forbiddenElements =
-            "عناصر غربية حديثة، نصوص داخل الصورة، علامات مائية، وجوه مشوهة، ملابس عصرية",
+        forbiddenElements = when (def.kind) {
+            "recipe_muluk", "recipe_city30" ->
+                "عناصر غربية حديثة، نصوص داخل الصورة، علامات مائية، وجوه مشوهة، ملابس عصرية"
+            else -> "نصوص داخل الصورة، علامات مائية، وجوه مشوهة، أيدٍ مشوهة"
+        },
         recipeKind = def.kind)
     val withSubtitles = base.copy(
         subtitlesSrt = formatSrt(recipeSubtitleCues(scenes)))
@@ -492,13 +501,24 @@ fun applyRecipeToProject(project: VideoProject, kind: String,
                 scenes = scenes,
                 narration = listOf(project.narration, recipe.narration)
                     .filter { it.isNotBlank() }.joinToString("\n"),
-                subtitlesSrt = formatSrt(recipeSubtitleCues(scenes)),
+                // 4.3: keep the user's edited cues; recipe cues are
+                // appended after the existing scenes' duration.
+                subtitlesSrt = formatSrt(
+                    parseSrt(project.subtitlesSrt).first +
+                        recipeSubtitleCues(recipe.scenes).map { cue ->
+                            val offset = project.scenes
+                                .sumOf { it.duration } * 1000L
+                            cue.copy(startMs = cue.startMs + offset,
+                                endMs = cue.endMs + offset) }),
                 styleLock = project.styleLock.ifBlank { recipe.styleLock },
                 forbiddenElements = project.forbiddenElements
                     .ifBlank { recipe.forbiddenElements },
                 recipeKind = kind, updatedAt = System.currentTimeMillis())
         }
         "defaults" -> project.copy(
+            platform = recipe.platform,
+            scenes = project.scenes.map { it.copy(genAspect =
+                if (recipe.platform.contains("9:16")) "9:16" else "16:9") },
             style = recipe.style, styleLock = recipe.styleLock,
             colorPalette = recipe.colorPalette,
             eraEnvironment = recipe.eraEnvironment,
@@ -521,8 +541,27 @@ fun applyRecipeToProject(project: VideoProject, kind: String,
             archived = project.archived,
             narrationAudioUri = project.narrationAudioUri,
             musicAudioUri = project.musicAudioUri,
+            watermarkUri = project.watermarkUri,
+            watermarkPosition = project.watermarkPosition,
+            watermarkOpacity = project.watermarkOpacity,
+            watermarkScale = project.watermarkScale,
+            characterName = project.characterName
+                .ifBlank { recipe.characterName },
+            characterAppearance = project.characterAppearance
+                .ifBlank { recipe.characterAppearance },
+            characterClothing = project.characterClothing
+                .ifBlank { recipe.characterClothing },
+            characterVoiceNotes = project.characterVoiceNotes
+                .ifBlank { recipe.characterVoiceNotes },
             characterRefUrisJson = project.characterRefUrisJson,
+            projectSeed = project.projectSeed,
+            genModelDefault = project.genModelDefault
+                .ifBlank { recipe.genModelDefault },
             genHistoryJson = project.genHistoryJson,
+            genCostPerAttempt = project.genCostPerAttempt,
+            genCostCurrency = project.genCostCurrency,
+            genPlatformCostsJson = project.genPlatformCostsJson,
+            filenameTemplate = project.filenameTemplate,
             updatedAt = System.currentTimeMillis())
     }
 }
@@ -673,22 +712,33 @@ fun RecipeApplyCard(project: VideoProject,
 
 /** First-frame thumbnail for a storyboard scene (image or video clip). */
 @Composable
-private fun StoryboardSceneImage(scene: Scene, modifier: Modifier) {
+fun StoryboardSceneImage(scene: Scene, modifier: Modifier) {
     val context = LocalContext.current
     val imageUri = scene.imageUri
     val videoUri = scene.videoUri
-    val bitmap by produceState<Bitmap?>(null, imageUri, videoUri) {
-        value = kotlinx.coroutines.withContext(
+    val preferred = scene.preferredMedia
+    // 4.3: respect preferredMedia; distinguish loading from failure.
+    val state by produceState<Pair<Bitmap?, Boolean>>(
+        null to false, imageUri, videoUri, preferred) {
+        val bmp = kotlinx.coroutines.withContext(
             kotlinx.coroutines.Dispatchers.IO) {
-            when {
-                imageUri.isNotBlank() ->
-                    decodeDownsampled(context, imageUri, 720)
-                videoUri.isNotBlank() -> storyboardVideoFrame(context, videoUri)
-                else -> null
+            val order = if (preferred == "video")
+                listOf("video", "image") else listOf("image", "video")
+            var result: Bitmap? = null
+            for (kind in order) {
+                result = when (kind) {
+                    "image" -> if (imageUri.isNotBlank())
+                        decodeDownsampled(context, imageUri, 720) else null
+                    else -> if (videoUri.isNotBlank())
+                        storyboardVideoFrame(context, videoUri) else null
+                }
+                if (result != null) break
             }
+            result
         }
+        value = bmp to true
     }
-    val bmp = bitmap
+    val bmp = state.first
     Box(modifier.background(StudioCharcoal),
         contentAlignment = Alignment.Center) {
         if (bmp != null) Image(bmp.asImageBitmap(),
@@ -701,8 +751,16 @@ private fun StoryboardSceneImage(scene: Scene, modifier: Modifier) {
                 else Icons.Default.Visibility,
                 contentDescription = "مشهد بلا صورة بعد",
                 tint = StudioGoldBright, modifier = Modifier.size(44.dp))
-            Text(if (videoUri.isNotBlank()) "جارٍ جلب إطار المقطع…"
-                else "لا صورة بعد — برومبت جاهز للتوليد",
+            Text(when {
+                    !state.second &&
+                        (videoUri.isNotBlank() || imageUri.isNotBlank()) ->
+                        "جارٍ جلب إطار المشهد…"
+                    state.second &&
+                        (videoUri.isNotBlank() || imageUri.isNotBlank()) ->
+                        "تعذّرت قراءة وسائط المشهد؛ أعد ربطها من " +
+                            "مكتبة الوسائط"
+                    else -> "لا صورة بعد — برومبت جاهز للتوليد"
+                },
                 color = StudioSand,
                 style = MaterialTheme.typography.bodySmall)
         }

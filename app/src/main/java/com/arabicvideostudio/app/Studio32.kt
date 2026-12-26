@@ -300,9 +300,9 @@ fun PerformanceSettingsCard() {
             if (profile.isLowRam) " · جهاز منخفض الذاكرة" else "",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("الافتراضي المضبوط لهاتفك: ${profile.recommendedResolution}p · " +
+        Text("المُوصى به لهاتفك: ${profile.recommendedResolution}p · " +
             "${profile.recommendedFps} إطارًا · وضع ${profile.recommendedRenderMode} " +
-            "(اختيارك في الإعدادات يتغلب عليه دائمًا)",
+            "(توصية فقط؛ افتراضيات الإنتاج في الإعدادات هي التي تُطبَّق على المشاريع الجديدة)",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(compatibilitySummary(profile.sdkInt),

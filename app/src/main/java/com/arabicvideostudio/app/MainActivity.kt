@@ -432,7 +432,7 @@ fun serializeProjects(projects: List<VideoProject>): String {
             .put("watermarkOpacity", p.watermarkOpacity.toDouble())
             .put("watermarkScale", p.watermarkScale.toDouble())
             .put("aiEndpoint", p.aiEndpoint).put("aiModel", p.aiModel)
-            .put("aiKey", p.aiKey)
+            .put("aiKey", "") // 4.3: never export keys
             .put("scenes", scenes).put("updatedAt", p.updatedAt)
             .put("tags", p.tags).put("archived", p.archived)
             .put("transitionDurationSec", p.transitionDurationSec.toDouble())
@@ -703,18 +703,31 @@ class ProjectStore(context: Context) {
     private fun loadInternal(): List<VideoProject> {
         // 2.0: file first (atomic), then .bak, then legacy SharedPreferences
         // copies from <=1.5 so existing installs migrate without data loss.
+        // 4.3: one parse per candidate (was two) + a size cap so a
+        // corrupt/huge file can never ANR/OOM the first composition.
+        fun readCapped(file: File): String? = runCatching {
+            if (file.exists() && file.length() in 1..33_554_432L)
+                file.readText(Charsets.UTF_8) else null }.getOrNull()
         val candidates = listOf(
-            runCatching { if (mainFile.exists()) mainFile.readText(Charsets.UTF_8) else null }.getOrNull(),
-            runCatching { if (backupFile.exists()) backupFile.readText(Charsets.UTF_8) else null }.getOrNull(),
+            readCapped(mainFile), readCapped(backupFile),
             prefs.getString("projects", null),
-            prefs.getString("projects_backup", null)
-        )
+            prefs.getString("projects_backup", null))
         candidates.forEachIndexed { index, json ->
-            if (json.isNullOrBlank()) return@forEachIndexed
-            if (projectsIntegrityProblems(json).isEmpty()) {
-                val parsed = parseProjects(json)
+            if (json.isNullOrBlank() || json.length > 33_554_432)
+                return@forEachIndexed
+            val parsed = runCatching { parseProjects(json) }
+                .getOrNull() ?: return@forEachIndexed
+            val ids = parsed.map { it.id }
+            val sound = ids.none { it.isBlank() } &&
+                ids.distinct().size == ids.size &&
+                parsed.all { p ->
+                    p.scenes.map { it.id }.distinct().size ==
+                        p.scenes.size &&
+                    p.scenes.all { it.duration in 1..600 } }
+            if (sound) {
                 lastSavedJson = json
-                if (index > 0 && parsed.isNotEmpty()) restoredFromBackup = true
+                if (index > 0 && parsed.isNotEmpty())
+                    restoredFromBackup = true
                 return parsed
             }
         }
@@ -988,9 +1001,13 @@ fun buildPromptPack(project: VideoProject): String {
             if (project.platform.contains("9:16")) "9:16 عمودي" else "16:9 أفقي" +
             " — المدة: ${scene.duration} ثوانٍ — الحركة: ${scene.motion}")
         sb.appendLine("برومبت الصورة:")
-        sb.appendLine(scene.imagePrompt.ifBlank { buildImagePrompt(project, scene) })
+        sb.appendLine(withStyleLock(
+            scene.imagePrompt.ifBlank { buildImagePrompt(project, scene) },
+            project))
         sb.appendLine("برومبت الفيديو:")
-        sb.appendLine(scene.videoPrompt.ifBlank { buildVideoPrompt(project, scene) })
+        sb.appendLine(withStyleLock(
+            scene.videoPrompt.ifBlank { buildVideoPrompt(project, scene) },
+            project))
         sb.appendLine("إعدادات التوليد: " + generationSettingsText(project, scene))
         val sceneRefs = sceneReferenceText(project, scene)
         if (sceneRefs.isNotBlank())
@@ -1221,10 +1238,10 @@ fun templateProject(kind: String, title: String): VideoProject =
 // 4.1 global: generic templates first for any creator worldwide;
 // Yemeni templates remain as an optional section at the end.
 val templateKinds = listOf(
-    "recipe_documentary" to "وصفة: وثائقي عام (توليد كامل)",
-    "recipe_travel30" to "وصفة: مدينة/سفر 30ث (توليد كامل)",
-    "recipe_curiosity" to "وصفة: حلقة فضول (توليد كامل)",
-    "recipe_story" to "وصفة: قصصي (توليد كامل)",
+    "recipe_documentary" to "وصفة: وثائقي عام (حزمة برومبتات كاملة)",
+    "recipe_travel30" to "وصفة: مدينة/سفر 30ث (حزمة برومبتات كاملة)",
+    "recipe_curiosity" to "وصفة: حلقة فضول (حزمة برومبتات كاملة)",
+    "recipe_story" to "وصفة: قصصي (حزمة برومبتات كاملة)",
     "documentary" to "وثائقي عام 16:9",
     "travel30" to "مدينة/سفر 30ث (12 مشهدًا عموديًا)",
     "education" to "تعليمي 16:9",
@@ -1232,8 +1249,8 @@ val templateKinds = listOf(
     "shorts" to "شورتس عمودي 9:16",
     "product_ad" to "إعلان منتج عمودي",
     "blank" to "مشروع فارغ",
-    "recipe_muluk" to "قوالب يمنية: وثائقي ملوك اليمن (توليد كامل)",
-    "recipe_city30" to "قوالب يمنية: مدينة يمنية 30ث (توليد كامل)",
+    "recipe_muluk" to "قوالب يمنية: وثائقي ملوك اليمن (حزمة برومبتات كاملة)",
+    "recipe_city30" to "قوالب يمنية: مدينة يمنية 30ث (حزمة برومبتات كاملة)",
     "muluk" to "قوالب يمنية: ملوك اليمن وثائقي 16:9",
     "city_yemen" to "قوالب يمنية: مدينة يمنية 30ث (12 مشهدًا)"
 )
@@ -1320,17 +1337,36 @@ fun audioNeedsProcessors(volume: Float, fadeInSec: Float, fadeOutSec: Float): Bo
 fun quickExportPreset(project: VideoProject): VideoProject =
     project.copy(resolution = "720", fps = 24, bitrateMbps = 4)
 
+/** 4.3: production readiness 0..100 (media, narration, subtitles). */
+fun projectReadinessPercent(project: VideoProject): Int {
+    if (project.scenes.isEmpty()) return 0
+    val media = project.scenes.count {
+        it.imageUri.isNotBlank() || it.videoUri.isNotBlank() }
+        .toFloat() / project.scenes.size
+    val narration = if (project.narrationAudioUri.isNotBlank() ||
+        project.voiceSegmentsJson.isNotBlank()) 1f
+        else if (project.narration.isNotBlank()) 0.5f else 0f
+    val subtitles = if (project.subtitlesSrt.isNotBlank()) 1f else 0f
+    return ((media * 0.6f + narration * 0.25f +
+        subtitles * 0.15f) * 100).toInt().coerceIn(0, 100)
+}
+
 fun filterAndSortProjects(projects: List<VideoProject>, query: String,
                           sortMode: String): List<VideoProject> {
     val filtered = if (query.isBlank()) projects else projects.filter {
         it.title.contains(query, ignoreCase = true) ||
             it.style.contains(query, ignoreCase = true) ||
             it.tags.contains(query, ignoreCase = true) ||
-            it.characterName.contains(query, ignoreCase = true)
+            it.characterName.contains(query, ignoreCase = true) ||
+            it.narration.contains(query, ignoreCase = true) ||
+            it.scenes.any { scene ->
+                scene.title.contains(query, ignoreCase = true) }
     }
     return when (sortMode) {
         "title" -> filtered.sortedBy { it.title }
         "scenes" -> filtered.sortedByDescending { it.scenes.size }
+        "ready" -> filtered.sortedByDescending {
+            projectReadinessPercent(it) }
         else -> filtered.sortedByDescending { it.updatedAt }
     }
 }
@@ -1403,8 +1439,13 @@ val onboardingSlides = listOf(
         "وحدد المنصة: يوتيوب 16:9 أو شورتس 9:16.", "project"),
     Triple("أضف المشاهد والوسائط", "قسّم الفيديو مشاهد، أرفق صورة أو فيديو لكل مشهد " +
         "أو أضف صورًا دفعة واحدة، ثم أضف الراوي والموسيقى والترجمة.", "scenes"),
-    Triple("صدّر وشارك", "راجع تقرير الجودة، صدّر MP4 محليًا من هاتفك دون خادم، " +
-        "وعاين النتيجة قبل النشر.", "export")
+    Triple("البرومبتات والتوليد الخارجي", "انسخ حزمة البرومبتات مع قفل الأسلوب " +
+        "والمراجع، ولّد المقاطع بأداتك الخارجية، ثم استوردها بالاستيراد الذكي " +
+        "وافحص جودتها واعتمدها من لوحة التوليد. التطبيق لا يتصل بأي خدمة.", "scenes"),
+    Triple("الصوت والترجمة", "ولّد التعليق بصوت هاتفك أو سجّله بنفسك، أضف " +
+        "الموسيقى مع خفضها أثناء الراوي، وولّد الترجمة من نص التعليق وفعّل حرقها.", "scenes"),
+    Triple("صدّر وشارك", "راجع تقرير الجودة واضغط أي نقص ليقودك لمكان إصلاحه، " +
+        "ثم صدّر MP4 محليًا من هاتفك دون خادم وعاين النتيجة قبل النشر.", "export")
 )
 
 val sectionHints = mapOf(
@@ -1453,7 +1494,7 @@ class UxPrefs(context: Context) {
         get() = prefs.getBoolean("onboarding_done", false)
         set(value) { prefs.edit().putBoolean("onboarding_done", value).apply() }
     var themeMode: String // system | dark | light
-        get() = prefs.getString("theme_mode", "system") ?: "system"
+        get() = prefs.getString("theme_mode", "dark") ?: "dark"
         set(value) { prefs.edit().putString("theme_mode", value).apply() }
     var defaultPlatform: String
         get() = prefs.getString("default_platform", "YouTube 16:9") ?: "YouTube 16:9"
@@ -1748,7 +1789,8 @@ fun cueIndicesForScene(cues: List<SubtitleCue>, scenes: List<Scene>,
 
 /** Scene index named in a QC/validation issue ("المشهد ٣ ..." -> 2). */
 fun qcSceneIndex(issue: String): Int? {
-    val match = Regex("المشهد\\s+(\\d+)").find(issue) ?: return null
+    // 4.3: also parse plural lists like «المشاهد 1، 3» (first scene).
+    val match = Regex("المشاهد?\\s+(\\d+)").find(issue) ?: return null
     val number = match.groupValues[1].toIntOrNull() ?: return null
     return if (number >= 1) number - 1 else null
 }
@@ -2184,6 +2226,34 @@ fun qcScoreFromLines(lines: List<String>): Int {
 }
 
 /** Ready-to-paste publishing text: title, description, hashtags. */
+/** 4.3: honest pre-export audio warnings (pure, unit-tested). */
+fun exportAudioWarnings(project: VideoProject): List<String> {
+    val warnings = mutableListOf<String>()
+    val hasNarrationText = project.narration.isNotBlank() ||
+        project.scenes.any { it.voiceText.isNotBlank() }
+    val hasSegments = project.voiceSegmentsJson.isNotBlank() &&
+        project.voiceSegmentsJson != "[]"
+    if (hasNarrationText && project.narrationAudioUri.isBlank() &&
+        !hasSegments)
+        warnings += "يوجد نص تعليق بلا صوت: سيخرج الفيديو صامتًا " +
+            "ما لم تولّد التعليق أو تسجّله من قسم الصوت"
+    if (project.narrationAudioUri.isNotBlank() && hasSegments)
+        warnings += "يوجد تعليق كامل ومقاطع صوت مشاهد معًا: " +
+            "سيُسمع الاثنان في التصدير؛ احذف أحدهما إن لم تقصد"
+    return warnings
+}
+
+/** 4.3: export history scoped to one project (pure, unit-tested). */
+fun exportHistoryForProject(history: List<ExportRecord>,
+                            projectTitle: String): List<ExportRecord> =
+    history.filter { it.projectTitle == projectTitle }
+
+/** 4.3: scene indices with no subtitle cue overlapping them. */
+fun scenesWithoutCues(project: VideoProject,
+                      cues: List<SubtitleCue>): List<Int> =
+    project.scenes.indices.filter { index ->
+        cueIndicesForScene(cues, project.scenes, index).isEmpty() }
+
 fun buildPublishingText(project: VideoProject): String {
     val sb = StringBuilder()
     sb.appendLine(project.title.ifBlank { "فيديو جديد" })
@@ -2239,6 +2309,22 @@ fun clearDirectoryContents(dir: File): Int {
     val children = dir.listFiles() ?: return 0
     var removed = 0
     children.forEach { child ->
+        val ok = if (child.isDirectory) child.deleteRecursively()
+            else child.delete()
+        if (ok) removed++
+    }
+    return removed
+}
+
+/** 4.3: clear cache without deleting exported MP4 app copies or the
+ *  in-flight export project file. Returns removed count. */
+fun clearCacheContents(dir: File): Int {
+    val children = dir.listFiles() ?: return 0
+    var removed = 0
+    children.forEach { child ->
+        if (child.name == "export_project.json" ||
+            child.name.endsWith(".mp4", ignoreCase = true))
+            return@forEach
         val ok = if (child.isDirectory) child.deleteRecursively()
             else child.delete()
         if (ok) removed++
@@ -2543,7 +2629,7 @@ fun StudioApp() {
     // 1.4: theme + onboarding + hints persisted (fixes 1.3 theme limit)
     val ux = remember { UxPrefs(context) }
     var themeMode by remember { mutableStateOf(
-        runCatching { ux.themeMode }.getOrDefault("system")) }
+        runCatching { ux.themeMode }.getOrDefault("dark")) }
     // 3.1: user-owned settings (themes, defaults, accessibility...).
     var appSettings by remember { mutableStateOf(
         runCatching { ux.appSettings }.getOrDefault(AppSettings())) }
@@ -2651,7 +2737,11 @@ fun StudioApp() {
                         scenes = p.scenes.map { it.copy(id = UUID.randomUUID().toString()) })
                 }
                 persist(sanitizeProjects41(fresh + projects))
-                notice = "تمت استعادة ${fresh.size} مشروع"
+                val linked = fresh.sumOf { mediaBinEntries(it).size }
+                notice = "تمت استعادة ${fresh.size} مشروع" +
+                    if (linked > 0) "؛ فيها $linked رابط وسيط — " +
+                        "تحقق منها في مكتبة وسائط كل مشروع وأعد " +
+                        "ربط ما نُقل أو حُذف" else ""
             }.onFailure {
                 notice = "تعذرت الاستعادة: الملف غير صالح"
             }
@@ -2751,7 +2841,7 @@ fun StudioApp() {
         ) { padding ->
             if (selected == null) {
                 Dashboard(projects, padding, notice,
-                    onOpen = { selectedId = it },
+                    onOpen = { selectedId = it; section = EditorSection.SCENES },
                     onDelete = { id ->
                         val deleted = projects.firstOrNull { it.id == id }
                         val before = projects
@@ -2782,6 +2872,7 @@ fun StudioApp() {
                         appSettings.backupReminder, ux.lastBackupMs,
                         System.currentTimeMillis(),
                         appSettings.backupIntervalDays),
+                    backupIntervalDays = appSettings.backupIntervalDays,
                     onBackup = { backupLauncher.safeLaunch("arabic-video-studio-backup.json") },
                     onRestore = { restoreLauncher.safeLaunch(arrayOf("application/json", "text/*")) },
                     onNew = { showNew = true })
@@ -2847,7 +2938,7 @@ fun StudioApp() {
             confirmButton = {
                 val lastId = ux.lastProjectId
                 if (projects.any { it.id == lastId }) TextButton(onClick = {
-                    selectedId = lastId
+                    selectedId = lastId; section = EditorSection.SCENES
                     runCatching { CrashRecovery.crashFile(context).delete() }
                     crashInfo = "" },
                     modifier = Modifier.heightIn(min = 48.dp)) {
@@ -2924,7 +3015,8 @@ fun Dashboard(
     onDuplicate: (String) -> Unit, onBackup: () -> Unit, onRestore: () -> Unit,
     onNew: () -> Unit = {},
     onToggleArchive: (String) -> Unit = {},
-    backupReminder: Boolean = false
+    backupReminder: Boolean = false,
+    backupIntervalDays: Int = 7
 ) {
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<VideoProject?>(null) }
@@ -3059,8 +3151,10 @@ fun Dashboard(
                     Icon(Icons.Default.Backup,
                         contentDescription = "تذكير النسخ الاحتياطي",
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("مرّ أكثر من أسبوع على آخر نسخة احتياطية " +
-                        "(أو لم تأخذ واحدة بعد). احفظ نسخة JSON الآن.",
+                    Text("حان وقت النسخة الاحتياطية (فترتك: كل " +
+                        "$backupIntervalDays يوم؛ أو لم تأخذ واحدة " +
+                        "بعد). احفظ نسخة JSON الآن — روابط الوسائط " +
+                        "تُحفظ ولا تُنسخ الملفات نفسها.",
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold)
@@ -3139,7 +3233,8 @@ fun Dashboard(
                     selectedLabelColor = StudioCharcoal,
                     selectedLeadingIconColor = StudioCharcoal))
             listOf("recent" to "الأحدث", "title" to "الاسم",
-                "scenes" to "الأكثر مشاهد").forEach { (mode, label) ->
+                "scenes" to "الأكثر مشاهد",
+                "ready" to "الأقرب للإنتاج").forEach { (mode, label) ->
                 FilterChip(selected = sortMode == mode,
                     onClick = { sortMode = mode }, label = { Text(label) },
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -3445,6 +3540,25 @@ fun NewProjectDialog(
                 Text(templateDescription(template),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // 4.3: real template preview from the template itself.
+                if (template != "blank") {
+                    val preview = remember(template) {
+                        templateProject(template, "") }
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MetaChip("${preview.scenes.size} مشهدًا",
+                            Icons.Default.Timeline)
+                        MetaChip(formatDuration(
+                            preview.scenes.sumOf { it.duration }),
+                            Icons.Default.Speed)
+                        MetaChip(preview.platform,
+                            Icons.Default.AspectRatio)
+                        if (preview.subtitlesSrt.isNotBlank()) MetaChip(
+                            "ترجمة موقوتة جاهزة", Icons.Default.Subtitles)
+                        if (preview.narration.isNotBlank()) MetaChip(
+                            "نص تعليق جاهز", Icons.Default.LibraryMusic)
+                    }
+                }
                 if (template == "blank") {
                 Text("المنصة")
                 Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -3531,7 +3645,7 @@ fun ProjectEditor(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    var exportMessage by remember { mutableStateOf("") }
+    var exportMessage by remember(project.id) { mutableStateOf("") }
     val narrationPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -3565,16 +3679,7 @@ fun ProjectEditor(
         if (uri != null && entry != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(
                 uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val newUri = uri.toString()
-            onChange(when (entry.kind) {
-                "image" -> project.copy(scenes = project.scenes.map {
-                    if (it.id == entry.sceneId) it.copy(imageUri = newUri) else it })
-                "video" -> project.copy(scenes = project.scenes.map {
-                    if (it.id == entry.sceneId) it.copy(videoUri = newUri) else it })
-                "narration" -> project.copy(narrationAudioUri = newUri)
-                "music" -> project.copy(musicAudioUri = newUri)
-                else -> project.copy(watermarkUri = newUri)
-            })
+            onChange(relinkMediaEntry(project, entry, uri.toString()))
             exportMessage = "أُعيد ربط ${entry.label} بنجاح"
         }
     }
@@ -3640,11 +3745,16 @@ fun ProjectEditor(
                 else "تعذر حفظ ملف الترجمة"
         }
     }
-    var completedExportPath by remember { mutableStateOf<String?>(null) }
+    var completedExportPath by remember(project.id) {
+        mutableStateOf<String?>(null) }
     val historyStore = remember { ExportHistoryStore(context) }
     var exportHistory by remember { mutableStateOf(historyStore.load()) }
-    var probeLines by remember { mutableStateOf<List<String>>(emptyList()) }
-    var lastExportPath by remember { mutableStateOf<String?>(null) }
+    var probeLines by remember(project.id) {
+        mutableStateOf<List<String>>(emptyList()) }
+    var lastExportPath by remember(project.id) { mutableStateOf(
+        exportHistory.firstOrNull {
+            it.projectTitle == project.title &&
+                File(it.filePath).exists() }?.filePath) }
     var exporting by remember { mutableStateOf(false) }
     var exportProgress by remember { mutableStateOf<Int?>(null) }
     var cancelRequested by remember { mutableStateOf(false) }
@@ -3656,10 +3766,13 @@ fun ProjectEditor(
     var pendingBoth by remember { mutableStateOf(false) }
     var pendingQuick by remember { mutableStateOf(false) }
     var qcReport by remember { mutableStateOf<String?>(null) }
-    var selectedSceneId by remember { mutableStateOf<String?>(null) }
+    var selectedSceneId by remember(project.id) {
+        mutableStateOf<String?>(null) }
     // 2.2: expanded scenes hoisted so switching sections keeps them open.
     var expandedSceneIds by remember(project.id) {
         mutableStateOf<Set<String>>(emptySet()) }
+    // 4.3 hoisted so cross-links can reveal scenes beyond page one.
+    var visibleSceneCount by remember(project.id) { mutableStateOf(30) }
     var timelineZoom by rememberSaveable { mutableStateOf(1f) }
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var previewLabel by remember { mutableStateOf("") }
@@ -3902,10 +4015,16 @@ fun ProjectEditor(
         EditorSection.PREVIEW -> previewScroll
     }
     // 2.2 cross-link target: select + expand a scene, then show scenes.
-    fun openSceneAt(index: Int) {
+    fun openSceneAt(index: Int, announce: Boolean = true) {
         project.scenes.getOrNull(index)?.let { target ->
             selectedSceneId = target.id
             expandedSceneIds = expandedSceneIds + target.id
+            // 4.3: reveal the target card even beyond the first page.
+            if (visibleSceneCount < index + 1)
+                visibleSceneCount = index + 1
+            if (announce) exportMessage =
+                "المشهد ${index + 1}: ${target.title} " +
+                "محدد وموسّع في قائمة المشاهد"
         }
         onNavigate(EditorSection.SCENES)
     }
@@ -4223,10 +4342,43 @@ fun ProjectEditor(
                         Icons.Default.Speed)
                 }
                 qcChecks.filterNot { it.second }.forEach { (label, _) ->
-                    Text("• ينقص: $label",
+                    // 4.3: every missing item leads to its fix location.
+                    TextButton(onClick = {
+                        val target = sectionForQcIssue(label)
+                        val sceneIndex = qcSceneIndex(label)
+                        if (target == EditorSection.SCENES &&
+                            sceneIndex != null) openSceneAt(sceneIndex)
+                        else onNavigate(target)
+                    }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Default.Warning,
+                            contentDescription = "إصلاح: $label",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("ينقص: $label — اضغط للإصلاح",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                exportAudioWarnings(project).forEach { warning ->
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("⚠ $warning", Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = {
+                            onNavigate(EditorSection.AUDIO) },
+                            modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("الصوت") }
+                    }
+                }
+                if (!exporting && project.scenes.none {
+                        it.imageUri.isNotBlank() ||
+                            it.videoUri.isNotBlank() })
+                    Text("أزرار الإنتاج معطّلة: أرفق صورة أو فيديو " +
+                        "لمشهد واحد على الأقل أولًا.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error)
-                }
                 PremiereButton(
                     label = if (exporting) "جارٍ الإنتاج..."
                         else "إنتاج وتصدير MP4",
@@ -4698,15 +4850,34 @@ fun ProjectEditor(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.History, contentDescription = "سجل التصدير",
                 tint = MaterialTheme.colorScheme.primary)
-            Text("سجل التصدير (${exportHistory.size})",
+            Text("سجل التصدير",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold)
         }
-        if (exportHistory.isEmpty()) Text(
-            "لا صادرات بعد؛ كل فيديو تنتجه يُسجَّل هنا بحجمه وأبعاده.",
+        var showAllHistory by remember(project.id) {
+            mutableStateOf(false) }
+        val visibleHistory = if (showAllHistory) exportHistory
+            else exportHistoryForProject(exportHistory, project.title)
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = !showAllHistory,
+                onClick = { showAllHistory = false },
+                label = { Text("هذا المشروع (" +
+                    "${exportHistoryForProject(exportHistory, project.title).size})") },
+                modifier = Modifier.heightIn(min = 48.dp))
+            FilterChip(selected = showAllHistory,
+                onClick = { showAllHistory = true },
+                label = { Text("كل المشاريع (${exportHistory.size})") },
+                modifier = Modifier.heightIn(min = 48.dp))
+        }
+        if (visibleHistory.isEmpty()) Text(
+            if (showAllHistory)
+                "لا صادرات بعد؛ كل فيديو تنتجه يُسجَّل هنا بحجمه وأبعاده."
+            else "لا صادرات لهذا المشروع بعد؛ صدّره وستظهر هنا، " +
+                "أو اعرض سجل كل المشاريع.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        exportHistory.forEach { record ->
+        visibleHistory.forEach { record ->
             val exists = File(record.filePath).exists() ||
                 record.mediaUri.isNotBlank()
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -5164,8 +5335,16 @@ fun ProjectEditor(
         GenerationDashboard(project, onChange,
             onOpenScene = { index -> openSceneAt(index) },
             onMessage = { exportMessage = it })
-        RecipeApplyCard(project, onChange,
-            onMessage = { exportMessage = it })
+        RecipeApplyCard(project, onChange = { changed ->
+            // 4.3: recipe apply pushes a scene-undo snapshot first,
+            // so the dialog's undo promise is real.
+            if (changed.scenes != project.scenes) {
+                undoStack = (undoStack + listOf(project.scenes))
+                    .takeLast(50)
+                redoStack = emptyList()
+            }
+            onChange(changed)
+        }, onMessage = { exportMessage = it })
         // ---- Timeline (stage 6) ----
         val (totalSeconds, readyCount) = remember(project.scenes) {
             project.scenes.sumOf { it.duration } to project.scenes.count {
@@ -5325,7 +5504,8 @@ fun ProjectEditor(
                                         else MaterialTheme.colorScheme.outline
                                             .copy(alpha = 0.4f),
                                         RoundedCornerShape(12.dp))
-                                    .clickable { selectedSceneId = scene.id }
+                                    .clickable {
+                                        openSceneAt(index, announce = false) }
                                     .padding(6.dp)
                             ) {
                                 Column {
@@ -5623,8 +5803,6 @@ fun ProjectEditor(
                 .getOrDefault(emptyList()) }
         // 4.1: render scene cards in pages so opening a huge project
         // never composes hundreds of heavy cards at once (OOM/ANR).
-        var visibleSceneCount by remember(project.id) {
-            mutableStateOf(30) }
         project.scenes.take(visibleSceneCount)
             .forEachIndexed { index, scene ->
           key(index.toString() + "|" + scene.id) {
@@ -5760,9 +5938,13 @@ fun ProjectEditor(
                     " • مفقود/غير مقروء: ${binMissing.count { it }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (binEntries.isEmpty()) Text(
-                    "لا وسائط مرتبطة بعد؛ أرفق صورة أو فيديو لأي مشهد.",
-                    style = MaterialTheme.typography.bodySmall)
+                if (binEntries.isEmpty()) {
+                    Text("لا وسائط مرتبطة بعد؛ أرفق صورة أو فيديو " +
+                        "لأي مشهد، أو استورد مقاطع جاهزة دفعة واحدة.",
+                        style = MaterialTheme.typography.bodySmall)
+                    SmartImportButton(project, onChange,
+                        onMessage = { exportMessage = it })
+                }
                 binEntries.forEachIndexed { i, entry ->
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -5801,7 +5983,8 @@ fun ProjectEditor(
                             pendingRelink = entry
                             relinkPicker.safeLaunch(arrayOf(
                                 when (entry.kind) {
-                                    "image", "watermark" -> "image/*"
+                                    "image", "watermark", "reference" ->
+                                        "image/*"
                                     "video" -> "video/*"
                                     else -> "audio/*"
                                 }))
@@ -5809,20 +5992,8 @@ fun ProjectEditor(
                             Text("إعادة ربط")
                         }
                         IconButton(onClick = {
-                            onChange(when (entry.kind) {
-                                "image" -> project.copy(
-                                    scenes = project.scenes.map {
-                                        if (it.id == entry.sceneId)
-                                            it.copy(imageUri = "") else it })
-                                "video" -> project.copy(
-                                    scenes = project.scenes.map {
-                                        if (it.id == entry.sceneId)
-                                            it.copy(videoUri = "") else it })
-                                "narration" ->
-                                    project.copy(narrationAudioUri = "")
-                                "music" -> project.copy(musicAudioUri = "")
-                                else -> project.copy(watermarkUri = "")
-                            })
+                            onChange(unlinkMediaEntry(project, entry))
+                            exportMessage = "فُك ارتباط ${entry.label}"
                         }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Delete,
                                 contentDescription = "فك ارتباط الوسيط")
@@ -5995,7 +6166,15 @@ fun SubtitleSection(
             Icons.Default.Timeline)
         MetaChip(if (project.subtitleBurnIn) "الحرق مفعّل"
             else "الحرق غير مفعّل", Icons.Default.CheckCircle)
+        val uncovered = scenesWithoutCues(project, cues)
+        MetaChip("مشاهد بلا ترجمة: ${uncovered.size}",
+            Icons.Default.Warning)
     }
+    val firstUncovered = scenesWithoutCues(project, cues).firstOrNull()
+    if (firstUncovered != null && cues.isNotEmpty()) CrossLinkButton(
+        Icons.Default.Timeline,
+        "أول مشهد بلا سطر ترجمة: المشهد ${firstUncovered + 1}",
+        onClick = { onOpenScene(firstUncovered) })
     Spacer(Modifier.height(8.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -6303,6 +6482,10 @@ fun SubtitleSection(
         CinemaArchFrame(Modifier.fillMaxWidth(
                 if (previewVertical) 0.55f else 1f)
             .aspectRatio(if (previewVertical) 9f / 16f else 16f / 9f)) {
+          // 4.3: preview over a real scene frame when one exists.
+          project.scenes.firstOrNull {
+              it.imageUri.isNotBlank() || it.videoUri.isNotBlank() }
+              ?.let { StoryboardSceneImage(it, Modifier.fillMaxSize()) }
           Box(Modifier.fillMaxSize().padding(16.dp),
             contentAlignment = when (project.subtitlePosition) {
                 "top" -> Alignment.TopCenter
@@ -6802,8 +6985,40 @@ fun uriSizeBytes(context: Context, uriString: String): Long {
 
 data class MediaBinEntry(
     val kind: String, val label: String, val uriString: String,
-    val sceneId: String? = null
+    val sceneId: String? = null,
+    // 4.3: reference entries carry their exact target so re-link/unlink
+    // can never fall through to the watermark.
+    val refRole: String = "", val refIndex: Int = -1
 )
+
+/** 4.3 pure re-link: every bin kind writes only its own field. */
+fun relinkMediaEntry(project: VideoProject, entry: MediaBinEntry,
+                     newUri: String): VideoProject = when (entry.kind) {
+    "image" -> project.copy(scenes = project.scenes.map {
+        if (it.id == entry.sceneId) it.copy(imageUri = newUri) else it })
+    "video" -> project.copy(scenes = project.scenes.map {
+        if (it.id == entry.sceneId) it.copy(videoUri = newUri) else it })
+    "narration" -> project.copy(narrationAudioUri = newUri)
+    "music" -> project.copy(musicAudioUri = newUri)
+    "watermark" -> project.copy(watermarkUri = newUri)
+    "reference" -> if (entry.sceneId != null)
+        project.copy(scenes = project.scenes.map {
+            if (it.id == entry.sceneId)
+                sceneWithReference(it, entry.refRole, newUri) else it })
+        else {
+            val refs = characterReferenceUris(project).toMutableList()
+            if (entry.refIndex in refs.indices) refs[entry.refIndex] = newUri
+            project.copy(characterRefUrisJson = uriListToJson(refs))
+        }
+    else -> project
+}
+
+/** 4.3 pure unlink: clears only the entry's own field. */
+fun unlinkMediaEntry(project: VideoProject,
+                     entry: MediaBinEntry): VideoProject =
+    if (entry.kind == "reference" && entry.sceneId == null)
+        projectWithoutCharacterReference(project, entry.uriString)
+    else relinkMediaEntry(project, entry, "")
 
 fun mediaBinEntries(project: VideoProject): List<MediaBinEntry> {
     val entries = mutableListOf<MediaBinEntry>()
@@ -6828,16 +7043,17 @@ fun mediaBinEntries(project: VideoProject): List<MediaBinEntry> {
             "مرجع شخصية ${i + 1} — مصدر: مرجعي/حالة: " +
                 if (project.scenes.any { it.needsCharacter })
                     "مطلوب لمشاهد شخصية" else "محفوظ",
-            uri)
+            uri, refRole = "character", refIndex = i)
     }
     project.scenes.forEachIndexed { index, scene ->
-        listOf("شخصية" to scene.refCharacterUri,
-            "مكان" to scene.refPlaceUri,
-            "أسلوب" to scene.refStyleUri).forEach { (role, uri) ->
+        listOf("character" to scene.refCharacterUri,
+            "place" to scene.refPlaceUri,
+            "style" to scene.refStyleUri).forEach { (role, uri) ->
             if (uri.isNotBlank()) entries += MediaBinEntry("reference",
-                "مشهد ${index + 1} — مرجع $role — مصدر: مرجعي/حالة: " +
+                "مشهد ${index + 1} — مرجع ${referenceRoleLabel(role)}" +
+                    " — مصدر: مرجعي/حالة: " +
                     genStateLabel(effectiveGenState(scene)),
-                uri, scene.id)
+                uri, scene.id, refRole = role)
         }
     }
     return entries

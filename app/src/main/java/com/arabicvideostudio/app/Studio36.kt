@@ -212,7 +212,11 @@ fun applyImportMatches(
         when (val target = assignments.getOrNull(i) ?: IMPORT_SKIP) {
             IMPORT_SKIP -> Unit
             IMPORT_NEW_SCENE -> {
+                // 4.3: new scene inherits the clip's measured duration.
+                val clipSec = ((clip.durationMs ?: 0L) + 500L) / 1000L
                 updated += Scene(title = "مشهد ${updated.size + 1}",
+                    duration = if (clipSec > 0)
+                        clipSec.toInt().coerceIn(1, 600) else 8,
                     videoUri = clip.uri, preferredMedia = "video",
                     genState = "imported", status = genStateLabel("imported"))
                 applied++
@@ -782,9 +786,12 @@ fun SmartImportButton(
                             project.scenes, clips, assignments)
                         reviewing = false
                         if (applied > 0) {
-                            val targetIds = assignments
-                                .filter { it in project.scenes.indices }
-                                .map { project.scenes[it].id }
+                            // 4.3: log new scenes too, not only
+                            // pre-existing targets.
+                            val targetIds = scenes
+                                .filter { it.videoUri.isNotBlank() &&
+                                    clips.any { c -> c.uri == it.videoUri } }
+                                .map { it.id }
                             onChange(logGenImported(
                                 project.copy(scenes = scenes), targetIds))
                             onMessage("رُبط $applied مقطعًا وصارت " +
