@@ -5176,6 +5176,87 @@ fun ProjectEditorContent(
                 listOf(deepPlusVoiceCoverage(project))
             }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
         Spacer(Modifier.height(12.dp))
+        // 5.3 DeepAudio pack (محمد's code): session/takes/DSP/mix/TTS/steps.
+        val deepAudioSession = remember(project) { runCatching {
+            deepenAudioSessionPlan(project) }.getOrNull() }
+        if (deepAudioSession != null) {
+            DeepAudioSessionCard(deepAudioSession) { openSceneAt(it) }
+            Spacer(Modifier.height(12.dp))
+            val deepAudioTakes = remember(project) { runCatching {
+                deepenAudioTakeAudit(project) }.getOrNull() }
+            if (deepAudioTakes != null) {
+                DeepAudioTakesCard(deepAudioTakes) { openSceneAt(it) }
+                Spacer(Modifier.height(8.dp))
+                // Canonical latest-takes: confirm first, undo after.
+                var confirmCanonical by remember(project.id) {
+                    mutableStateOf(false) }
+                var previousSegmentsJson by remember(project.id) {
+                    mutableStateOf<String?>(null) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Deep3DButton51(
+                        tr("توحيد اللقطات: أحدث لقطة لكل مشهد",
+                            "Keep latest take per scene"),
+                        Icons.Default.DoneAll,
+                        Modifier.weight(1f)) { confirmCanonical = true }
+                    if (previousSegmentsJson != null) {
+                        OutlinedButton(onClick = {
+                            previousSegmentsJson?.let { prev ->
+                                onChange(project.copy(
+                                    voiceSegmentsJson = prev))
+                                exportMessage = "استُعيدت اللقطات السابقة"
+                            }
+                            previousSegmentsJson = null
+                        }, modifier = Modifier.heightIn(min = 52.dp)) {
+                            Icon(Icons.Default.Restore,
+                                contentDescription = "تراجع عن توحيد اللقطات")
+                            Spacer(Modifier.width(6.dp))
+                            Text(tr("تراجع", "Undo"))
+                        }
+                    }
+                }
+                if (confirmCanonical) AlertDialog(
+                    onDismissRequest = { confirmCanonical = false },
+                    title = { Text(tr("توحيد اللقطات؟",
+                        "Keep latest takes?")) },
+                    text = { Text(
+                        "سيُبقى أحدث مقطع صوتي لكل مشهد (وأحدث مقطع عام)، " +
+                        "وتُحذف اللقطات الأقدم واليتيمة وذات الرابط الفارغ " +
+                        "من قائمة المقاطع. يمكنك التراجع مباشرة بعدها.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            previousSegmentsJson = project.voiceSegmentsJson
+                            onChange(deepenAudioWithLatestTakes(project))
+                            exportMessage =
+                                "وُحّدت اللقطات: أحدث لقطة لكل مشهد"
+                            confirmCanonical = false
+                        }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(tr("توحيد", "Keep latest")) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmCanonical = false },
+                            modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(tr("إلغاء", "Cancel")) }
+                    })
+                Spacer(Modifier.height(12.dp))
+            }
+            remember(project) { runCatching {
+                deepenAudioDspAudit(project) }.getOrNull() }
+                ?.let { DeepAudioDspCard(it)
+                    Spacer(Modifier.height(12.dp)) }
+            remember(project) { runCatching {
+                deepenAudioMixPlan(project) }.getOrNull() }
+                ?.let { DeepAudioMixCard(it)
+                    Spacer(Modifier.height(12.dp)) }
+            remember(project) { runCatching {
+                deepenAudioTtsPlan(project) }.getOrNull() }
+                ?.let { DeepAudioTtsCard(it)
+                    Spacer(Modifier.height(12.dp)) }
+            DeepAudioStepsCard(
+                remember(project) { runCatching {
+                    deepenAudioSessionSteps(project) }
+                    .getOrDefault(emptyList()) }) { openSceneAt(it) }
+            Spacer(Modifier.height(12.dp))
+        }
         // ---- Audio studio (stage 7) ----
         // 2.1 track summary cards with decorative duration bars.
         val narrationTrackMs by produceState<Long?>(

@@ -739,6 +739,9 @@ fun AudioMax24Card(
             if (analysis.sampled) " (تحليل بعينة مختصرة لملف كبير)"
             else "",
             style = MaterialTheme.typography.bodySmall)
+        // 5.3 DeepAudio: measured level advice over this analysis.
+        runCatching { deepenAudioLevelAdvice(analysis) }.getOrNull()
+            ?.let { DeepAudioLevelCard(it) }
         if (analysis.silenceSegments.isNotEmpty()) Text(
             "مواضع الصمت: " + analysis.silenceSegments.take(8)
                 .joinToString("، ") {
