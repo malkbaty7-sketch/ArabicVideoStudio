@@ -2294,7 +2294,7 @@ fun characterSheetText(project: VideoProject): String {
 fun backupReminderDue(enabled: Boolean, lastBackupMs: Long,
                       nowMs: Long, intervalDays: Int = 7): Boolean =
     enabled && (lastBackupMs <= 0L ||
-        nowMs - lastBackupMs >
+        nowMs - lastBackupMs >=
             intervalDays.coerceAtLeast(1).toLong() * 24 * 60 * 60 * 1000)
 
 /** Recursive size of a directory (0 when missing). */

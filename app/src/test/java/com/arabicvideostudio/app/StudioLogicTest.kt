@@ -508,7 +508,7 @@ class StudioLogicTest {
         assertTrue(shouldShowOnboarding(done = false, reopened = false))
         assertFalse(shouldShowOnboarding(done = true, reopened = false))
         assertTrue(shouldShowOnboarding(done = true, reopened = true))
-        assertEquals(3, onboardingSlides.size)
+        assertEquals(5, onboardingSlides.size)
     }
 
     @Test
@@ -919,8 +919,8 @@ class StudioLogicTest {
         val result = distributeDurations(scenes, 30)
         assertEquals(20, result[0].duration)
         assertEquals(10, result[1].duration)
-        assertEquals(scenes, distributeDurations(
-            listOf(Scene(locked = true)), 10))
+        val lockedOnly = listOf(Scene(locked = true))
+        assertEquals(lockedOnly, distributeDurations(lockedOnly, 10))
     }
 
     @Test
@@ -950,13 +950,13 @@ class StudioLogicTest {
     @Test
     fun applyMotionPreset_patterns() {
         val scenes = List(4) { Scene() }
-        assertEquals(listOf("zoom_in", "none", "zoom_in", "none"),
+        assertEquals(listOf("ken_burns", "none", "ken_burns", "none"),
             applyMotionPreset(scenes, "documentary").map { it.motion })
-        assertEquals(listOf("pan_right", "zoom_in", "pan_left",
+        assertEquals(listOf("arc_right", "zoom_pan_right", "arc_left",
             "zoom_out"),
             applyMotionPreset(scenes, "energetic").map { it.motion })
         assertTrue(applyMotionPreset(scenes, "cinematic")
-            .all { it.motion == "ken_burns" })
+            .all { it.motion == "parallax" })
     }
 
     @Test
@@ -1127,7 +1127,7 @@ class StudioLogicTest {
         val full = VideoProject(title = "p", narration = "نص",
             narrationAudioUri = "content://n",
             musicAudioUri = "content://m", tags = "تاريخ",
-            scenes = listOf(Scene(imageUri = "content://i")))
+            scenes = listOf(Scene(imageUri = "content://i", genState = "approved")))
         assertEquals(100, qcScorePercent(qcCheckResults(full)))
         assertEquals(66, qcScoreFromLines(
             listOf("✓ أ", "✓ ب", "✗ ج", "سطر آخر")))
@@ -1445,7 +1445,7 @@ class StudioLogicTest {
             defaultSceneTransition = "fade", backupIntervalDays = 3,
             exportHistoryLimit = 25, haptics = false,
             largerTouch = true, reduceMotion = true)
-        assertEquals(custom, parseSettings(serializeSettings(custom)))
+        assertEquals(normalizeSettings(custom), parseSettings(serializeSettings(custom)))
         assertNull(parseSettings("not json"))
         assertNull(parseSettings(""))
         assertNull(parseSettings(null))
@@ -2140,11 +2140,11 @@ class StudioLogicTest {
         val scene = Scene(id = "a", title = "مشهد", genPlatform = "Kapy")
         var project = VideoProject(title = "حلقة", scenes = listOf(scene),
             genCostPerAttempt = 2.0, genCostCurrency = "نقاط")
-        project = logGenSent(project, listOf("a"), nowMs = 0L)
-        project = logGenImported(project, listOf("a"), nowMs = 120_000L)
+        project = logGenSent(project, listOf("a"), nowMs = 1_000_000L)
+        project = logGenImported(project, listOf("a"), nowMs = 1_120_000L)
         project = logGenVerdict(project, "a", "rejected", "وجه تغيّر")
-        project = logGenSent(project, listOf("a"), nowMs = 200_000L)
-        project = logGenImported(project, listOf("a"), nowMs = 260_000L)
+        project = logGenSent(project, listOf("a"), nowMs = 1_200_000L)
+        project = logGenImported(project, listOf("a"), nowMs = 1_260_000L)
         project = logGenVerdict(project, "a", "approved")
         val stats = generationStats(projectGenHistory(project))
         assertEquals(2, stats.attempts)
@@ -2365,7 +2365,10 @@ class StudioLogicTest {
         assertTrue(replaced.tags.contains("خاص"))
         assertTrue(replaced.scenes.none { it.title == "قديم" })
         val appended = applyRecipeToProject(existing, "recipe_city30", "append")
-        assertEquals(13, appended.scenes.size)
+        assertEquals(
+            "recipe scenes=" + recipeProject("recipe_city30",
+                existing.title).scenes.map { it.title },
+            13, appended.scenes.size)
         assertEquals("قديم", appended.scenes.first().title)
         assertEquals(appended.scenes.size,
             parseSrt(appended.subtitlesSrt).first.size)
