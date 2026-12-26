@@ -717,6 +717,11 @@ fun SmartImportButton(
                         "أو تخطَّ المقطع؛ لا يُربط شيء قبل التأكيد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // 5.4 DeepGen: review card before applying.
+                    runCatching {
+                        deepenGenImportReview(
+                            project.scenes, clips, assignments)
+                    }.getOrNull()?.let { DeepGenImportReviewCard(it) }
                     if (duplicates.isNotEmpty()) Text(
                         "تنبيه: أكثر من مقطع موجّه للمشهد نفسه " +
                             duplicates.joinToString("، ") { "${it + 1}" } +

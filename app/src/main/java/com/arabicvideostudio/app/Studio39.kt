@@ -684,7 +684,9 @@ fun RecipeApplyCard(project: VideoProject,
         AlertDialog(
             onDismissRequest = { pendingMode = null },
             title = { Text("تطبيق ${recipeLabel(selected)}") },
-            text = { Text(when (mode) {
+            text = { Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(when (mode) {
                 "replace" -> "ستُستبدل مشاهد المشروع الحالية بمشاهد " +
                     "الوصفة وبرومبتاتها وحالاتها، مع بقاء العنوان " +
                     "والصوت المرفق وسجل التوليد. لا يمكن التراجع " +
@@ -693,7 +695,16 @@ fun RecipeApplyCard(project: VideoProject,
                     "ويُمدَّد التعليق والترجمة الموقوتة لتشملها."
                 else -> "ستُطبَّق افتراضيات الوصفة (قفل أسلوب وصوت " +
                     "وترجمة وتصدير) دون مس المشاهد."
-            }) },
+                })
+                // 5.6 DeepCore recipe preview before applying.
+                remember(project, selected, mode) {
+                    runCatching { deepenCoreRecipePreview(
+                        project, selected, mode).lines }
+                        .getOrDefault(emptyList()) }
+                    .forEach { line ->
+                        Text(line, style =
+                            MaterialTheme.typography.bodySmall) }
+            } },
             confirmButton = {
                 Button(onClick = {
                     onChange(applyRecipeToProject(project, selected, mode))
@@ -944,5 +955,19 @@ fun StoryboardPreview(project: VideoProject,
             CrossLinkButton(Icons.Default.LibraryMusic, "الصوت",
                 onClick = { onNavigate(EditorSection.AUDIO) })
         }
+    }
+    // 5.5 DeepPreview: timeline with real seek + storyboard audit.
+    Spacer(Modifier.height(12.dp))
+    DeepPreviewTimelineCard(
+        frames = remember(project) { runCatching {
+            deepenPreviewTimeline(project) }.getOrDefault(emptyList()) }
+    ) { index ->
+        timeMs = deepenPreviewJumpToScene(project, index)
+    }
+    Spacer(Modifier.height(12.dp))
+    val deepAudit = remember(project) {
+        runCatching { deepenPreviewAudit(project) }.getOrNull() }
+    if (deepAudit != null) {
+        DeepPreviewAuditCard(deepAudit) { index -> onEditScene(index) }
     }
 }

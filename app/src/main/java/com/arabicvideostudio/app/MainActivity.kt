@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Restore
@@ -116,9 +117,11 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Merge
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -291,9 +294,9 @@ data class VideoProject(
     val subtitleColor: String = "white",
     val subtitleBackground: Boolean = true,
     // Stage 9: export settings
-    val resolution: String = "1080",
-    val fps: Int = 30,
-    val bitrateMbps: Int = 0, // 0 = encoder default
+    val resolution: String = "720",
+    val fps: Int = 24,
+    val bitrateMbps: Int = 4, // 0 = encoder default
     val frameLayout: String = "crop", // crop | fit | stretch
     // 1.1 audio fades (seconds, 0 = off)
     val narrationFadeInSec: Float = 0f,
@@ -328,7 +331,7 @@ data class VideoProject(
     val characterClothing: String = "",
     val characterVoiceNotes: String = "",
     // 2.4 video engine + audio max (defaulted; old saves keep loading)
-    val renderMode: String = "balanced", // fast|balanced|max
+    val renderMode: String = "fast", // fast|balanced|max
     val audioBitrateKbps: Int = 128,
     val fadeCurve: String = "smooth", // smooth|linear
     val duckingLevelPercent: Int = 35,
@@ -1367,7 +1370,11 @@ fun filterAndSortProjects(projects: List<VideoProject>, query: String,
         "scenes" -> filtered.sortedByDescending { it.scenes.size }
         "ready" -> filtered.sortedByDescending {
             projectReadinessPercent(it) }
-        else -> filtered.sortedByDescending { it.updatedAt }
+        // 5.2 DeepPlus: relevance ranking when searching.
+        else -> if (query.isBlank())
+            filtered.sortedByDescending { it.updatedAt }
+            else deepPlusSearchRank(filtered, query)
+                .ifEmpty { filtered }
     }
 }
 
@@ -2631,8 +2638,9 @@ fun StudioApp() {
         runCatching { !ux.onboardingDone }.getOrDefault(false)) }
     var onboardingReopened by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    // 5.0: one assistant interface; advanced dashboard behind one door.
-    var showAdvancedHome by remember { mutableStateOf(false) }
+    // 5.1: reference home + bottom taskbar tabs.
+    var homeTab by remember { mutableStateOf(HomeTab51.HOME) }
+    var pendingAssistantText by remember { mutableStateOf("") }
     var crashInfo by remember { mutableStateOf(
         runCatching {
             val f = CrashRecovery.crashFile(context)
@@ -2655,8 +2663,8 @@ fun StudioApp() {
     }
     // System back: editor -> home (never exits the app from the editor).
     BackHandler(enabled = selectedId != null) { selectedId = null }
-    BackHandler(enabled = selectedId == null && showAdvancedHome) {
-        showAdvancedHome = false }
+    BackHandler(enabled = selectedId == null &&
+        homeTab != HomeTab51.HOME) { homeTab = HomeTab51.HOME }
     LaunchedEffect(selectedId) {
         if (selectedId != null) ux.lastProjectId = selectedId!!
     }
@@ -2787,9 +2795,10 @@ fun StudioApp() {
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     shape = RoundedCornerShape(18.dp)) } },
             bottomBar = {
-                // 3.0 floating pill navigation (same routing callbacks).
+                // 5.1 taskbar at home; editor keeps its section nav.
                 if (selected != null) FloatingSectionNav(section) {
                     section = it }
+                else Taskbar51(homeTab) { homeTab = it }
             },
             topBar = {
               Column {
@@ -2834,7 +2843,7 @@ fun StudioApp() {
               }
             },
             floatingActionButton = {
-                if (selected == null && showAdvancedHome) FloatingActionButton(
+                if (selected == null && homeTab == HomeTab51.PROJECTS) FloatingActionButton(
                     onClick = { showNew = true },
                     containerColor = StudioGoldBright.copy(alpha = 0.92f),
                     contentColor = StudioCharcoal,
@@ -2851,8 +2860,26 @@ fun StudioApp() {
           Box(Modifier.fillMaxSize()) {
             GlassBackdrop(Modifier.matchParentSize(), dark = useDark)
             Box(Modifier.fillMaxSize()) {
-            if (selected == null && !showAdvancedHome) {
-                // 5.0 assistant-first single interface.
+            if (selected == null && homeTab == HomeTab51.HOME) {
+                // 5.1 reference home: manual card, talk card, tools.
+                ReferenceHome51(
+                    projects = projects, padding = padding,
+                    onManualStart = { showNew = true },
+                    onAssistantText = { text ->
+                        pendingAssistantText = text
+                        homeTab = HomeTab51.CHAT },
+                    onTool = { tool ->
+                        val target = tool.section
+                        val latest = projects.firstOrNull()
+                        when {
+                            target == null -> homeTab = HomeTab51.CHAT
+                            latest != null -> {
+                                selectedId = latest.id; section = target }
+                            else -> showNew = true
+                        } },
+                    onOpenProject = { id ->
+                        selectedId = id; section = EditorSection.SCENES })
+            } else if (selected == null && homeTab == HomeTab51.CHAT) {
                 AssistantHome(
                     projects = projects, padding = padding,
                     onCreateProject = { created ->
@@ -2865,7 +2892,40 @@ fun StudioApp() {
                             else it }) },
                     onOpenProject = { id, sec ->
                         selectedId = id; section = sec },
-                    onAdvancedHome = { showAdvancedHome = true })
+                    onAdvancedHome = { homeTab = HomeTab51.PROJECTS },
+                    initialInput = pendingAssistantText,
+                    onInitialInputConsumed = {
+                        pendingAssistantText = "" })
+            } else if (selected == null &&
+                homeTab == HomeTab51.SETTINGS) {
+                // 5.1 «حسابي»: settings/guide/theme, all real screens.
+                Column(Modifier.fillMaxSize().padding(padding)
+                    .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(tr("حسابي والإعدادات", "Account & settings"),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold)
+                    Text(tr("كل شيء محلي على هاتفك — لا حساب ولا أرصدة",
+                            "Everything is local — no account, no credits"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Deep3DButton51(tr("الإعدادات الكاملة", "Full settings"),
+                        Icons.Default.Settings, Modifier.fillMaxWidth()) {
+                        showSettings = true }
+                    Deep3DButton51(tr("دليل الاستخدام", "User guide"),
+                        Icons.Default.Help, Modifier.fillMaxWidth()) {
+                        onboardingReopened = true; showOnboarding = true }
+                    Deep3DButton51(
+                        if (useDark) tr("الوضع الفاتح", "Light mode")
+                        else tr("الوضع الداكن", "Dark mode"),
+                        if (useDark) Icons.Default.LightMode
+                        else Icons.Default.DarkMode,
+                        Modifier.fillMaxWidth()) {
+                        themeMode = if (useDark) "light" else "dark"
+                        ux.themeMode = themeMode }
+                    Deep3DButton51(tr("مشاريعي", "My projects"),
+                        Icons.Default.FolderOpen, Modifier.fillMaxWidth()) {
+                        homeTab = HomeTab51.PROJECTS }
+                }
             } else if (selected == null) {
                 Box {
                 Dashboard(projects, padding, notice,
@@ -2904,11 +2964,11 @@ fun StudioApp() {
                     onBackup = { backupLauncher.safeLaunch("arabic-video-studio-backup.json") },
                     onRestore = { restoreLauncher.safeLaunch(arrayOf("application/json", "text/*")) },
                     onNew = { showNew = true })
-                RaisedButton(tr("عودة للمساعد", "Back to assistant"),
-                    Icons.Default.AutoAwesome,
+                RaisedButton(tr("الرئيسية", "Home"),
+                    Icons.Default.Home,
                     Modifier.align(Alignment.TopStart)
                         .padding(padding).padding(12.dp),
-                    primary = false) { showAdvancedHome = false }
+                    primary = false) { homeTab = HomeTab51.HOME }
                 }
             } else {
                 ProjectEditor(
@@ -2923,6 +2983,8 @@ fun StudioApp() {
                         })
                     },
                     onBackHome = { selectedId = null },
+                    onAssistant = { selectedId = null
+                        homeTab = HomeTab51.CHAT },
                     dismissedHints = dismissedHints,
                     onDismissHint = { sec ->
                         ux.dismissHint(sec); dismissedHints = ux.dismissedHints() },
@@ -3685,6 +3747,7 @@ fun ProjectEditor(
     onDismissHint: (EditorSection) -> Unit = {},
     onUndoNotice: (String, () -> Unit) -> Unit = { _, _ -> },
     onBackHome: () -> Unit = {},
+    onAssistant: () -> Unit = onBackHome,
     appSettings: AppSettings = AppSettings(),
     onChange: (VideoProject) -> Unit
 ) {
@@ -3704,7 +3767,8 @@ fun ProjectEditor(
         project = local, modifier = modifier, section = section,
         onNavigate = onNavigate, dismissedHints = dismissedHints,
         onDismissHint = onDismissHint, onUndoNotice = onUndoNotice,
-        onBackHome = onBackHome, appSettings = appSettings,
+        onBackHome = onBackHome, onAssistant = onAssistant,
+        appSettings = appSettings,
         onChange = { local = it })
 }
 
@@ -3718,6 +3782,7 @@ fun ProjectEditorContent(
     onDismissHint: (EditorSection) -> Unit = {},
     onUndoNotice: (String, () -> Unit) -> Unit = { _, _ -> },
     onBackHome: () -> Unit = {},
+    onAssistant: () -> Unit = onBackHome,
     appSettings: AppSettings = AppSettings(),
     onChange: (VideoProject) -> Unit
 ) {
@@ -3851,6 +3916,10 @@ fun ProjectEditorContent(
         mutableStateOf<Set<String>>(emptySet()) }
     // 4.3 hoisted so cross-links can reveal scenes beyond page one.
     var visibleSceneCount by remember(project.id) { mutableStateOf(30) }
+    var showMore51 by remember(project.id) { mutableStateOf(false) }
+    // 5.6 DeepCore: batch duration scale dialog percent (null = closed).
+    var pendingScalePercent by remember(project.id) {
+        mutableStateOf<Int?>(null) }
     var timelineZoom by rememberSaveable { mutableStateOf(1f) }
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var previewLabel by remember { mutableStateOf("") }
@@ -4106,9 +4175,18 @@ fun ProjectEditorContent(
         }
         onNavigate(EditorSection.SCENES)
     }
+    // 5.1 speed: warm media caches in parallel as soon as the editor
+    // opens, so preflight/export never wait on cold duration/thumbnail IO.
+    LaunchedEffect(project.id) {
+        Thread { runCatching { warmMediaCaches(context, project) } }
+            .start() }
     Box(modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(sectionScroll)
         .padding(horizontal = adaptiveScreenPadding(), vertical = 16.dp)) {
+      // 5.1 reference editor: preview, timeline, audio bar, tool tiles.
+      EditorHeader51(project, onNavigate, onAssistant) { index ->
+          openSceneAt(index) }
+      Spacer(Modifier.height(14.dp))
       EditorContextHeader(project, section, onNavigate, onBackHome)
       // 1.4 first-visit contextual tip per section (dismissible, persisted)
       if (section.name !in dismissedHints) {
@@ -4119,6 +4197,65 @@ fun ProjectEditorContent(
       if (section == EditorSection.SCENES) {
         SectionHeader(Icons.Default.Tune, tr("إعدادات المشروع والمشاهد", "Project & scenes"),
             "الاسم والمنصة والأسلوب ونص التعليق، ثم الخط الزمني والمشاهد")
+        Deep3SummaryCard(tr("الخط الزمني", "Timeline"),
+            remember(project) { runCatching { listOf(
+                deep3TimelineSummary(project),
+                deep3RecipeTagsSummary(project)) }
+                .getOrDefault(emptyList()) })
+        Spacer(Modifier.height(12.dp))
+        DeepPlusAdviceCard(tr("جاهزية المشاهد", "Scene readiness"),
+            remember(project) { runCatching {
+                deepPlusSceneReadiness(project)
+            }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
+        Spacer(Modifier.height(12.dp))
+        // 5.6 DeepCore: real undo/redo depths + batch duration scaling.
+        DeepCoreHistoryCard(undoStack.size, redoStack.size,
+            onUndo = { undoScenes() }, onRedo = { redoScenes() })
+        Spacer(Modifier.height(12.dp))
+        Deep3DButton51(
+            tr("تكبير/تصغير مدد كل المشاهد", "Scale all scene durations"),
+            Icons.Default.Speed, Modifier.fillMaxWidth()) {
+            pendingScalePercent = 125 }
+        Spacer(Modifier.height(12.dp))
+        val scalePercent = pendingScalePercent
+        if (scalePercent != null) {
+            val scaled = remember(project.scenes, scalePercent) {
+                runCatching {
+                    deepenCoreScaledDurations(project.scenes, scalePercent)
+                }.getOrDefault(project.scenes.map { it.duration }) }
+            AlertDialog(
+                onDismissRequest = { pendingScalePercent = null },
+                title = { Text("مدد المشاهد جماعيًا") },
+                text = { Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("المشاهد المقفلة تحتفظ بمدتها. " +
+                        "المدة الكلية: ${project.scenes.sumOf { it.duration }} " +
+                        "← ${scaled.sum()} ثانية. التراجع متاح بعد التطبيق.")
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(50, 75, 125, 150, 200).forEach { pct ->
+                            FilterChip(selected = scalePercent == pct,
+                                onClick = { pendingScalePercent = pct },
+                                label = { Text("$pct٪") },
+                                modifier = Modifier.heightIn(min = 48.dp))
+                        }
+                    }
+                } },
+                confirmButton = { Button(onClick = {
+                    updateScenes(project.scenes.mapIndexed { i, s ->
+                        if (s.locked) s
+                        else s.copy(duration = scaled.getOrElse(i) {
+                            s.duration }) })
+                    exportMessage =
+                        "طُبّق تكبير المدد $scalePercent٪ (المقفل لم يتغير)"
+                    pendingScalePercent = null
+                }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("تطبيق") } },
+                dismissButton = { TextButton(
+                    onClick = { pendingScalePercent = null },
+                    modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("إلغاء") } })
+        }
         val savedTime = remember(project.updatedAt) {
             if (project.updatedAt > 0) SimpleDateFormat("HH:mm:ss", Locale.US)
                 .format(Date(project.updatedAt)) else ""
@@ -4150,6 +4287,13 @@ fun ProjectEditorContent(
                 "TikTok 9:16" to "TikTok 9:16",
                 "Facebook 16:9" to "Facebook 16:9"),
             project.platform) { onChange(project.copy(platform = it)) }
+        // 5.1: essential fields first; advanced behind «المزيد».
+        Deep3DButton51(if (showMore51) tr("إخفاء المزيد", "Hide more")
+            else tr("المزيد: الأسلوب والشخصية والوسوم", "More options"),
+            Icons.Default.Tune, Modifier.fillMaxWidth()) {
+            showMore51 = !showMore51 }
+        Spacer(Modifier.height(8.dp))
+        if (showMore51) {
         OutlinedTextField(project.style, { onChange(project.copy(style = it)) },
             label = { Text("الأسلوب البصري") }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
@@ -4210,6 +4354,7 @@ fun ProjectEditorContent(
         Spacer(Modifier.height(8.dp))
         StyleLockCard(project, onChange)
         Spacer(Modifier.height(8.dp))
+        }
         OutlinedTextField(project.narration, { onChange(project.copy(narration = it)) },
             label = { Text("نص التعليق الصوتي") }, modifier = Modifier.fillMaxWidth(),
             minLines = 4)
@@ -4275,6 +4420,148 @@ fun ProjectEditorContent(
       if (section == EditorSection.EXPORT) {
         SectionHeader(Icons.Default.SmartDisplay, tr("التصدير", "Export"),
             "إعدادات الإخراج وإنتاج MP4 وتقرير الجودة")
+        // 5.2 deepening pack: project health + next steps (محمد's code).
+        val deepenReport = remember(project) {
+            runCatching { analyzeProjectDeepen(project) }.getOrNull() }
+        if (deepenReport != null) {
+            DeepHealthCard(report = deepenReport) { issue ->
+                val idx = issue.sceneIndex
+                if (idx != null && issue.section == EditorSection.SCENES) {
+                    openSceneAt(idx)
+                } else {
+                    if (idx != null) project.scenes.getOrNull(idx)?.let {
+                        selectedSceneId = it.id }
+                    onNavigate(issue.section)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            DeepNextStepsCard(
+                steps = remember(project) {
+                    runCatching { deepenNextSteps(project) }
+                        .getOrDefault(emptyList()) }) { step ->
+                val idx = step.sceneIndex
+                if (idx != null && step.section == EditorSection.SCENES) {
+                    openSceneAt(idx)
+                } else {
+                    if (idx != null) project.scenes.getOrNull(idx)?.let {
+                        selectedSceneId = it.id }
+                    onNavigate(step.section)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // 5.2 DeepPlus: export advice by device + publishing list.
+            DeepPlusAdviceCard(
+                tr("نصائح ذكية", "Smart advice"),
+                remember(project) { runCatching {
+                    listOf(deepPlusExportAdvice(project,
+                        readDeviceProfile(context)),
+                        deepPlusVoiceCoverage(project),
+                        deepPlusSubtitleAdvice(project))
+                }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
+            Spacer(Modifier.height(12.dp))
+            DeepPlusChecklistCard(remember(project) { runCatching {
+                deepPlusPublishingChecklist(project)
+            }.getOrDefault(emptyList()) })
+            Spacer(Modifier.height(12.dp))
+            Deep3SummaryCard(tr("دورة المشروع والجودة", "Lifecycle & QC"),
+                remember(project) { runCatching { listOf(
+                    deep3LifecycleSummary(project),
+                    deep3ExportEstimate(project),
+                    deep3QcSummary(project)) }
+                    .getOrDefault(emptyList()) })
+            Spacer(Modifier.height(12.dp))
+        }
+        // 5.5 DeepExport: mode comparison + recommendation (apply mode),
+        // deep preflight with real free space/encoder, cache explanation.
+        val deepTier = remember(project.id) {
+            runCatching { readDeviceProfile(context).tier }
+                .getOrDefault(DeviceTier.MEDIUM) }
+        val deepAdvice = remember(project, deepTier) {
+            runCatching { deepenExportRecommendedMode(project, deepTier) }
+                .getOrNull() }
+        if (deepAdvice != null) {
+            DeepExportModeCard(
+                options = remember(project) { runCatching {
+                    deepenExportCompareModes(project) }
+                    .getOrDefault(emptyList()) },
+                recommendedMode = deepAdvice.mode,
+                currentMode = project.renderMode,
+                adviceReason = deepAdvice.reason) { mode ->
+                onChange(applyRenderMode(project, mode))
+                exportMessage = "وضع الإنتاج: ${renderModeLabel(mode)}"
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        val deepOutSize = outputSizeFor(project.platform, project.resolution)
+        val deepHasEncoder by produceState<Boolean?>(
+            null, deepOutSize.first, deepOutSize.second) {
+            value = kotlinx.coroutines.withContext(
+                kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    preferredH264Encoder(
+                        deepOutSize.first, deepOutSize.second) != null
+                }.getOrNull() } }
+        val deepFreeBytes = remember(project.id) {
+            runCatching { availableStorageBytes(context) }
+                .getOrDefault(-1L) }
+        val deepPreflight = remember(project, deepFreeBytes, deepHasEncoder) {
+            runCatching { deepenExportPreflightDeep(
+                project,
+                freeBytes = deepFreeBytes.takeIf { it >= 0 },
+                hasEncoder = deepHasEncoder) }.getOrNull() }
+        if (deepPreflight != null) {
+            DeepExportPreflightCard(deepPreflight)
+            Spacer(Modifier.height(12.dp))
+        }
+        // 5.6 DeepCore: per-scene export effects plan.
+        remember(project) { runCatching {
+            deepenCoreEffectPlan(project) }.getOrNull() }
+            ?.let { DeepCoreEffectsCard(it) { index -> openSceneAt(index) }
+                Spacer(Modifier.height(12.dp)) }
+        val deepCachePlan by produceState<DeepExportCachePlan?>(
+            null, project) {
+            value = kotlinx.coroutines.withContext(
+                kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val sizes = (project.scenes.flatMap {
+                        listOf(it.imageUri, it.videoUri) } +
+                        listOf(project.narrationAudioUri,
+                            project.musicAudioUri))
+                        .map { if (it.isBlank()) 0L
+                            else uriSizeBytes(context, it) }
+                    val store = RenderCacheStore(context)
+                    val cachedPath = store.lastPath(project.id)
+                    deepenExportCachePlan(
+                        project = project,
+                        mediaSizes = sizes,
+                        cachedHash = store.lastHash(project.id),
+                        cachedPathBlank = cachedPath.isNullOrBlank(),
+                        cachedFileExists = cachedPath != null &&
+                            File(cachedPath).exists())
+                }.getOrNull() } }
+        if (deepCachePlan != null) {
+            DeepExportCacheCard(deepCachePlan!!) {
+                val cachedPath = runCatching {
+                    RenderCacheStore(context).lastPath(project.id)
+                }.getOrNull()
+                if (cachedPath != null && File(cachedPath).exists()) {
+                    lastExportPath = cachedPath
+                    completedExportPath = cachedPath
+                    val (cw, ch) = outputSizeFor(
+                        project.platform, project.resolution)
+                    probeLines = probeExportedFile(cachedPath,
+                        project.scenes.filter {
+                            it.imageUri.isNotBlank() ||
+                                it.videoUri.isNotBlank()
+                        }.sumOf { it.duration }, cw, ch)
+                    exportMessage =
+                        "أُعيد استخدام النسخة الجاهزة دون ترميز؛ " +
+                            "عاينها من قسم المعاينة"
+                    onNavigate(EditorSection.PREVIEW)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         // ---- Export card (stage 9 settings + stage 10 QC) ----
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.4f))) {
@@ -4517,14 +4804,24 @@ fun ProjectEditorContent(
                         Text("جارٍ تجهيز الترميز…",
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedButton(onClick = {
+                    // 5.5 DeepExport progress/ETA card (smoothed ETA from
+                    // the poll loop; cancel = same ExportService cancel).
+                    DeepExportProgressCard(
+                        eta = deepenExportEta(
+                            elapsedMs = System.currentTimeMillis() -
+                                exportStartedMs,
+                            progress = exportProgress,
+                            durationSec = project.scenes.filter {
+                                it.imageUri.isNotBlank() ||
+                                    it.videoUri.isNotBlank()
+                            }.sumOf { it.duration },
+                            previousEtaSec = etaSmoothSec
+                        ).copy(etaSec = etaSmoothSec)
+                    ) {
                         cancelRequested = true
                         exportMessage = "جارٍ إلغاء الإنتاج..."
                         ExportState.cancelRequested = true
                         runCatching { ExportState.transformer?.cancel() }
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                        Icon(Icons.Default.Warning, contentDescription = "إلغاء الإنتاج")
-                        Spacer(Modifier.width(6.dp)); Text("إلغاء الإنتاج")
                     }
                 }
                 OutlinedButton(
@@ -5033,6 +5330,97 @@ fun ProjectEditorContent(
       if (section == EditorSection.AUDIO) {
         SectionHeader(Icons.Default.LibraryMusic, tr("استوديو الصوت", "Audio studio"),
             "الراوي والموسيقى والمستويات والتلاشي والشعار")
+        Deep3SummaryCard(tr("الصوت والتوليد", "Voice & TTS"),
+            remember(project) { runCatching {
+                listOf(deep3VoiceSummary(project)) }
+                .getOrDefault(emptyList()) })
+        Spacer(Modifier.height(12.dp))
+        DeepPlusAdviceCard(tr("نصيحة الصوت", "Voice advice"),
+            remember(project) { runCatching {
+                listOf(deepPlusVoiceCoverage(project))
+            }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
+        Spacer(Modifier.height(12.dp))
+        // 5.3 DeepAudio pack (محمد's code): session/takes/DSP/mix/TTS/steps.
+        val deepAudioSession = remember(project) { runCatching {
+            deepenAudioSessionPlan(project) }.getOrNull() }
+        if (deepAudioSession != null) {
+            DeepAudioSessionCard(deepAudioSession) { openSceneAt(it) }
+            Spacer(Modifier.height(12.dp))
+            val deepAudioTakes = remember(project) { runCatching {
+                deepenAudioTakeAudit(project) }.getOrNull() }
+            if (deepAudioTakes != null) {
+                DeepAudioTakesCard(deepAudioTakes) { openSceneAt(it) }
+                Spacer(Modifier.height(8.dp))
+                // Canonical latest-takes: confirm first, undo after.
+                var confirmCanonical by remember(project.id) {
+                    mutableStateOf(false) }
+                var previousSegmentsJson by remember(project.id) {
+                    mutableStateOf<String?>(null) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Deep3DButton51(
+                        tr("توحيد اللقطات: أحدث لقطة لكل مشهد",
+                            "Keep latest take per scene"),
+                        Icons.Default.DoneAll,
+                        Modifier.weight(1f)) { confirmCanonical = true }
+                    if (previousSegmentsJson != null) {
+                        OutlinedButton(onClick = {
+                            previousSegmentsJson?.let { prev ->
+                                onChange(project.copy(
+                                    voiceSegmentsJson = prev))
+                                exportMessage = "استُعيدت اللقطات السابقة"
+                            }
+                            previousSegmentsJson = null
+                        }, modifier = Modifier.heightIn(min = 52.dp)) {
+                            Icon(Icons.Default.Restore,
+                                contentDescription = "تراجع عن توحيد اللقطات")
+                            Spacer(Modifier.width(6.dp))
+                            Text(tr("تراجع", "Undo"))
+                        }
+                    }
+                }
+                if (confirmCanonical) AlertDialog(
+                    onDismissRequest = { confirmCanonical = false },
+                    title = { Text(tr("توحيد اللقطات؟",
+                        "Keep latest takes?")) },
+                    text = { Text(
+                        "سيُبقى أحدث مقطع صوتي لكل مشهد (وأحدث مقطع عام)، " +
+                        "وتُحذف اللقطات الأقدم واليتيمة وذات الرابط الفارغ " +
+                        "من قائمة المقاطع. يمكنك التراجع مباشرة بعدها.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            previousSegmentsJson = project.voiceSegmentsJson
+                            onChange(deepenAudioWithLatestTakes(project))
+                            exportMessage =
+                                "وُحّدت اللقطات: أحدث لقطة لكل مشهد"
+                            confirmCanonical = false
+                        }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(tr("توحيد", "Keep latest")) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmCanonical = false },
+                            modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(tr("إلغاء", "Cancel")) }
+                    })
+                Spacer(Modifier.height(12.dp))
+            }
+            remember(project) { runCatching {
+                deepenAudioDspAudit(project) }.getOrNull() }
+                ?.let { DeepAudioDspCard(it)
+                    Spacer(Modifier.height(12.dp)) }
+            remember(project) { runCatching {
+                deepenAudioMixPlan(project) }.getOrNull() }
+                ?.let { DeepAudioMixCard(it)
+                    Spacer(Modifier.height(12.dp)) }
+            remember(project) { runCatching {
+                deepenAudioTtsPlan(project) }.getOrNull() }
+                ?.let { DeepAudioTtsCard(it)
+                    Spacer(Modifier.height(12.dp)) }
+            DeepAudioStepsCard(
+                remember(project) { runCatching {
+                    deepenAudioSessionSteps(project) }
+                    .getOrDefault(emptyList()) }) { openSceneAt(it) }
+            Spacer(Modifier.height(12.dp))
+        }
         // ---- Audio studio (stage 7) ----
         // 2.1 track summary cards with decorative duration bars.
         val narrationTrackMs by produceState<Long?>(
@@ -5388,6 +5776,11 @@ fun ProjectEditorContent(
       if (section == EditorSection.SUBTITLES) {
         SectionHeader(Icons.Default.Subtitles, tr("استوديو الترجمة", "Subtitle studio"),
             "أسطر SRT والحرق داخل الفيديو والمعاينة")
+        DeepPlusAdviceCard(tr("نصيحة الترجمة", "Subtitle advice"),
+            remember(project) { runCatching {
+                listOf(deepPlusSubtitleAdvice(project))
+            }.getOrDefault(emptyList()) }) { onNavigate(it.section) }
+        Spacer(Modifier.height(12.dp))
         // ---- Subtitles (stage 8) ----
         SubtitleSection(project, onChange,
             onPreview = { onNavigate(EditorSection.PREVIEW) },
@@ -5413,6 +5806,50 @@ fun ProjectEditorContent(
         GenerationDashboard(project, onChange,
             onOpenScene = { index -> openSceneAt(index) },
             onMessage = { exportMessage = it })
+        // 5.4 DeepGen pack: board/gates/regen/references/stats + bulk send.
+        Spacer(Modifier.height(12.dp))
+        remember(project) { runCatching {
+            deepenGenBoard(project) }.getOrNull() }
+            ?.let { DeepGenBoardCard(it) { index -> openSceneAt(index) }
+                Spacer(Modifier.height(12.dp)) }
+        DeepGenGatesCard(
+            remember(project) { runCatching {
+                deepenGenBlockedScenes(project) }
+                .getOrDefault(emptyList()) }) { openSceneAt(it) }
+        Spacer(Modifier.height(12.dp))
+        DeepGenRegenCard(
+            remember(project) { runCatching {
+                deepenGenRegenQueue(project) }
+                .getOrDefault(emptyList()) }) { openSceneAt(it) }
+        Spacer(Modifier.height(12.dp))
+        remember(project) { runCatching {
+            deepenGenReferences(project) }.getOrNull() }
+            ?.let { DeepGenReferencesCard(it) { index ->
+                    openSceneAt(index) }
+                Spacer(Modifier.height(12.dp)) }
+        remember(project) { runCatching {
+            deepenGenStatsSummary(project) }.getOrNull() }
+            ?.let { DeepGenStatsCard(it)
+                Spacer(Modifier.height(12.dp)) }
+        Deep3DButton51(
+            tr("نسخ حزمة الإرسال الجماعي للتوليد",
+                "Copy bulk generation pack"),
+            Icons.Default.Send, Modifier.fillMaxWidth()) {
+            val text = runCatching {
+                deepenGenBulkSendText(project) }.getOrDefault("")
+            if (text.isBlank()) {
+                exportMessage =
+                    "لا مشاهد معلّقة للإرسال؛ كلها أُرسلت أو اعتُمدت"
+            } else {
+                val clipboard = context.getSystemService(
+                    ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(
+                    ClipData.newPlainText("حزمة إرسال جماعي", text))
+                exportMessage =
+                    "نُسخت حزمة الإرسال الجماعي للمشاهد المعلّقة"
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         RecipeApplyCard(project, onChange = { changed ->
             // 4.3: recipe apply pushes a scene-undo snapshot first,
             // so the dialog's undo promise is real.
@@ -5881,8 +6318,10 @@ fun ProjectEditorContent(
                 .getOrDefault(emptyList()) }
         // 4.1: render scene cards in pages so opening a huge project
         // never composes hundreds of heavy cards at once (OOM/ANR).
-        project.scenes.take(visibleSceneCount)
-            .forEachIndexed { index, scene ->
+        // 5.2 deepening pack: safe paging for huge scene lists.
+        val scenePage = deepenPage(project.scenes,
+            pagesShown = (visibleSceneCount + 29) / 30, pageSize = 30)
+        scenePage.items.forEachIndexed { index, scene ->
           key(index.toString() + "|" + scene.id) {
             SceneCard(index + 1, scene, project,
                 selected = scene.id == selectedSceneId,
@@ -5961,12 +6400,22 @@ fun ProjectEditorContent(
                     updateScenes(inserted)
                     selectedSceneId = inserted.getOrNull(index + 1)?.id
                 },
+                onMergeNext = {
+                    val merged = deepenCoreMergeScenes(
+                        project.scenes, index)
+                    if (merged != project.scenes) {
+                        updateScenes(merged)
+                        exportMessage = "دُمج المشهد ${index + 1} مع التالي؛ " +
+                            "التراجع متاح"
+                    } else exportMessage =
+                        "تعذر الدمج: مشهد مقفل أو لا مشهد تالٍ"
+                },
                 onProjectChange = onChange)
             Spacer(Modifier.height(10.dp))
           }
         }
 
-        if (project.scenes.size > visibleSceneCount) {
+        if (scenePage.hasMore) {
             OutlinedButton(onClick = { visibleSceneCount += 30 },
                 modifier = Modifier.fillMaxWidth()
                     .heightIn(min = 52.dp)) {
@@ -6236,6 +6685,18 @@ fun SubtitleSection(
 ) {
     val (cues, errors) = remember(project.subtitlesSrt) { parseSrt(project.subtitlesSrt) }
     var pendingCueDelete by remember { mutableStateOf<Int?>(null) }
+    // 5.6 DeepCore cue tools: last results + one-step SRT undo.
+    var cueOpResults by remember(project.id) {
+        mutableStateOf<List<DeepCoreCueOpResult>>(emptyList()) }
+    var previousSrt by remember(project.id) { mutableStateOf<String?>(null) }
+    fun applyCueOp(result: DeepCoreCueOpResult) {
+        if (result.applied) {
+            previousSrt = project.subtitlesSrt
+            onChange(project.copy(subtitlesSrt = formatSrt(result.cues)))
+        }
+        cueOpResults = (listOf(result) + cueOpResults).take(5)
+        onNotice(result.detail)
+    }
     // 2.2 cohesion: same summary-chip language as every other section.
     Row(Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -6253,6 +6714,44 @@ fun SubtitleSection(
         Icons.Default.Timeline,
         "أول مشهد بلا سطر ترجمة: المشهد ${firstUncovered + 1}",
         onClick = { onOpenScene(firstUncovered) })
+    Spacer(Modifier.height(8.dp))
+    // 5.6 DeepCore: clamp to video / retime to scene bounds / undo.
+    DeepCoreCueToolsCard(cueOpResults)
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = {
+            val totalMs = storyboardTotalMs(project.scenes)
+            val clamped = deepenCoreClampCues(cues, totalMs)
+            applyCueOp(DeepCoreCueOpResult(clamped,
+                clamped != cues,
+                if (clamped != cues)
+                    "قُصّت الأسطر إلى حدود مدة الفيديو"
+                else "الأسطر داخل حدود الفيديو أصلًا"))
+        }, enabled = cues.isNotEmpty() && project.scenes.isNotEmpty(),
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("قصّ لحدود الفيديو") }
+        OutlinedButton(onClick = {
+            val retimed = deepenCoreRetimedToScenes(cues, project.scenes)
+            applyCueOp(DeepCoreCueOpResult(retimed,
+                retimed != cues,
+                if (retimed != cues)
+                    "أُعيد توقيت الأسطر داخل حدود مشاهدها"
+                else "لا سطر يتجاوز حدود مشهده"))
+        }, enabled = cues.isNotEmpty() && project.scenes.isNotEmpty(),
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("إعادة توقيت على المشاهد") }
+        OutlinedButton(onClick = {
+            val prev = previousSrt
+            if (prev != null) {
+                onChange(project.copy(subtitlesSrt = prev))
+                previousSrt = null
+                onNotice("تراجعت عن آخر عملية أسطر")
+            }
+        }, enabled = previousSrt != null,
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("تراجع عن عملية الأسطر") }
+    }
     Spacer(Modifier.height(8.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -6430,35 +6929,27 @@ fun SubtitleSection(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
-                        onChange(project.copy(subtitlesSrt =
-                            formatSrt(splitCue(cues, index))))
-                        onNotice("قُسّم السطر ${index + 1} من منتصفه")
+                        applyCueOp(deepenCoreSplitCueAt(cues, index))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.ContentCut,
                             contentDescription = "تقسيم السطر")
                         Spacer(Modifier.width(4.dp)); Text("تقسيم")
                     }
                     OutlinedButton(onClick = {
-                        onChange(project.copy(subtitlesSrt =
-                            formatSrt(mergeCueWithNext(cues, index))))
-                        onNotice("دُمج السطر ${index + 1} مع التالي")
+                        applyCueOp(deepenCoreMergeCueAt(cues, index))
                     }, enabled = index < cues.lastIndex,
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("دمج مع التالي")
                     }
                     OutlinedButton(onClick = {
-                        onChange(project.copy(subtitlesSrt = formatSrt(
-                            shiftCuesFrom(cues, index, -500))))
-                        onNotice("أُزيح من السطر ${index + 1} " +
-                            "للنهاية نصف ثانية للخلف")
+                        applyCueOp(deepenCoreShiftCuesFrom(
+                            cues, index, -500))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("إزاحة من هنا −٠٫٥ث")
                     }
                     OutlinedButton(onClick = {
-                        onChange(project.copy(subtitlesSrt = formatSrt(
-                            shiftCuesFrom(cues, index, 500))))
-                        onNotice("أُزيح من السطر ${index + 1} " +
-                            "للنهاية نصف ثانية للأمام")
+                        applyCueOp(deepenCoreShiftCuesFrom(
+                            cues, index, 500))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("إزاحة من هنا +٠٫٥ث")
                     }
@@ -6612,10 +7103,13 @@ fun SceneCard(
     onExpandedChange: (Boolean) -> Unit = {},
     onOpenSubtitles: () -> Unit = {},
     onInsertAfter: () -> Unit = {},
+    // 5.6 DeepCore: merge with next scene (preview + confirm in card).
+    onMergeNext: () -> Unit = {},
     // 3.7: project-level changes (generation history logging)
     onProjectChange: (VideoProject) -> Unit = {}
 ) {
     var confirmDelete by remember(scene.id) { mutableStateOf(false) }
+    var confirmMerge by remember(scene.id) { mutableStateOf(false) }
     var panelMessage by remember(scene.id) { mutableStateOf("") }
     LaunchedEffect(selected) { if (selected) onExpandedChange(true) }
     val context = LocalContext.current
@@ -6814,6 +7308,42 @@ fun SceneCard(
                         Spacer(Modifier.width(6.dp))
                         Text("إدراج بعده")
                     }
+                    // 5.6 DeepCore merge-with-next (locked-safe).
+                    val mergePreview = deepenCoreMergePreview(
+                        project.scenes, index - 1)
+                    OutlinedButton(onClick = { confirmMerge = true },
+                        enabled = mergePreview.valid && !scene.locked &&
+                            project.scenes.getOrNull(index)?.locked != true,
+                        modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Default.Merge,
+                            contentDescription = "دمج مع المشهد التالي")
+                        Spacer(Modifier.width(6.dp))
+                        Text("دمج مع التالي")
+                    }
+                }
+                if (confirmMerge) {
+                    val preview = deepenCoreMergePreview(
+                        project.scenes, index - 1)
+                    AlertDialog(
+                        onDismissRequest = { confirmMerge = false },
+                        title = { Text("دمج المشهدين؟") },
+                        text = { Text(
+                            "سيُدمج «${preview.title}» مع المشهد التالي " +
+                            "بمدة ${preview.newDurationSec} ثانية" +
+                            (if (preview.lostSec > 0)
+                                " (يُفقد ${preview.lostSec} ثانية فوق سقف 600)"
+                             else "") +
+                            ". البرومبتات والوسائط والملاحظات تُحفظ، " +
+                            "والتراجع متاح بعد الدمج.") },
+                        confirmButton = { Button(onClick = {
+                            confirmMerge = false
+                            onMergeNext()
+                        }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("دمج") } },
+                        dismissButton = { TextButton(
+                            onClick = { confirmMerge = false },
+                            modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("إلغاء") } })
                 }
                 ChoiceRow("لون تمييز المشهد",
                     listOf("none" to "بلا لون", "gold" to "ذهبي",
@@ -6843,6 +7373,24 @@ fun SceneCard(
                     Icon(Icons.Default.AutoAwesome, contentDescription = "توليد برومبتات")
                     Spacer(Modifier.width(6.dp)); Text("توليد برومبتات محليًا")
                 }
+                // 5.2 deepening pack: copy-ready prompt for this scene.
+                OutlinedButton(onClick = {
+                    val clipboard = context.getSystemService(
+                        ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText(
+                        "برومبت المشهد $index",
+                        deepenScenePromptCopy(scene, index - 1,
+                            project.styleLock)))
+                    panelMessage = "نُسخ برومبت المشهد $index جاهزًا للتوليد الخارجي"
+                }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Default.ContentPaste,
+                        contentDescription = "نسخ برومبت المشهد")
+                    Spacer(Modifier.width(6.dp))
+                    Text("نسخ برومبت هذا المشهد")
+                }
+                if (panelMessage.isNotBlank()) Text(panelMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary)
                 OutlinedTextField(scene.notes, { onChange(scene.copy(notes = it)) },
                     label = { Text("ملاحظات الإنتاج") },
                     modifier = Modifier.fillMaxWidth(), minLines = 2)
@@ -8350,12 +8898,44 @@ class ExportService : Service() {
                 finish()
             }
         }
-        runCatching { attempt(project, retried720 = false) }
-            .onFailure {
-                ExportState.error = "تعذر بدء إنتاج الفيديو: " +
-                    (it.localizedMessage ?: "خطأ غير معروف")
-                runCatching { finish() }
+        // 5.1 speed: unchanged inputs reuse the last render instantly —
+        // no re-encode. Hash/sizes on a background thread (never block
+        // the main thread); a miss falls through to the normal encode.
+        Thread {
+            val cacheHit = runCatching {
+                val sizes = (project.scenes.flatMap {
+                    listOf(it.imageUri, it.videoUri) } +
+                    listOf(project.narrationAudioUri,
+                        project.musicAudioUri))
+                    .map { if (it.isBlank()) 0L
+                        else uriSizeBytes(applicationContext, it) }
+                val store = RenderCacheStore(applicationContext)
+                if (store.lastHash(project.id) ==
+                    renderInputHash(project, sizes))
+                    store.lastPath(project.id)?.takeIf {
+                        java.io.File(it).exists() &&
+                            java.io.File(it).length() > 10_000L }
+                else null
+            }.getOrNull()
+            Handler(Looper.getMainLooper()).post {
+                if (cacheHit != null && !ExportState.cancelRequested) {
+                    ExportState.status = "لم تتغير المدخلات — أُعيد " +
+                        "استخدام الإنتاج الجاهز دون ترميز"
+                    ExportState.resultPath = cacheHit
+                    ExportState.progress = 100
+                    finish()
+                    runCatching { postCompletionNotification() }
+                } else {
+                    runCatching { attempt(project, retried720 = false) }
+                        .onFailure {
+                            ExportState.error =
+                                "تعذر بدء إنتاج الفيديو: " +
+                                (it.localizedMessage ?: "خطأ غير معروف")
+                            runCatching { finish() }
+                        }
+                }
             }
+        }.start()
         return START_NOT_STICKY
     }
 
