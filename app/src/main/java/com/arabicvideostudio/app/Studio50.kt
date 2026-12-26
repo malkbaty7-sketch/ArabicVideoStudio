@@ -720,7 +720,9 @@ fun AssistantHome(
     onCreateProject: (VideoProject) -> Unit,
     onUpdateProject: (VideoProject) -> Unit,
     onOpenProject: (String, EditorSection) -> Unit,
-    onAdvancedHome: () -> Unit
+    onAdvancedHome: () -> Unit,
+    initialInput: String = "",
+    onInitialInputConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(
@@ -791,6 +793,10 @@ fun AssistantHome(
         messages = next.takeLast(100)
         persistChat(messages)
     }
+    // 5.1: text typed on the reference home lands in this chat once.
+    LaunchedEffect(initialInput) {
+        if (initialInput.isNotBlank()) {
+            handle(initialInput); onInitialInputConsumed() } }
     Column(Modifier.fillMaxSize().padding(padding)) {
         // Compact 3D header + the single advanced door.
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp,

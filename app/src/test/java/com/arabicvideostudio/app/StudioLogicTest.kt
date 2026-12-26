@@ -1422,8 +1422,9 @@ class StudioLogicTest {
         val d = AppSettings()
         assertEquals(BRAND_THEME_ID, d.themeId)
         assertEquals(-1f, d.accentHue, 0.001f)
-        assertEquals("1080", d.defaultResolution)
-        assertEquals(30, d.defaultFps)
+        // 5.1 speed-first defaults for new settings.
+        assertEquals("720", d.defaultResolution)
+        assertEquals(24, d.defaultFps)
         assertEquals(8, d.defaultSceneDurationSec)
         assertEquals(7, d.backupIntervalDays)
         assertEquals(50, d.exportHistoryLimit)
@@ -2424,7 +2425,7 @@ class StudioLogicTest {
 
     @Test
     fun appVersion_is400() {
-        assertEquals("5.0.0", APP_VERSION)
+        assertEquals("5.1.0", APP_VERSION)
     }
 
     // ---------- 4.1 crash fixes + global ----------
@@ -2747,5 +2748,38 @@ class StudioLogicTest {
             AssistantDraft(), listOf("id9" to "المدينة القديمة"))
         assertEquals(AssistantAction.OPEN_EDITOR, open.action)
         assertEquals("id9", open.draft.projectId)
+    }
+
+    @Test
+    fun reference51_everyToolMapsToRealFeature() {
+        // No dead tiles: every chip/card/tool has a section or the chat.
+        (quickChips51 + featureCards51 + quickTools51 + editorTools51)
+            .forEach { tool ->
+                assertTrue(tool.id.isNotBlank() &&
+                    tool.labelAr.isNotBlank()) }
+        assertEquals(EditorSection.SUBTITLES,
+            quickTool51("caption")?.section)
+        assertEquals(EditorSection.AUDIO, quickTool51("silence")?.section)
+        assertEquals(EditorSection.EXPORT, quickTool51("export")?.section)
+        assertEquals(null, quickTool51("auto")?.section) // assistant chat
+        assertEquals(6, quickChips51.size)
+        assertEquals(12, quickTools51.size)
+        assertEquals(4, HomeTab51.entries.size)
+    }
+
+    @Test
+    fun speed51_fastPresetIsDefaultAndEfficient() {
+        val fast = fastExportProject51(VideoProject(title = "x"))
+        assertEquals("fast", fast.renderMode)
+        assertEquals("720", fast.resolution)
+        assertEquals(24, fast.fps)
+        assertEquals(4, fast.bitrateMbps)
+        val d = AppSettings()
+        assertEquals("fast", d.defaultRenderMode)
+        assertEquals("720", d.defaultResolution)
+        assertEquals(24, d.defaultFps)
+        // Fast estimate beats max at same duration/size.
+        assertTrue(estimateRenderSeconds(60, 1280, 720, 24, "fast") <
+            estimateRenderSeconds(60, 1920, 1080, 30, "max"))
     }
 }

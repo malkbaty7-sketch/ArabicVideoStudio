@@ -106,7 +106,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-const val APP_VERSION = "5.0.0"
+const val APP_VERSION = "5.1.0"
 
 /** 4.2: approved brand identity (DESIGN.md) — purple-to-orange play
  *  ribbon from the official 4.1.5 icon; default theme, others kept. */
@@ -394,10 +394,10 @@ data class AppSettings(
     val animations: Boolean = true,
     // Production defaults (new projects)
     val defaultPlatform: String = "YouTube 16:9",
-    val defaultResolution: String = "1080",
-    val defaultFps: Int = 30,
-    val defaultBitrateMbps: Int = 0,
-    val defaultRenderMode: String = "balanced",
+    val defaultResolution: String = "720",
+    val defaultFps: Int = 24,
+    val defaultBitrateMbps: Int = 4,
+    val defaultRenderMode: String = "fast",
     // Audio defaults (new projects)
     val defaultNarrationVolume: Float = 1f,
     val defaultMusicVolume: Float = 1f,

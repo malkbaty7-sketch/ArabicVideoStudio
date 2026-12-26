@@ -116,6 +116,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -291,9 +292,9 @@ data class VideoProject(
     val subtitleColor: String = "white",
     val subtitleBackground: Boolean = true,
     // Stage 9: export settings
-    val resolution: String = "1080",
-    val fps: Int = 30,
-    val bitrateMbps: Int = 0, // 0 = encoder default
+    val resolution: String = "720",
+    val fps: Int = 24,
+    val bitrateMbps: Int = 4, // 0 = encoder default
     val frameLayout: String = "crop", // crop | fit | stretch
     // 1.1 audio fades (seconds, 0 = off)
     val narrationFadeInSec: Float = 0f,
@@ -328,7 +329,7 @@ data class VideoProject(
     val characterClothing: String = "",
     val characterVoiceNotes: String = "",
     // 2.4 video engine + audio max (defaulted; old saves keep loading)
-    val renderMode: String = "balanced", // fast|balanced|max
+    val renderMode: String = "fast", // fast|balanced|max
     val audioBitrateKbps: Int = 128,
     val fadeCurve: String = "smooth", // smooth|linear
     val duckingLevelPercent: Int = 35,
@@ -2640,8 +2641,9 @@ fun StudioApp() {
         runCatching { !ux.onboardingDone }.getOrDefault(false)) }
     var onboardingReopened by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    // 5.0: one assistant interface; advanced dashboard behind one door.
-    var showAdvancedHome by remember { mutableStateOf(false) }
+    // 5.1: reference home + bottom taskbar tabs.
+    var homeTab by remember { mutableStateOf(HomeTab51.HOME) }
+    var pendingAssistantText by remember { mutableStateOf("") }
     var crashInfo by remember { mutableStateOf(
         runCatching {
             val f = CrashRecovery.crashFile(context)
@@ -2664,8 +2666,8 @@ fun StudioApp() {
     }
     // System back: editor -> home (never exits the app from the editor).
     BackHandler(enabled = selectedId != null) { selectedId = null }
-    BackHandler(enabled = selectedId == null && showAdvancedHome) {
-        showAdvancedHome = false }
+    BackHandler(enabled = selectedId == null &&
+        homeTab != HomeTab51.HOME) { homeTab = HomeTab51.HOME }
     LaunchedEffect(selectedId) {
         if (selectedId != null) ux.lastProjectId = selectedId!!
     }
@@ -2789,9 +2791,10 @@ fun StudioApp() {
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbarHost) },
             bottomBar = {
-                // 3.0 floating pill navigation (same routing callbacks).
+                // 5.1 taskbar at home; editor keeps its section nav.
                 if (selected != null) FloatingSectionNav(section) {
                     section = it }
+                else Taskbar51(homeTab) { homeTab = it }
             },
             topBar = {
               Column {
@@ -2834,7 +2837,7 @@ fun StudioApp() {
               }
             },
             floatingActionButton = {
-                if (selected == null && showAdvancedHome) FloatingActionButton(
+                if (selected == null && homeTab == HomeTab51.PROJECTS) FloatingActionButton(
                     onClick = { showNew = true },
                     containerColor = StudioGoldBright,
                     contentColor = StudioCharcoal,
@@ -2846,8 +2849,26 @@ fun StudioApp() {
                 }
             }
         ) { padding ->
-            if (selected == null && !showAdvancedHome) {
-                // 5.0 assistant-first single interface.
+            if (selected == null && homeTab == HomeTab51.HOME) {
+                // 5.1 reference home: manual card, talk card, tools.
+                ReferenceHome51(
+                    projects = projects, padding = padding,
+                    onManualStart = { showNew = true },
+                    onAssistantText = { text ->
+                        pendingAssistantText = text
+                        homeTab = HomeTab51.CHAT },
+                    onTool = { tool ->
+                        val target = tool.section
+                        val latest = projects.firstOrNull()
+                        when {
+                            target == null -> homeTab = HomeTab51.CHAT
+                            latest != null -> {
+                                selectedId = latest.id; section = target }
+                            else -> showNew = true
+                        } },
+                    onOpenProject = { id ->
+                        selectedId = id; section = EditorSection.SCENES })
+            } else if (selected == null && homeTab == HomeTab51.CHAT) {
                 AssistantHome(
                     projects = projects, padding = padding,
                     onCreateProject = { created ->
@@ -2860,7 +2881,40 @@ fun StudioApp() {
                             else it }) },
                     onOpenProject = { id, sec ->
                         selectedId = id; section = sec },
-                    onAdvancedHome = { showAdvancedHome = true })
+                    onAdvancedHome = { homeTab = HomeTab51.PROJECTS },
+                    initialInput = pendingAssistantText,
+                    onInitialInputConsumed = {
+                        pendingAssistantText = "" })
+            } else if (selected == null &&
+                homeTab == HomeTab51.SETTINGS) {
+                // 5.1 «حسابي»: settings/guide/theme, all real screens.
+                Column(Modifier.fillMaxSize().padding(padding)
+                    .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(tr("حسابي والإعدادات", "Account & settings"),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold)
+                    Text(tr("كل شيء محلي على هاتفك — لا حساب ولا أرصدة",
+                            "Everything is local — no account, no credits"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Deep3DButton51(tr("الإعدادات الكاملة", "Full settings"),
+                        Icons.Default.Settings, Modifier.fillMaxWidth()) {
+                        showSettings = true }
+                    Deep3DButton51(tr("دليل الاستخدام", "User guide"),
+                        Icons.Default.Help, Modifier.fillMaxWidth()) {
+                        onboardingReopened = true; showOnboarding = true }
+                    Deep3DButton51(
+                        if (useDark) tr("الوضع الفاتح", "Light mode")
+                        else tr("الوضع الداكن", "Dark mode"),
+                        if (useDark) Icons.Default.LightMode
+                        else Icons.Default.DarkMode,
+                        Modifier.fillMaxWidth()) {
+                        themeMode = if (useDark) "light" else "dark"
+                        ux.themeMode = themeMode }
+                    Deep3DButton51(tr("مشاريعي", "My projects"),
+                        Icons.Default.FolderOpen, Modifier.fillMaxWidth()) {
+                        homeTab = HomeTab51.PROJECTS }
+                }
             } else if (selected == null) {
                 Box {
                 Dashboard(projects, padding, notice,
@@ -2899,11 +2953,11 @@ fun StudioApp() {
                     onBackup = { backupLauncher.safeLaunch("arabic-video-studio-backup.json") },
                     onRestore = { restoreLauncher.safeLaunch(arrayOf("application/json", "text/*")) },
                     onNew = { showNew = true })
-                RaisedButton(tr("عودة للمساعد", "Back to assistant"),
-                    Icons.Default.AutoAwesome,
+                RaisedButton(tr("الرئيسية", "Home"),
+                    Icons.Default.Home,
                     Modifier.align(Alignment.TopStart)
                         .padding(padding).padding(12.dp),
-                    primary = false) { showAdvancedHome = false }
+                    primary = false) { homeTab = HomeTab51.HOME }
                 }
             } else {
                 ProjectEditor(
@@ -2918,6 +2972,8 @@ fun StudioApp() {
                         })
                     },
                     onBackHome = { selectedId = null },
+                    onAssistant = { selectedId = null
+                        homeTab = HomeTab51.CHAT },
                     dismissedHints = dismissedHints,
                     onDismissHint = { sec ->
                         ux.dismissHint(sec); dismissedHints = ux.dismissedHints() },
@@ -3675,6 +3731,7 @@ fun ProjectEditor(
     onDismissHint: (EditorSection) -> Unit = {},
     onUndoNotice: (String, () -> Unit) -> Unit = { _, _ -> },
     onBackHome: () -> Unit = {},
+    onAssistant: () -> Unit = onBackHome,
     appSettings: AppSettings = AppSettings(),
     onChange: (VideoProject) -> Unit
 ) {
@@ -3694,7 +3751,8 @@ fun ProjectEditor(
         project = local, modifier = modifier, section = section,
         onNavigate = onNavigate, dismissedHints = dismissedHints,
         onDismissHint = onDismissHint, onUndoNotice = onUndoNotice,
-        onBackHome = onBackHome, appSettings = appSettings,
+        onBackHome = onBackHome, onAssistant = onAssistant,
+        appSettings = appSettings,
         onChange = { local = it })
 }
 
@@ -3708,6 +3766,7 @@ fun ProjectEditorContent(
     onDismissHint: (EditorSection) -> Unit = {},
     onUndoNotice: (String, () -> Unit) -> Unit = { _, _ -> },
     onBackHome: () -> Unit = {},
+    onAssistant: () -> Unit = onBackHome,
     appSettings: AppSettings = AppSettings(),
     onChange: (VideoProject) -> Unit
 ) {
@@ -3841,6 +3900,7 @@ fun ProjectEditorContent(
         mutableStateOf<Set<String>>(emptySet()) }
     // 4.3 hoisted so cross-links can reveal scenes beyond page one.
     var visibleSceneCount by remember(project.id) { mutableStateOf(30) }
+    var showMore51 by remember(project.id) { mutableStateOf(false) }
     var timelineZoom by rememberSaveable { mutableStateOf(1f) }
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var previewLabel by remember { mutableStateOf("") }
@@ -4096,9 +4156,18 @@ fun ProjectEditorContent(
         }
         onNavigate(EditorSection.SCENES)
     }
+    // 5.1 speed: warm media caches in parallel as soon as the editor
+    // opens, so preflight/export never wait on cold duration/thumbnail IO.
+    LaunchedEffect(project.id) {
+        Thread { runCatching { warmMediaCaches(context, project) } }
+            .start() }
     Box(modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(sectionScroll)
         .padding(horizontal = adaptiveScreenPadding(), vertical = 16.dp)) {
+      // 5.1 reference editor: preview, timeline, audio bar, tool tiles.
+      EditorHeader51(project, onNavigate, onAssistant) { index ->
+          openSceneAt(index) }
+      Spacer(Modifier.height(14.dp))
       EditorContextHeader(project, section, onNavigate, onBackHome)
       // 1.4 first-visit contextual tip per section (dismissible, persisted)
       if (section.name !in dismissedHints) {
@@ -4140,6 +4209,13 @@ fun ProjectEditorContent(
                 "TikTok 9:16" to "TikTok 9:16",
                 "Facebook 16:9" to "Facebook 16:9"),
             project.platform) { onChange(project.copy(platform = it)) }
+        // 5.1: essential fields first; advanced behind «المزيد».
+        Deep3DButton51(if (showMore51) tr("إخفاء المزيد", "Hide more")
+            else tr("المزيد: الأسلوب والشخصية والوسوم", "More options"),
+            Icons.Default.Tune, Modifier.fillMaxWidth()) {
+            showMore51 = !showMore51 }
+        Spacer(Modifier.height(8.dp))
+        if (showMore51) {
         OutlinedTextField(project.style, { onChange(project.copy(style = it)) },
             label = { Text("الأسلوب البصري") }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
@@ -4200,6 +4276,7 @@ fun ProjectEditorContent(
         Spacer(Modifier.height(8.dp))
         StyleLockCard(project, onChange)
         Spacer(Modifier.height(8.dp))
+        }
         OutlinedTextField(project.narration, { onChange(project.copy(narration = it)) },
             label = { Text("نص التعليق الصوتي") }, modifier = Modifier.fillMaxWidth(),
             minLines = 4)
@@ -8313,12 +8390,44 @@ class ExportService : Service() {
                 finish()
             }
         }
-        runCatching { attempt(project, retried720 = false) }
-            .onFailure {
-                ExportState.error = "تعذر بدء إنتاج الفيديو: " +
-                    (it.localizedMessage ?: "خطأ غير معروف")
-                runCatching { finish() }
+        // 5.1 speed: unchanged inputs reuse the last render instantly —
+        // no re-encode. Hash/sizes on a background thread (never block
+        // the main thread); a miss falls through to the normal encode.
+        Thread {
+            val cacheHit = runCatching {
+                val sizes = (project.scenes.flatMap {
+                    listOf(it.imageUri, it.videoUri) } +
+                    listOf(project.narrationAudioUri,
+                        project.musicAudioUri))
+                    .map { if (it.isBlank()) 0L
+                        else uriSizeBytes(applicationContext, it) }
+                val store = RenderCacheStore(applicationContext)
+                if (store.lastHash(project.id) ==
+                    renderInputHash(project, sizes))
+                    store.lastPath(project.id)?.takeIf {
+                        java.io.File(it).exists() &&
+                            java.io.File(it).length() > 10_000L }
+                else null
+            }.getOrNull()
+            Handler(Looper.getMainLooper()).post {
+                if (cacheHit != null && !ExportState.cancelRequested) {
+                    ExportState.status = "لم تتغير المدخلات — أُعيد " +
+                        "استخدام الإنتاج الجاهز دون ترميز"
+                    ExportState.resultPath = cacheHit
+                    ExportState.progress = 100
+                    finish()
+                    runCatching { postCompletionNotification() }
+                } else {
+                    runCatching { attempt(project, retried720 = false) }
+                        .onFailure {
+                            ExportState.error =
+                                "تعذر بدء إنتاج الفيديو: " +
+                                (it.localizedMessage ?: "خطأ غير معروف")
+                            runCatching { finish() }
+                        }
+                }
             }
+        }.start()
         return START_NOT_STICKY
     }
 
