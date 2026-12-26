@@ -4409,6 +4409,92 @@ fun ProjectEditorContent(
                     .getOrDefault(emptyList()) })
             Spacer(Modifier.height(12.dp))
         }
+        // 5.5 DeepExport: mode comparison + recommendation (apply mode),
+        // deep preflight with real free space/encoder, cache explanation.
+        val deepTier = remember(project.id) {
+            runCatching { readDeviceProfile(context).tier }
+                .getOrDefault(DeviceTier.MEDIUM) }
+        val deepAdvice = remember(project, deepTier) {
+            runCatching { deepenExportRecommendedMode(project, deepTier) }
+                .getOrNull() }
+        if (deepAdvice != null) {
+            DeepExportModeCard(
+                options = remember(project) { runCatching {
+                    deepenExportCompareModes(project) }
+                    .getOrDefault(emptyList()) },
+                recommendedMode = deepAdvice.mode,
+                currentMode = project.renderMode,
+                adviceReason = deepAdvice.reason) { mode ->
+                onChange(applyRenderMode(project, mode))
+                exportMessage = "وضع الإنتاج: ${renderModeLabel(mode)}"
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        val deepOutSize = outputSizeFor(project.platform, project.resolution)
+        val deepHasEncoder by produceState<Boolean?>(
+            null, deepOutSize.first, deepOutSize.second) {
+            value = kotlinx.coroutines.withContext(
+                kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    preferredH264Encoder(
+                        deepOutSize.first, deepOutSize.second) != null
+                }.getOrNull() } }
+        val deepFreeBytes = remember(project.id) {
+            runCatching { availableStorageBytes(context) }
+                .getOrDefault(-1L) }
+        val deepPreflight = remember(project, deepFreeBytes, deepHasEncoder) {
+            runCatching { deepenExportPreflightDeep(
+                project,
+                freeBytes = deepFreeBytes.takeIf { it >= 0 },
+                hasEncoder = deepHasEncoder) }.getOrNull() }
+        if (deepPreflight != null) {
+            DeepExportPreflightCard(deepPreflight)
+            Spacer(Modifier.height(12.dp))
+        }
+        val deepCachePlan by produceState<DeepExportCachePlan?>(
+            null, project) {
+            value = kotlinx.coroutines.withContext(
+                kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val sizes = (project.scenes.flatMap {
+                        listOf(it.imageUri, it.videoUri) } +
+                        listOf(project.narrationAudioUri,
+                            project.musicAudioUri))
+                        .map { if (it.isBlank()) 0L
+                            else uriSizeBytes(context, it) }
+                    val store = RenderCacheStore(context)
+                    val cachedPath = store.lastPath(project.id)
+                    deepenExportCachePlan(
+                        project = project,
+                        mediaSizes = sizes,
+                        cachedHash = store.lastHash(project.id),
+                        cachedPathBlank = cachedPath.isNullOrBlank(),
+                        cachedFileExists = cachedPath != null &&
+                            File(cachedPath).exists())
+                }.getOrNull() } }
+        if (deepCachePlan != null) {
+            DeepExportCacheCard(deepCachePlan!!) {
+                val cachedPath = runCatching {
+                    RenderCacheStore(context).lastPath(project.id)
+                }.getOrNull()
+                if (cachedPath != null && File(cachedPath).exists()) {
+                    lastExportPath = cachedPath
+                    completedExportPath = cachedPath
+                    val (cw, ch) = outputSizeFor(
+                        project.platform, project.resolution)
+                    probeLines = probeExportedFile(cachedPath,
+                        project.scenes.filter {
+                            it.imageUri.isNotBlank() ||
+                                it.videoUri.isNotBlank()
+                        }.sumOf { it.duration }, cw, ch)
+                    exportMessage =
+                        "أُعيد استخدام النسخة الجاهزة دون ترميز؛ " +
+                            "عاينها من قسم المعاينة"
+                    onNavigate(EditorSection.PREVIEW)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         // ---- Export card (stage 9 settings + stage 10 QC) ----
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.4f))) {
@@ -4651,14 +4737,24 @@ fun ProjectEditorContent(
                         Text("جارٍ تجهيز الترميز…",
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedButton(onClick = {
+                    // 5.5 DeepExport progress/ETA card (smoothed ETA from
+                    // the poll loop; cancel = same ExportService cancel).
+                    DeepExportProgressCard(
+                        eta = deepenExportEta(
+                            elapsedMs = System.currentTimeMillis() -
+                                exportStartedMs,
+                            progress = exportProgress,
+                            durationSec = project.scenes.filter {
+                                it.imageUri.isNotBlank() ||
+                                    it.videoUri.isNotBlank()
+                            }.sumOf { it.duration },
+                            previousEtaSec = etaSmoothSec
+                        ).copy(etaSec = etaSmoothSec)
+                    ) {
                         cancelRequested = true
                         exportMessage = "جارٍ إلغاء الإنتاج..."
                         ExportState.cancelRequested = true
                         runCatching { ExportState.transformer?.cancel() }
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                        Icon(Icons.Default.Warning, contentDescription = "إلغاء الإنتاج")
-                        Spacer(Modifier.width(6.dp)); Text("إلغاء الإنتاج")
                     }
                 }
                 OutlinedButton(

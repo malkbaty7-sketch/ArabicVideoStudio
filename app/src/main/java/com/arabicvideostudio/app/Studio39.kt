@@ -945,4 +945,18 @@ fun StoryboardPreview(project: VideoProject,
                 onClick = { onNavigate(EditorSection.AUDIO) })
         }
     }
+    // 5.5 DeepPreview: timeline with real seek + storyboard audit.
+    Spacer(Modifier.height(12.dp))
+    DeepPreviewTimelineCard(
+        frames = remember(project) { runCatching {
+            deepenPreviewTimeline(project) }.getOrDefault(emptyList()) }
+    ) { index ->
+        timeMs = deepenPreviewJumpToScene(project, index)
+    }
+    Spacer(Modifier.height(12.dp))
+    val deepAudit = remember(project) {
+        runCatching { deepenPreviewAudit(project) }.getOrNull() }
+    if (deepAudit != null) {
+        DeepPreviewAuditCard(deepAudit) { index -> onEditScene(index) }
+    }
 }
