@@ -34,7 +34,8 @@ jobs:
               for tc in ET.parse(f).getroot().iter('testcase'):
                   for fail in list(tc.findall('failure')) + list(tc.findall('error')):
                       msg = (fail.get('message') or 'test failed').replace('\n', ' ')[:400]
-                      print(f"::error title={tc.get('classname')}::{tc.get('name')}: {msg}")
+                      loc = next((ln.strip() for ln in (fail.text or '').splitlines() if '.kt:' in ln), '')
+                      print(f"::error title={tc.get('classname')}::{tc.get('name')}: {msg} @ {loc}")
           PY
       - name: Build debug APK
         run: gradle assembleDebug

@@ -1791,7 +1791,7 @@ fun cueIndicesForScene(cues: List<SubtitleCue>, scenes: List<Scene>,
 /** Scene index named in a QC/validation issue ("المشهد ٣ ..." -> 2). */
 fun qcSceneIndex(issue: String): Int? {
     // 4.3: also parse plural lists like «المشاهد 1، 3» (first scene).
-    val match = Regex("المشاهد?\\s+(\\d+)").find(issue) ?: return null
+    val match = Regex("(?:المشهد|المشاهد)\\s+(\\d+)").find(issue) ?: return null
     val number = match.groupValues[1].toIntOrNull() ?: return null
     return if (number >= 1) number - 1 else null
 }

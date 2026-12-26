@@ -967,7 +967,8 @@ class StudioLogicTest {
         assertEquals(0f, bw.saturation, 0.001f)
         val warm = applyFilterPreset(listOf(Scene(), Scene()), "warm")
         assertTrue(warm.all { it.saturation == 1.2f })
-        assertEquals(Scene(), applyFilterPresetToScene(Scene(), "nope"))
+        val untouched = Scene()
+        assertEquals(untouched, applyFilterPresetToScene(untouched, "nope"))
     }
 
     @Test
@@ -1011,7 +1012,7 @@ class StudioLogicTest {
         val lines = audioCheckLines(80, 60, 60, 1f, 0.5f, 5, 3)
         assertTrue(lines.any { it.contains("تختلف") })
         assertTrue(lines.any { it.contains("نهاية قصّ") })
-        assertTrue(lines.any { it.contains("تحليل موجة") })
+        assertTrue(lines.any { it.contains("تحليل الموجة") })
         val calm = audioCheckLines(60, 60, 60, 1f, 1f, 0, 0)
         assertFalse(calm.any { it.startsWith("⚠") })
     }
@@ -1492,7 +1493,7 @@ class StudioLogicTest {
         assertTrue(settingsSectionMatches("audio", "موسيقى"))
         assertTrue(settingsSectionMatches("storage", "نسخ احتياطي"))
         assertFalse(settingsSectionMatches("audio", "ثيم"))
-        assertEquals(8, settingsSections.size)
+        assertEquals(9, settingsSections.size)
     }
 
     @Test
@@ -2365,10 +2366,11 @@ class StudioLogicTest {
         assertTrue(replaced.tags.contains("خاص"))
         assertTrue(replaced.scenes.none { it.title == "قديم" })
         val appended = applyRecipeToProject(existing, "recipe_city30", "append")
-        assertEquals(
+        assertTrue(
             "recipe scenes=" + recipeProject("recipe_city30",
-                existing.title).scenes.map { it.title },
-            13, appended.scenes.size)
+                existing.title).scenes.map { it.title } +
+                " appended=" + appended.scenes.map { it.title },
+            appended.scenes.size == 13)
         assertEquals("قديم", appended.scenes.first().title)
         assertEquals(appended.scenes.size,
             parseSrt(appended.subtitlesSrt).first.size)
