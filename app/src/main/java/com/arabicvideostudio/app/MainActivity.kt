@@ -929,8 +929,7 @@ fun formatBytes(bytes: Long): String = when {
     else -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
 }
 
-fun countWords(text: String): Int =
-    text.split(Regex("\\s+")).count { it.isNotBlank() }
+fun countWords(text: String): Int = countWordsFast(text)
 
 /** Arabic documentary narration runs ~120-150 words/minute; 135 default. */
 fun estimateSpeakingSeconds(text: String, wordsPerMinute: Int = 135): Int {
@@ -3066,6 +3065,10 @@ fun Dashboard(
             query, sortMode) }
     val exportHistory = remember(projects) {
         ExportHistoryStore(context).load() }
+    val totalScenes = remember(projects) {
+        projects.sumOf { it.scenes.size } }
+    val totalDurationSec = remember(projects) {
+        projects.sumOf { p -> p.scenes.sumOf { it.duration } } }
     Column(Modifier.fillMaxSize().padding(padding)
         .padding(horizontal = adaptiveScreenPadding(), vertical = 16.dp)) {
         // 1.5 branded home header: gold gradient, app motif, live stats.
@@ -3101,10 +3104,9 @@ fun Dashboard(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetaChip("${projects.size} مشروع", Icons.Default.VideoLibrary)
-                    MetaChip("${projects.sumOf { it.scenes.size }} مشهد",
+                    MetaChip("$totalScenes مشهد",
                         Icons.Default.Timeline)
-                    MetaChip(formatDuration(projects.sumOf { project ->
-                        project.scenes.sumOf { it.duration } }),
+                    MetaChip(formatDuration(totalDurationSec),
                         Icons.Default.Speed)
                     MetaChip(tr("إنتاج محلي ١٠٠٪", "100% local"), Icons.Default.CloudOff)
                 }
@@ -7524,10 +7526,11 @@ fun buildQcReport(context: Context, project: VideoProject): String {
     sb.appendLine("المشروع: ${project.title}")
     sb.appendLine("المنصة: ${project.platform} — الإخراج: $w×$h، ${project.fps} إطار/ث، " +
         if (project.bitrateMbps == 0) "معدل بت تلقائي" else "${project.bitrateMbps} Mbps")
+    val qcChecks = qcCheckResults(project)
     sb.appendLine("نتيجة الجودة السريعة: " +
-        "${qcScorePercent(qcCheckResults(project))}٪ " +
-        "(${qcCheckResults(project).count { it.second }}/" +
-        "${qcCheckResults(project).size} فحصًا ناجحًا)")
+        "${qcScorePercent(qcChecks)}٪ " +
+        "(${qcChecks.count { it.second }}/" +
+        "${qcChecks.size} فحصًا ناجحًا)")
     sb.appendLine("المشاهد: ${project.scenes.size} — المدة الإجمالية: " +
         formatDuration(totalSec))
     sb.appendLine("التوليد: ${generationProgressLabel(project.scenes)} — " +
