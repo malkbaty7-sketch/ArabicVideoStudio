@@ -381,14 +381,21 @@ data class ArabicCaptionFont(
     val id: String,
     val labelAr: String,
     val resName: String,
-    val noteAr: String
+    val noteAr: String,
+    val labelEn: String = "",
+    val noteEn: String = ""
 )
 
 val arabicCaptionFonts: List<ArabicCaptionFont> = listOf(
-    ArabicCaptionFont("system", "خط النظام", "", "الافتراضي الآمن في كل الأجهزة"),
-    ArabicCaptionFont("cairo", "القاهرة (Cairo)", "cairo", "حديث واضح للشورتس"),
-    ArabicCaptionFont("tajawal", "تجوال (Tajawal)", "tajawal", "نظيف ومقروء على الشاشات الصغيرة"),
-    ArabicCaptionFont("amiri", "أميري (Amiri)", "amiri", "نسخي كلاسيكي للوثائقيات")
+    ArabicCaptionFont("system", "خط النظام", "", "الافتراضي الآمن في كل الأجهزة",
+        "System font", "The safe default on every device"),
+    ArabicCaptionFont("cairo", "القاهرة (Cairo)", "cairo", "حديث واضح للشورتس",
+        "Cairo", "Modern and clear for Shorts"),
+    ArabicCaptionFont("tajawal", "تجوال (Tajawal)", "tajawal",
+        "نظيف ومقروء على الشاشات الصغيرة",
+        "Tajawal", "Clean and readable on small screens"),
+    ArabicCaptionFont("amiri", "أميري (Amiri)", "amiri", "نسخي كلاسيكي للوثائقيات",
+        "Amiri", "Classic Naskh for documentaries")
 )
 
 /** Finds a font by id, always returning something usable. */

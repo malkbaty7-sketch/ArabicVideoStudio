@@ -16,7 +16,8 @@ data class CacheBucket(
     val labelAr: String,
     val labelEn: String,
     val noteAr: String,
-    val paths: List<File>
+    val paths: List<File>,
+    val noteEn: String = ""
 )
 
 /** Measured size of one bucket. */
@@ -37,6 +38,7 @@ fun studioCacheBuckets(
         labelAr = "مصغرات المشاهد",
         labelEn = "Scene thumbnails",
         noteAr = "تُعاد تلقائيًا عند الحاجة، آمنة للحذف",
+        noteEn = "Rebuilt automatically when needed, safe to delete",
         paths = listOf(File(cacheDir, "thumbnails"), File(cacheDir, "thumbs"))
     ),
     CacheBucket(
@@ -44,6 +46,7 @@ fun studioCacheBuckets(
         labelAr = "فيديوهات مصدّرة",
         labelEn = "Exported videos",
         noteAr = "انسخ ما تحتاجه إلى المعرض قبل الحذف",
+        noteEn = "Copy what you need to the gallery before deleting",
         paths = listOfNotNull(
             File(filesDir, "exports"),
             externalFilesDir?.let { File(it, "exports") })
@@ -53,6 +56,7 @@ fun studioCacheBuckets(
         labelAr = "تسجيلات الصوت المؤقتة",
         labelEn = "Temporary recordings",
         noteAr = "تسجيلات الراوي والموسيقى المؤقتة",
+        noteEn = "Temporary narration and music recordings",
         paths = listOf(File(filesDir, "recordings"), File(cacheDir, "audio"))
     ),
     CacheBucket(
@@ -60,6 +64,7 @@ fun studioCacheBuckets(
         labelAr = "ملفات مؤقتة",
         labelEn = "Temporary files",
         noteAr = "ملفات وسيطة يستخدمها التصدير",
+        noteEn = "Intermediate files used by the exporter",
         paths = listOf(File(cacheDir, "export_tmp"), File(cacheDir, "audio_tmp"))
     ),
     CacheBucket(
@@ -67,6 +72,7 @@ fun studioCacheBuckets(
         labelAr = "مصغرات الصور",
         labelEn = "Image cache",
         noteAr = "يُعاد توليدها من المشاهد",
+        noteEn = "Regenerated from the scenes",
         paths = listOf(File(cacheDir, "images"), File(cacheDir, "frames"))
     )
 )
@@ -143,15 +149,18 @@ fun clearCacheBuckets(buckets: List<CacheBucket>): Long =
 
 /** Human summary line: "المصغرات: 12.4MB • ..." using the app's formatter. */
 fun cacheSummaryAr(usages: List<CacheUsage>, buckets: List<CacheBucket>): String {
-    if (usages.isEmpty()) return "لا كاش"
+    if (usages.isEmpty()) return tr("لا كاش", "No cache")
     val total = totalCacheBytes(usages)
     val parts = usages.filter { it.bytes > 0 }.map { usage ->
-        val label = buckets.firstOrNull { it.id == usage.bucketId }?.labelAr
+        val bucket = buckets.firstOrNull { it.id == usage.bucketId }
+        val label = bucket?.let { localizedLabel(it.labelAr, it.labelEn) }
             ?: usage.bucketId
         "$label ${formatBytes(usage.bytes)}"
     }
-    return if (parts.isEmpty()) "الكاش فارغ (0 بايت)"
-    else "الإجمالي ${formatBytes(total)} — " + parts.joinToString(" • ")
+    return if (parts.isEmpty()) tr("الكاش فارغ (0 بايت)",
+        "The cache is empty (0 bytes)")
+    else tr("الإجمالي ${formatBytes(total)} — ", "Total ${formatBytes(total)} - ") +
+        parts.joinToString(" • ")
 }
 
 /**
@@ -163,8 +172,12 @@ fun isCacheBucketSafeToClear(bucket: CacheBucket): Boolean =
 
 /** Warning text for a bucket, empty when clearing needs no confirmation. */
 fun cacheBucketWarningAr(bucket: CacheBucket): String = when (bucket.id) {
-    "exported" -> "هذا المجلد يحوي فيديوهات صدّرتها. احذفها فقط بعد نسخها."
-    "recordings" -> "تسجيلات الراوي قد تكون مصدر الصوت في مشاريعك."
+    "exported" -> tr(
+        "هذا المجلد يحوي فيديوهات صدّرتها. احذفها فقط بعد نسخها.",
+        "This folder holds videos you exported. Delete them only after copying.")
+    "recordings" -> tr(
+        "تسجيلات الراوي قد تكون مصدر الصوت في مشاريعك.",
+        "Narration recordings may be the audio source of your projects.")
     else -> ""
 }
 

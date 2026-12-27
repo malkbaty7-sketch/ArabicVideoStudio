@@ -110,18 +110,18 @@ fun StudioProToolsDialog(
                         tint = StudioGoldBright)
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("الاستوديو الاحترافي",
+                        Text(tr("الاستوديو الاحترافي", "Pro studio"),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold)
-                        Text(project.title.ifBlank { "مشروع بلا عنوان" },
+                        Text(project.title.ifBlank { tr("مشروع بلا عنوان", "Untitled project") },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1)
                     }
-                    TextButton(onClick = onClose) { Text("إغلاق") }
+                    TextButton(onClick = onClose) { Text(tr("إغلاق", "Close")) }
                 }
                 Spacer(Modifier.height(8.dp))
-                ChoiceRow("الأداة",
+                ChoiceRow(tr("الأداة", "Tool"),
                     proToolTabs.mapIndexed { index, label ->
                         index.toString() to label
                     },
@@ -182,15 +182,15 @@ private fun ProAudioTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
         failed = result == null
     }
 
-    SubHeader(Icons.Default.LibraryMusic, "الصوت والتعليق")
+    SubHeader(Icons.Default.LibraryMusic, tr("الصوت والتعليق", "Audio and narration"))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = project.ducking,
             onCheckedChange = { onApply(project.copy(ducking = it)) })
-        Text("خفض الموسيقى أثناء كلام الراوي فقط (Sidechain حقيقي)",
+        Text(tr("خفض الموسيقى أثناء كلام الراوي فقط (Sidechain حقيقي)", "Duck the music only while the narrator speaks (real sidechain)"),
             style = MaterialTheme.typography.bodyMedium)
     }
     if (project.ducking) {
-        Text("عمق الخفض: ${project.duckingLevelPercent}٪ " +
+        Text(tr("عمق الخفض: ${project.duckingLevelPercent}٪ ", "Ducking depth: ${project.duckingLevelPercent}% ") +
             "(≈ ${(20.0 * kotlin.math.log10(
                 (project.duckingLevelPercent / 100f).coerceAtLeast(0.05f)))
                 .roundToInt()} dB أثناء الكلام)",
@@ -202,20 +202,20 @@ private fun ProAudioTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
                     duckingLevelPercent = (it * 100).toInt().coerceIn(0, 100)))
             },
             valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
-        Text("التطبيق يحدث تلقائيًا عند التصدير: يُفكّ صوت الراوي، " +
-            "تُستخرج مناطق الكلام، ثم تُخفَّض الموسيقى داخلها فقط.",
+        Text(tr("التطبيق يحدث تلقائيًا عند التصدير: يُفكّ صوت الراوي، ", "Applied automatically on export: the narration is decoded, ") +
+            tr("تُستخرج مناطق الكلام، ثم تُخفَّض الموسيقى داخلها فقط.", "speech regions are detected and the music drops only inside them."),
             style = MaterialTheme.typography.bodySmall)
     }
 
     when {
         project.narrationAudioUri.isBlank() ->
-            Text("لا يوجد ملف تعليق مرفق — أرفق تعليقًا لتحليل الموجة والمستوى.",
+            Text(tr("لا يوجد ملف تعليق مرفق — أرفق تعليقًا لتحليل الموجة والمستوى.", "No narration file attached - attach one to analyse the waveform and level."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-        loading -> Text("جارٍ فك وتحليل صوت التعليق…",
+        loading -> Text(tr("جارٍ فك وتحليل صوت التعليق…", "Decoding and analysing the narration…"),
             style = MaterialTheme.typography.bodySmall)
-        failed -> Text("تعذّر تحليل الصوت (صيغة غير مدعومة). " +
-            "سيبقى التصدير يعمل بالخفض الثابت الآمن.",
+        failed -> Text(tr("تعذّر تحليل الصوت (صيغة غير مدعومة). ", "The audio could not be analysed (unsupported format). ") +
+            tr("سيبقى التصدير يعمل بالخفض الثابت الآمن.", "Export keeps working with the safe fixed ducking."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error)
     }
@@ -236,7 +236,7 @@ private fun ProAudioTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
                         h.coerceAtLeast(1f)))
             }
         }
-        Text("موجة حقيقية من ملف التعليق: ${formatDuration(pcm.durationMs / 1000)}",
+        Text(tr("موجة حقيقية من ملف التعليق: ${formatDuration(pcm.durationMs / 1000)}", "Real waveform from the narration file: ${formatDuration(pcm.durationMs / 1000)}"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -246,10 +246,10 @@ private fun ProAudioTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
             }.getOrNull()
         }
         if (mix != null) {
-            Text("المستوى التقريبي ${mix.measuredLufs.roundToInt()} " +
-                "• الذروة ${mix.peakDb.roundToInt()} dB • ${mix.noteAr}",
+            Text(tr("المستوى التقريبي ${mix.measuredLufs.roundToInt()} ", "Approximate level ${mix.measuredLufs.roundToInt()} ") +
+                tr("• الذروة ${mix.peakDb.roundToInt()} dB • ${mix.noteAr}", "• peak ${mix.peakDb.roundToInt()} dB • ${mix.noteEn}"),
                 style = MaterialTheme.typography.bodySmall)
-            Text("تقدير مبسّط (ليس شهادة EBU R128).",
+            Text(tr("تقدير مبسّط (ليس شهادة EBU R128).", "A simplified estimate (not an EBU R128 certificate)."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (mix.gainDb > 1.5f || mix.gainDb < -1.5f) {
@@ -257,7 +257,7 @@ private fun ProAudioTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
                     onApply(project.copy(
                         narrationVolume = (project.narrationVolume * mix.gain)
                             .coerceIn(0.1f, 2f)))
-                }) { Text("اضبط مستوى التعليق حسب القياس") }
+                }) { Text(tr("اضبط مستوى التعليق حسب القياس", "Set the narration level from the measurement")) }
             }
         }
 
@@ -267,9 +267,9 @@ private fun ProAudioTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
             }.getOrNull()
         }
         if (trimPlan != null && trimPlan.silences.isNotEmpty()) {
-            Text("صمت مكتشف: ${formatDuration(trimPlan.removedMs / 1000)} " +
-                "(${trimPlan.removedPercent.roundToInt()}٪ من المسار) " +
-                "في ${trimPlan.silences.size} موضعًا",
+            Text(tr("صمت مكتشف: ${formatDuration(trimPlan.removedMs / 1000)} ", "Silence detected: ${formatDuration(trimPlan.removedMs / 1000)} ") +
+                tr("(${trimPlan.removedPercent.roundToInt()}٪ من المسار) ", "(${trimPlan.removedPercent.roundToInt()}% of the track) ") +
+                tr("في ${trimPlan.silences.size} موضعًا", "in ${trimPlan.silences.size} places"),
                 style = MaterialTheme.typography.bodySmall)
             val leading = trimPlan.silences.firstOrNull { it.startMs == 0 }
             val trailing = trimPlan.silences.lastOrNull()
@@ -281,7 +281,7 @@ private fun ProAudioTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
                             (leading?.endMs ?: 0) / 1000f,
                         narrationTrimEndSec = trailing?.let { it.startMs / 1000f }
                             ?: 0f))
-                }) { Text("قصّ الصمت من طرفي التعليق") }
+                }) { Text(tr("قصّ الصمت من طرفي التعليق", "Trim the silence from both ends of the narration")) }
             }
         }
     }
@@ -296,31 +296,31 @@ private fun ProCaptionTab(project: VideoProject, onApply: (VideoProject) -> Unit
     var report by remember { mutableStateOf("") }
     var fontId by remember { mutableStateOf("system") }
 
-    SubHeader(Icons.Default.Subtitles, "الترجمة والتدقيق")
+    SubHeader(Icons.Default.Subtitles, tr("الترجمة والتدقيق", "Captions and audit"))
     Text(captionAuditSummary(analysis),
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Bold)
     if (analysis.issues.isNotEmpty()) {
         analysis.issues.take(6).forEach { issue ->
-            Text("• ${issue.messageAr} — المقطع ${issue.cueIndex + 1}",
+            Text(tr("• ${issue.messageAr} — المقطع ${issue.cueIndex + 1}", "• ${issue.messageEn} - cue ${issue.cueIndex + 1}"),
                 style = MaterialTheme.typography.bodySmall)
         }
         if (analysis.issues.size > 6) {
-            Text("… و${analysis.issues.size - 6} ملاحظة أخرى",
+            Text(tr("… و${analysis.issues.size - 6} ملاحظة أخرى", "… and ${analysis.issues.size - 6} more issues"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Deep3DButton51("إصلاح الترجمة تلقائيًا",
+        Deep3DButton51(tr("إصلاح الترجمة تلقائيًا", "Repair the captions automatically"),
             Icons.Default.AutoAwesome, Modifier.fillMaxWidth()) {
             val fixed = autoFixCaptions(cues)
             if (fixed.cues.isEmpty()) {
-                report = "لا شيء لإصلاحه"
+                report = tr("لا شيء لإصلاحه", "Nothing to repair")
             } else {
                 onApply(project.copy(
                     subtitlesSrt = formatSrt(fixed.cues),
                     subtitleBurnIn = true))
-                report = "أُصلح ${fixed.changedCount} مقطعًا" +
-                    if (fixed.addedCount > 0) " وأُضيف ${fixed.addedCount}" else ""
+                report = tr("أُصلح ${fixed.changedCount} مقطعًا", "Repaired ${fixed.changedCount} cues") +
+                    if (fixed.addedCount > 0) tr(" وأُضيف ${fixed.addedCount}", " and added ${fixed.addedCount}") else ""
             }
         }
     } else if (analysis.cueCount > 0) {
@@ -328,7 +328,7 @@ private fun ProCaptionTab(project: VideoProject, onApply: (VideoProject) -> Unit
             Icon(Icons.Default.CheckCircle, contentDescription = null,
                 tint = StudioGoldBright)
             Spacer(Modifier.width(6.dp))
-            Text("لا ملاحظات على التوقيت أو الطول",
+            Text(tr("لا ملاحظات على التوقيت أو الطول", "No timing or length issues"),
                 style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -340,38 +340,40 @@ private fun ProCaptionTab(project: VideoProject, onApply: (VideoProject) -> Unit
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = project.subtitleBurnIn,
             onCheckedChange = { onApply(project.copy(subtitleBurnIn = it)) })
-        Text("حرق الترجمة داخل الفيديو",
+        Text(tr("حرق الترجمة داخل الفيديو", "Burn the captions into the video"),
             style = MaterialTheme.typography.bodyMedium)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = project.subtitleBackground,
             onCheckedChange = { onApply(project.copy(subtitleBackground = it)) })
-        Text("خلفية نصية خلف الترجمة",
+        Text(tr("خلفية نصية خلف الترجمة", "Text background behind the captions"),
             style = MaterialTheme.typography.bodyMedium)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = project.karaokeHighlight,
             onCheckedChange = { onApply(project.copy(karaokeHighlight = it)) })
-        Text("تمييز الكلمة المنطوقة (Karaoke) عند الحرق",
+        Text(tr("تمييز الكلمة المنطوقة (Karaoke) عند الحرق", "Highlight the spoken word (karaoke) when burning in"),
             style = MaterialTheme.typography.bodyMedium)
     }
-    Text("حجم الترجمة: ${(project.subtitleScale * 100).roundToInt()}٪",
+    Text(tr("حجم الترجمة: ${(project.subtitleScale * 100).roundToInt()}٪", "Caption size: ${(project.subtitleScale * 100).roundToInt()}%"),
         style = MaterialTheme.typography.bodySmall)
     GoldSlider(value = project.subtitleScale,
         onValueChange = {
             onApply(project.copy(subtitleScale = it.coerceIn(0.6f, 2f)))
         },
         valueRange = 0.6f..2f, modifier = Modifier.fillMaxWidth())
-    ChoiceRow("موضع الترجمة",
-        listOf("bottom" to "أسفل", "center" to "وسط", "top" to "أعلى"),
+    ChoiceRow(tr("موضع الترجمة", "Caption position"),
+        listOf("bottom" to tr("أسفل", "Bottom"), "center" to tr("وسط", "Center"), "top" to tr("أعلى", "Top")),
         project.subtitlePosition) { onApply(project.copy(subtitlePosition = it)) }
 
-    ChoiceRow("خط الترجمة",
+    ChoiceRow(tr("خط الترجمة", "Caption font"),
         arabicCaptionFonts.map { it.id to it.labelAr }, fontId) {
         fontId = it
     }
-    Text(arabicCaptionFontById(fontId).noteAr + " — الخطوط المضمّنة " +
-        "قيد الإضافة؛ الحالي يستخدم خط النظام العربي الآمن.",
+    val fontNote = arabicCaptionFontById(fontId)
+    Text(localizedLabel(fontNote.noteAr, fontNote.noteEn) +
+        tr(" — الخطوط المضمّنة ", " - bundled fonts ") +
+        tr("قيد الإضافة؛ الحالي يستخدم خط النظام العربي الآمن.", "Coming soon; the app currently uses the safe Arabic system font."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -400,25 +402,25 @@ private fun ProTemplatesTab(project: VideoProject, onApply: (VideoProject) -> Un
     var importText by remember { mutableStateOf("") }
     var showImport by remember { mutableStateOf(false) }
 
-    SubHeader(Icons.Default.Save, "القوالب المخصصة")
-    Text("يحفظ القالب الأسلوب والصوت والترجمة وإعدادات التصدير " +
-        "وهيكل المشاهد — بلا أي وسائط. لذلك يصلح لكل الحلقات.",
+    SubHeader(Icons.Default.Save, tr("القوالب المخصصة", "Custom templates"))
+    Text(tr("يحفظ القالب الأسلوب والصوت والترجمة وإعدادات التصدير ", "A template stores the style, audio, captions and export settings ") +
+        tr("وهيكل المشاهد — بلا أي وسائط. لذلك يصلح لكل الحلقات.", "plus the scene structure - with no media, so it fits every episode."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Deep3DButton51("احفظ هذا المشروع كقالب",
+    Deep3DButton51(tr("احفظ هذا المشروع كقالب", "Save this project as a template"),
         Icons.Default.Save, Modifier.fillMaxWidth()) {
-        val name = project.title.ifBlank { "قالب ${templates.size + 1}" }
+        val name = project.title.ifBlank { tr("قالب ${templates.size + 1}", "Template ${templates.size + 1}") }
         val template = templateFromProject(project, name)
         templates = upsertTemplate(templates, template)
         storeTemplates(context, templates)
-        report = "حُفظ «${template.name}» (${template.sceneCount} مشاهد)"
+        report = tr("حُفظ «${template.name}» (${template.sceneCount} مشاهد)", "Saved \"${template.name}\" (${template.sceneCount} scenes)")
     }
     if (report.isNotBlank()) {
         Text(report, style = MaterialTheme.typography.bodySmall,
             color = StudioGoldBright)
     }
     if (templates.isEmpty()) {
-        Text("لا قوالب بعد.", style = MaterialTheme.typography.bodySmall)
+        Text(tr("لا قوالب بعد.", "No templates yet."), style = MaterialTheme.typography.bodySmall)
     }
     templates.forEach { template ->
         Card(
@@ -434,30 +436,30 @@ private fun ProTemplatesTab(project: VideoProject, onApply: (VideoProject) -> Un
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = {
                         onApply(applyTemplateToProject(project, template))
-                        report = "طُبّق «${template.name}» على هذا المشروع"
-                    }) { Text("طبّق") }
+                        report = tr("طُبّق «${template.name}» على هذا المشروع", "Applied \"${template.name}\" to this project")
+                    }) { Text(tr("طبّق", "Apply")) }
                     TextButton(onClick = {
                         templates = deleteTemplate(templates, template.id)
                         storeTemplates(context, templates)
-                        report = "حُذف «${template.name}»"
-                    }) { Text("حذف") }
+                        report = tr("حُذف «${template.name}»", "Deleted \"${template.name}\"")
+                    }) { Text(tr("حذف", "Delete")) }
                 }
             }
         }
     }
     TextButton(onClick = { showImport = !showImport }) {
-        Text(if (showImport) "إخفاء الاستيراد" else "استورد حزمة قوالب من نص")
+        Text(if (showImport) tr("إخفاء الاستيراد", "Hide the import") else tr("استورد حزمة قوالب من نص", "Import a template bundle from text"))
     }
     if (showImport) {
         OutlinedTextField(
             value = importText,
             onValueChange = { importText = it },
-            label = { Text("الصق حزمة القوالب هنا") },
+            label = { Text(tr("الصق حزمة القوالب هنا", "Paste the template bundle here")) },
             modifier = Modifier.fillMaxWidth())
         TextButton(onClick = {
             val imported = readTemplatePack(importText)
             if (imported.isEmpty()) {
-                report = "لا قوالب صالحة في هذا النص"
+                report = tr("لا قوالب صالحة في هذا النص", "No valid templates in this text")
             } else {
                 var merged = templates
                 imported.forEach { merged = upsertTemplate(merged, it) }
@@ -465,9 +467,9 @@ private fun ProTemplatesTab(project: VideoProject, onApply: (VideoProject) -> Un
                 storeTemplates(context, merged)
                 importText = ""
                 showImport = false
-                report = "استُوردت ${imported.size} قالبًا"
+                report = tr("استُوردت ${imported.size} قالبًا", "Imported ${imported.size} templates")
             }
-        }) { Text("استورد") }
+        }) { Text(tr("استورد", "Import")) }
     }
     Card(
         Modifier.fillMaxWidth(),
@@ -476,7 +478,7 @@ private fun ProTemplatesTab(project: VideoProject, onApply: (VideoProject) -> Un
             containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text("تقرير جودة المشروع", fontWeight = FontWeight.Bold)
+            Text(tr("تقرير جودة المشروع", "Project quality report"), fontWeight = FontWeight.Bold)
             Text(buildProjectQualityReport(project),
                 style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = {
@@ -487,21 +489,21 @@ private fun ProTemplatesTab(project: VideoProject, onApply: (VideoProject) -> Un
                         "quality-report",
                         buildProjectQualityReport(project)))
                 }
-                report = "نُسخ تقرير الجودة"
-            }) { Text("انسخ التقرير") }
+                report = tr("نُسخ تقرير الجودة", "Quality report copied")
+            }) { Text(tr("انسخ التقرير", "Copy the report")) }
         }
     }
     if (templates.isNotEmpty()) {
         TextButton(onClick = {
-            val pack = buildTemplatePack(templates, "قوالب ${project.title}")
+            val pack = buildTemplatePack(templates, tr("قوالب ${project.title}", "Templates for ${project.title}"))
             val clipboard = context.getSystemService(
                 Context.CLIPBOARD_SERVICE) as? ClipboardManager
             runCatching {
                 clipboard?.setPrimaryClip(
                     ClipData.newPlainText("templates", pack))
             }
-            report = "نُسخت حزمة القوالب — يمكنك لصقها في أي تطبيق أو ملف"
-        }) { Text("انسخ حزمة القوالب (نص)") }
+            report = tr("نُسخت حزمة القوالب — يمكنك لصقها في أي تطبيق أو ملف", "Template bundle copied - paste it into any app or file")
+        }) { Text(tr("انسخ حزمة القوالب (نص)", "Copy the template bundle (text)")) }
     }
 }
 
@@ -518,19 +520,19 @@ private fun ProVoiceTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
     var alternate by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf("") }
 
-    SubHeader(Icons.Default.RecordVoiceOver, "طيف — اللهجة والشخصيات")
-    Text("تُبنى خطة صوت لكل مشهد من تعليقه، ويُطبَّق الأسلوب على " +
-        "الصوت فقط — لا تُمس الوسائط ولا النصوص.",
+    SubHeader(Icons.Default.RecordVoiceOver, tr("طيف — اللهجة والشخصيات", "Taif - dialect and characters"))
+    Text(tr("تُبنى خطة صوت لكل مشهد من تعليقه، ويُطبَّق الأسلوب على ", "A voice plan is built per scene from its narration, and the style is applied to ") +
+        tr("الصوت فقط — لا تُمس الوسائط ولا النصوص.", "audio only - media and text are untouched."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
-    ChoiceRow("اللهجة",
+    ChoiceRow(tr("اللهجة", "Dialect"),
         taifDialects.map { it.id to it.labelAr }, dialectId) { dialectId = it }
-    ChoiceRow("الشخصية",
+    ChoiceRow(tr("الشخصية", "Character"),
         taifVoiceRoles.map { it.id to it.labelAr }, roleId) { roleId = it }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = alternate,
             onCheckedChange = { alternate = it })
-        Text("أدوار متبادلة بين المشاهد (حلقة بمتحدثين)",
+        Text(tr("أدوار متبادلة بين المشاهد (حلقة بمتحدثين)", "Alternating roles between scenes (two-host episode)"),
             style = MaterialTheme.typography.bodyMedium)
     }
     Card(
@@ -540,7 +542,7 @@ private fun ProVoiceTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
             containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text("معاينة السطر الافتتاحي",
+            Text(tr("معاينة السطر الافتتاحي", "Opening line preview"),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold)
             Text(taifPreviewLine(dialectId, roleId),
@@ -559,10 +561,10 @@ private fun ProVoiceTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
                 style = MaterialTheme.typography.bodySmall)
         }
     }
-    Deep3DButton51("طبّق خطة الأصوات على المشاهد",
+    Deep3DButton51(tr("طبّق خطة الأصوات على المشاهد", "Apply the voice plan to the scenes"),
         Icons.Default.RecordVoiceOver, Modifier.fillMaxWidth()) {
         onApply(applySceneVoiceAssignments(project, plan))
-        report = "طُبّقت الخطة على ${plan.size} مشهدًا"
+        report = tr("طُبّقت الخطة على ${plan.size} مشهدًا", "The plan was applied to ${plan.size} scenes")
     }
     if (report.isNotBlank()) {
         Text(report, style = MaterialTheme.typography.bodySmall,
@@ -575,9 +577,9 @@ private fun ProVoiceTab(project: VideoProject, onApply: (VideoProject) -> Unit) 
 @Composable
 private fun ProAssistantTab(project: VideoProject, onApply: (VideoProject) -> Unit) {
     val issues = remember(project) { analyzeProjectIssues(project) }
-    SubHeader(Icons.Default.AutoAwesome, "المساعد الذكي")
+    SubHeader(Icons.Default.AutoAwesome, tr("المساعد الذكي", "Smart assistant"))
     if (issues.isEmpty()) {
-        Text("لا ملاحظات: كل ما يمكن إصلاحه سليم في هذا المشروع.",
+        Text(tr("لا ملاحظات: كل ما يمكن إصلاحه سليم في هذا المشروع.", "No notes: everything repairable is already healthy in this project."),
             style = MaterialTheme.typography.bodyMedium)
     }
     issues.forEach { issue ->
@@ -596,13 +598,13 @@ private fun ProAssistantTab(project: VideoProject, onApply: (VideoProject) -> Un
                 if (issue.fixId.isNotBlank()) {
                     TextButton(onClick = {
                         onApply(applyAssistantFix(project, issue.fixId))
-                    }) { Text("أصلح الآن") }
+                    }) { Text(tr("أصلح الآن", "Repair now")) }
                 }
             }
         }
     }
     if (oneTapFixIds(issues).isNotEmpty()) {
-        Deep3DButton51("أصلح كل الملاحظات دفعة واحدة",
+        Deep3DButton51(tr("أصلح كل الملاحظات دفعة واحدة", "Repair every note in one tap"),
             Icons.Default.DoneAll, Modifier.fillMaxWidth()) {
             val (fixed, _) = applyAllAssistantFixes(project, issues)
             onApply(fixed)
@@ -638,15 +640,15 @@ private fun ProCacheTab() {
 
     LaunchedEffect(Unit) { refresh() }
 
-    SubHeader(Icons.Default.Storage, "المساحة والكاش")
+    SubHeader(Icons.Default.Storage, tr("المساحة والكاش", "Storage and cache"))
     Text(cacheSummaryAr(usages, buckets),
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Bold)
-    Text("التنظيف لا يمس المشاريع ولا ملفات المصادر أبدًا.",
+    Text(tr("التنظيف لا يمس المشاريع ولا ملفات المصادر أبدًا.", "Cleaning never touches the projects or the source files."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (loading) {
-        Text("جارٍ القياس…", style = MaterialTheme.typography.bodySmall)
+        Text(tr("جارٍ القياس…", "Measuring…"), style = MaterialTheme.typography.bodySmall)
     }
     buckets.forEach { bucket ->
         val usage = usages.firstOrNull { it.bucketId == bucket.id }
@@ -663,7 +665,8 @@ private fun ProCacheTab() {
                     Text(formatBytes(usage?.bytes ?: 0L),
                         style = MaterialTheme.typography.bodySmall)
                 }
-                Text(bucket.noteAr, style = MaterialTheme.typography.bodySmall)
+                Text(localizedLabel(bucket.noteAr, bucket.noteEn),
+                    style = MaterialTheme.typography.bodySmall)
                 if (!isCacheBucketSafeToClear(bucket)) {
                     Text(cacheBucketWarningAr(bucket),
                         style = MaterialTheme.typography.bodySmall,
@@ -671,9 +674,9 @@ private fun ProCacheTab() {
                 } else {
                     TextButton(onClick = {
                         val freed = clearCacheBucket(bucket)
-                        report = "حُرّر ${formatBytes(freed)} من ${bucket.labelAr}"
+                        report = tr("حُرّر ${formatBytes(freed)} من ${bucket.labelAr}", "Freed ${formatBytes(freed)} from ${bucket.labelEn}")
                         refresh()
-                    }) { Text("نظّف الآن") }
+                    }) { Text(tr("نظّف الآن", "Clean now")) }
                 }
             }
         }
@@ -685,7 +688,7 @@ private fun ProCacheTab() {
     TextButton(onClick = {
         val safe = buckets.filter { isCacheBucketSafeToClear(it) }
         val freed = clearCacheBuckets(safe)
-        report = "حُرّر ${formatBytes(freed)} من الكاش الآمن"
+        report = tr("حُرّر ${formatBytes(freed)} من الكاش الآمن", "Freed ${formatBytes(freed)} of safe cache")
         refresh()
-    }) { Text("نظّف كل الكاش الآمن") }
+    }) { Text(tr("نظّف كل الكاش الآمن", "Clean all safe cache")) }
 }

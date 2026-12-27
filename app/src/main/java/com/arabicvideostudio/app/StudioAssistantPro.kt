@@ -51,9 +51,10 @@ fun analyzeProjectIssues(
             fixId = "",
             severity = ISSUE_SEVERITY_HIGH,
             count = 1,
-            titleAr = "المشروع بلا مشاهد",
+            titleAr = tr("المشروع بلا مشاهد", "The project has no scenes"),
             titleEn = "The project has no scenes",
-            detailAr = "أضف مشاهد أو طبّق وصفة توليد قبل الإنتاج")
+            detailAr = tr("أضف مشاهد أو طبّق وصفة توليد قبل الإنتاج",
+                "Add scenes or apply a generation recipe before producing"))
         return issues
     }
 
@@ -64,9 +65,12 @@ fun analyzeProjectIssues(
             fixId = AssistantFixes.FILL_PROMPTS,
             severity = ISSUE_SEVERITY_HIGH,
             count = missingPrompts,
-            titleAr = "$missingPrompts مشاهد بلا برومبت فيديو",
+            titleAr = tr("$missingPrompts مشاهد بلا برومبت فيديو",
+                "$missingPrompts scenes without a video prompt"),
             titleEn = "$missingPrompts scenes without a video prompt",
-            detailAr = "الإصلاح يبني برومبتًا من عنوان المشهد وقفل الأسلوب")
+            detailAr = tr(
+                "الإصلاح يبني برومبتًا من عنوان المشهد وقفل الأسلوب",
+                "The repair builds a prompt from the scene title and the style lock"))
     }
 
     val withoutMedia = scenes.count {
@@ -78,9 +82,12 @@ fun analyzeProjectIssues(
             fixId = "",
             severity = ISSUE_SEVERITY_MEDIUM,
             count = withoutMedia,
-            titleAr = "$withoutMedia مشاهد بلا وسائط",
+            titleAr = tr("$withoutMedia مشاهد بلا وسائط",
+                "$withoutMedia scenes have no media"),
             titleEn = "$withoutMedia scenes without media",
-            detailAr = "ولّد المقاطع من البرومبتات أو استوردها من الاستيراد الذكي")
+            detailAr = tr(
+                "ولّد المقاطع من البرومبتات أو استوردها من الاستيراد الذكي",
+                "Generate the clips from the prompts or import them from smart import"))
     }
 
     val cues = runCatching { parseSrt(project.subtitlesSrt).first }
@@ -92,7 +99,8 @@ fun analyzeProjectIssues(
             fixId = AssistantFixes.FIX_SUBTITLES,
             severity = ISSUE_SEVERITY_MEDIUM,
             count = audit.issues.size,
-            titleAr = "${audit.issues.size} ملاحظة في الترجمة",
+            titleAr = tr("${audit.issues.size} ملاحظة في الترجمة",
+                "${audit.issues.size} caption issues"),
             titleEn = "${audit.issues.size} caption problems",
             detailAr = audit.issues.first().messageAr
         )
@@ -103,9 +111,11 @@ fun analyzeProjectIssues(
             fixId = AssistantFixes.FIX_SUBTITLES,
             severity = ISSUE_SEVERITY_MEDIUM,
             count = 1,
-            titleAr = "تعليق موجود بلا ترجمة",
+            titleAr = tr("تعليق موجود بلا ترجمة",
+                "Narration exists without captions"),
             titleEn = "Narration exists but no captions",
-            detailAr = "الإصلاح يبني ترجمة موقوتة من نص التعليق")
+            detailAr = tr("الإصلاح يبني ترجمة موقوتة من نص التعليق",
+                "The repair builds timed captions from the narration text"))
     }
 
     if (!project.ducking && project.musicVolume > 0f) {
@@ -114,9 +124,11 @@ fun analyzeProjectIssues(
             fixId = AssistantFixes.ENABLE_DUCKING,
             severity = ISSUE_SEVERITY_LOW,
             count = 1,
-            titleAr = "الموسيقى بلا خفض تلقائي عند الكلام",
+            titleAr = tr("الموسيقى بلا خفض تلقائي عند الكلام",
+                "Music without automatic ducking under speech"),
             titleEn = "Music is not ducked under speech",
-            detailAr = "التفعيل يجعل الموسيقى تنخفض أثناء الراوي فقط")
+            detailAr = tr("التفعيل يجعل الموسيقى تنخفض أثناء الراوي فقط",
+                "Enabling it drops the music only while the narrator speaks"))
     }
 
     if (project.renderMode != "fast") {
@@ -125,9 +137,11 @@ fun analyzeProjectIssues(
             fixId = AssistantFixes.FAST_EXPORT,
             severity = ISSUE_SEVERITY_LOW,
             count = 1,
-            titleAr = "وضع الإنتاج الحالي أبطأ من اللازم",
+            titleAr = tr("وضع الإنتاج الحالي أبطأ من اللازم",
+                "The current production mode is slower than needed"),
             titleEn = "Render mode is slower than needed",
-            detailAr = "التحويل إلى الوضع السريع 720p يقلل وقت التصدير")
+            detailAr = tr("التحويل إلى الوضع السريع 720p يقلل وقت التصدير",
+                "Switching to the fast 720p mode cuts the export time"))
     }
 
     val silents = scenes.count { it.voiceText.isBlank() }
@@ -137,9 +151,11 @@ fun analyzeProjectIssues(
             fixId = AssistantFixes.ADD_MISSING_SCENE_TEXT,
             severity = ISSUE_SEVERITY_LOW,
             count = silents,
-            titleAr = "$silents مشاهد بلا نص تعليق",
+            titleAr = tr("$silents مشاهد بلا نص تعليق",
+                "$silents scenes have no narration text"),
             titleEn = "$silents scenes without narration text",
-            detailAr = "الإصلاح يكتب سطر تعليق مبدئيًا يمكنك تعديله")
+            detailAr = tr("الإصلاح يكتب سطر تعليق مبدئيًا يمكنك تعديله",
+                "The repair writes a starter narration line you can edit"))
     }
 
     val shortest = scenes.minOfOrNull { it.duration } ?: 0
@@ -149,9 +165,11 @@ fun analyzeProjectIssues(
             fixId = AssistantFixes.BALANCE_SCENE_DURATIONS,
             severity = ISSUE_SEVERITY_LOW,
             count = scenes.count { it.duration < 2 },
-            titleAr = "مشاهد أقصر من ثانيتين",
+            titleAr = tr("مشاهد أقصر من ثانيتين",
+                "Scenes shorter than two seconds"),
             titleEn = "Scenes shorter than 2 seconds",
-            detailAr = "الرفع إلى ثانيتين يمنع وميض المشهد في التصدير")
+            detailAr = tr("الرفع إلى ثانيتين يمنع وميض المشهد في التصدير",
+                "Raising them to two seconds prevents a flashing scene in export"))
     }
 
     return issues.sortedByDescending { it.severity }
@@ -240,17 +258,24 @@ fun assistantIssuesReply(
     issues: List<AssistantIssue>
 ): String {
     if (issues.isEmpty()) {
-        return "فحصت مشروع «$projectTitle»: لا ملاحظات. " +
-            "المشاهد والبرومبتات والترجمة والصوت جاهزة للإنتاج."
+        return tr("فحصت مشروع «$projectTitle»: لا ملاحظات. " +
+            "المشاهد والبرومبتات والترجمة والصوت جاهزة للإنتاج.",
+            "I checked \"$projectTitle\": no issues. Scenes, prompts, " +
+                "captions and audio are ready to produce.")
     }
-    val builder = StringBuilder("فحصت مشروع «$projectTitle» ووجدت " +
-        "${issues.size} ملاحظة:\n")
+    val builder = StringBuilder(
+        tr("فحصت مشروع «$projectTitle» ووجدت " +
+            "${issues.size} ملاحظة:\n",
+            "I checked \"$projectTitle\" and found " +
+                "${issues.size} issues:\n"))
     issues.take(5).forEach { issue ->
         builder.appendLine("• ${issue.titleAr} — ${issue.detailAr}")
     }
     val auto = issues.count { it.fixId.isNotBlank() }
     if (auto > 0) {
-        builder.append("يمكنني إصلاح $auto منها بنقرة واحدة من اللوحة.")
+        builder.append(tr(
+            "يمكنني إصلاح $auto منها بنقرة واحدة من اللوحة.",
+            "I can repair $auto of them in one tap from the panel."))
     }
     return builder.toString()
 }
