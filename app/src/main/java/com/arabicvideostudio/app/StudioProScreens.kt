@@ -71,13 +71,24 @@ import kotlin.math.roundToInt
 
 /** Tab labels for the professional studio dialog. */
 val proToolTabs: List<String> = listOf(
-    "الصوت", "الترجمة", "القوالب", "الأصوات", "المساعد", "المساحة")
+    "الصوت", "الترجمة", "سينمائي", "القوالب", "الأصوات", "المساعد",
+    "المساحة", "الطابور")
 
 @Composable
 fun StudioProToolsDialog(
     project: VideoProject,
     onApply: (VideoProject) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onAudioExport: () -> Unit = {},
+    onBundleExport: () -> Unit = {},
+    onBundleImport: () -> Unit = {},
+    queue: ExportQueue = ExportQueue(),
+    queueStatus: String = "",
+    onQueueAdd: () -> Unit = {},
+    onQueueNext: () -> Unit = {},
+    onQueueRetry: () -> Unit = {},
+    onQueueClearFinished: () -> Unit = {},
+    onQueueRemove: (String) -> Unit = {}
 ) {
     var tab by remember { mutableStateOf(0) }
     Dialog(
@@ -116,12 +127,23 @@ fun StudioProToolsDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     when (tab) {
-                        0 -> ProAudioTab(project, onApply)
+                        0 -> Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ProAudioTab(project, onApply)
+                            ProSfxAndLoudness(project, onApply,
+                                onAudioExport)
+                        }
                         1 -> ProCaptionTab(project, onApply)
-                        2 -> ProTemplatesTab(project, onApply)
-                        3 -> ProVoiceTab(project, onApply)
-                        4 -> ProAssistantTab(project, onApply)
-                        else -> ProCacheTab()
+                        2 -> ProCinemaTab(project, onApply,
+                            onBundleExport, onBundleImport)
+                        3 -> ProTemplatesTab(project, onApply)
+                        4 -> ProVoiceTab(project, onApply)
+                        5 -> ProAssistantTab(project, onApply)
+                        6 -> ProCacheTab()
+                        else -> ProQueueTab(queue, queueStatus,
+                            onQueueAdd, onQueueNext, onQueueRetry,
+                            onQueueClearFinished, onQueueRemove)
                     }
                 }
             }
