@@ -367,7 +367,20 @@ data class VideoProject(
     val genCostCurrency: String = "USD",
     val genPlatformCostsJson: String = "",
     // 3.9 generation recipe kind (empty = none; old saves keep loading)
-    val recipeKind: String = ""
+    val recipeKind: String = "",
+    // 5.0 cinematic stage: intro/outro slates, colour grade, procedural SFX,
+    // automatic loudness balancing. All defaulted so old saves load as-is.
+    val introCardEnabled: Boolean = false,
+    val introCardSeconds: Float = 2f,
+    val outroCardEnabled: Boolean = false,
+    val outroCardSeconds: Float = 3f,
+    val outroCtaText: String = "",
+    val brandText: String = "",
+    val colorGrade: String = "none",
+    val sfxStyle: String = "none",
+    val sfxVolumePercent: Int = 55,
+    val autoLoudness: Boolean = false,
+    val loudnessTargetLufs: Float = -14f
 )
 
 fun serializeProjects(projects: List<VideoProject>): String {
@@ -482,7 +495,18 @@ fun serializeProjects(projects: List<VideoProject>): String {
             .put("genCostPerAttempt", p.genCostPerAttempt)
             .put("genCostCurrency", p.genCostCurrency)
             .put("genPlatformCostsJson", p.genPlatformCostsJson)
-            .put("recipeKind", p.recipeKind))
+            .put("recipeKind", p.recipeKind)
+            .put("introCardEnabled", p.introCardEnabled)
+            .put("introCardSeconds", p.introCardSeconds.toDouble())
+            .put("outroCardEnabled", p.outroCardEnabled)
+            .put("outroCardSeconds", p.outroCardSeconds.toDouble())
+            .put("outroCtaText", p.outroCtaText)
+            .put("brandText", p.brandText)
+            .put("colorGrade", p.colorGrade)
+            .put("sfxStyle", p.sfxStyle)
+            .put("sfxVolumePercent", p.sfxVolumePercent)
+            .put("autoLoudness", p.autoLoudness)
+            .put("loudnessTargetLufs", p.loudnessTargetLufs.toDouble()))
     }
     return arr.toString()
 }
@@ -641,7 +665,22 @@ fun parseProjects(json: String?): List<VideoProject> {
             genCostCurrency = o.optString("genCostCurrency", "USD")
                 .ifBlank { "USD" },
             genPlatformCostsJson = o.optString("genPlatformCostsJson"),
-            recipeKind = o.optString("recipeKind")
+            recipeKind = o.optString("recipeKind"),
+            introCardEnabled = o.optBoolean("introCardEnabled", false),
+            introCardSeconds = o.optDouble("introCardSeconds", 2.0)
+                .toFloat().coerceIn(1f, 8f),
+            outroCardEnabled = o.optBoolean("outroCardEnabled", false),
+            outroCardSeconds = o.optDouble("outroCardSeconds", 3.0)
+                .toFloat().coerceIn(1f, 10f),
+            outroCtaText = o.optString("outroCtaText", ""),
+            brandText = o.optString("brandText", ""),
+            colorGrade = o.optString("colorGrade", "none"),
+            sfxStyle = o.optString("sfxStyle", "none"),
+            sfxVolumePercent = o.optInt("sfxVolumePercent", 55)
+                .coerceIn(0, 100),
+            autoLoudness = o.optBoolean("autoLoudness", false),
+            loudnessTargetLufs = o.optDouble("loudnessTargetLufs", -14.0)
+                .toFloat().coerceIn(-23f, -9f)
         )
     }
 }
