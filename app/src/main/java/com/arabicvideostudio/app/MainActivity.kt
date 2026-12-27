@@ -122,6 +122,8 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Merge
+import androidx.compose.material.icons.filled.Redo
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -2694,6 +2696,42 @@ fun StudioApp() {
         saveHandler.postDelayed(saveRunnable, 1200)
     }
 
+    // Real undo/redo for editor edits (StudioEditHistory). Records are
+    // coalesced, so typing in a text field or dragging a slider becomes one
+    // step instead of one step per frame.
+    val editHistory = remember { EditHistory<VideoProject>(capacity = 60) }
+    var historyProjectId by remember { mutableStateOf<String?>(null) }
+    var historyTick by remember { mutableStateOf(0) }
+    var showProTools by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedId) {
+        val current = projects.firstOrNull { it.id == selectedId }
+        if (current != null) {
+            editHistory.reset(current)
+            historyProjectId = current.id
+        } else {
+            editHistory.clear()
+            historyProjectId = null
+        }
+        historyTick++
+    }
+    fun applyProjectEdit(changed: VideoProject) {
+        persist(projects.map {
+            if (it.id == changed.id)
+                changed.copy(updatedAt = System.currentTimeMillis()) else it
+        })
+        historyTick++
+    }
+    fun undoEdit() {
+        val target = editHistory.undo() ?: return
+        applyProjectEdit(target)
+        notice = "تراجع — " + editHistory.currentLabel
+    }
+    fun redoEdit() {
+        val target = editHistory.redo() ?: return
+        applyProjectEdit(target)
+        notice = "إعادة — " + editHistory.currentLabel
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -2833,6 +2871,25 @@ fun StudioApp() {
                                 else Icons.Default.DarkMode,
                                 contentDescription = if (useDark)
                                     "الوضع الفاتح" else "الوضع الداكن")
+                        }
+                        if (selected != null) {
+                            // Real undo/redo of editor edits.
+                            val ready = historyTick
+                            IconButton(onClick = { undoEdit() },
+                                enabled = ready >= 0 && editHistory.canUndo) {
+                                Icon(Icons.Default.Undo,
+                                    contentDescription = undoLabel(editHistory))
+                            }
+                            IconButton(onClick = { redoEdit() },
+                                enabled = ready >= 0 && editHistory.canRedo) {
+                                Icon(Icons.Default.Redo,
+                                    contentDescription = redoLabel(editHistory))
+                            }
+                            IconButton(onClick = { showProTools = true }) {
+                                Icon(Icons.Default.Tune,
+                                    contentDescription = tr("الاستوديو الاحترافي",
+                                        "Professional studio"))
+                            }
                         }
                         if (selected != null) IconButton(onClick = {
                             exportLauncher.safeLaunch("${selected.title.replace(" ", "_")}.json")
@@ -2977,10 +3034,15 @@ fun StudioApp() {
                     onNavigate = { section = it },
                     modifier = Modifier.padding(padding),
                     onChange = { changed ->
-                        persist(projects.map {
-                            if (it.id == changed.id)
-                                changed.copy(updatedAt = System.currentTimeMillis()) else it
-                        })
+                        val previous = projects.firstOrNull { it.id == changed.id }
+                        if (previous != null && previous != changed) {
+                            if (historyProjectId != changed.id) {
+                                editHistory.reset(previous)
+                                historyProjectId = changed.id
+                            }
+                            editHistory.recordCoalesced("تعديل", changed)
+                        }
+                        applyProjectEdit(changed)
                     },
                     onBackHome = { selectedId = null },
                     onAssistant = { selectedId = null
@@ -3046,6 +3108,21 @@ fun StudioApp() {
                 runCatching { CrashRecovery.crashFile(context).delete() }
                 crashInfo = "" },
                 modifier = Modifier.heightIn(min = 48.dp)) { Text("حسنًا") } })
+        if (showProTools && selected != null) {
+            val current = selected!!
+            StudioProToolsDialog(
+                project = current,
+                onApply = { changed ->
+                    if (historyProjectId != changed.id) {
+                        editHistory.reset(changed)
+                        historyProjectId = changed.id
+                    } else {
+                        editHistory.recordCoalesced("أدوات احترافية", changed)
+                    }
+                    applyProjectEdit(changed)
+                },
+                onClose = { showProTools = false })
+        }
         if (showSettings) SettingsControlCenter(ux, appSettings, useDark,
             themeMode,
             onSettingsChange = { appSettings = it; ux.appSettings = it },

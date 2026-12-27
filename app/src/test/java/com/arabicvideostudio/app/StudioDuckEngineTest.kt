@@ -80,12 +80,13 @@ class StudioDuckEngineTest {
 
     @Test
     fun gainInterpolationIsSmoothAndSafe() {
-        val plan = DuckPlan(hopMs = 20, gains = floatArrayOf(1f, 0.5f),
-            speechMs = 0, deepestDb = -6f)
+        val plan = DuckPlan(hopMs = 20,
+            gains = floatArrayOf(1f, 0.5f, 0.2f), speechMs = 0, deepestDb = -6f)
         assertEquals(1f, plan.gainAtMs(0), 0.0001f)
         assertEquals(0.75f, plan.gainAtMs(30), 0.0001f)
         assertEquals(0.5f, plan.gainAtMs(20), 0.0001f)
-        assertEquals(0.5f, plan.gainAtMs(100_000), 0.0001f)
+        // Past the last frame the map holds its final value (no extrapolation).
+        assertEquals(0.2f, plan.gainAtMs(100_000), 0.0001f)
         assertEquals(1f, plan.gainAtMs(-50), 0.0001f)
         assertEquals(40, plan.durationMs)
         val blank = DuckPlan(20, FloatArray(0), 0, 0f)
