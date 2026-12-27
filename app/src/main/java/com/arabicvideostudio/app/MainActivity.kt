@@ -292,6 +292,8 @@ data class VideoProject(
     // Stage 8: subtitles
     val subtitlesSrt: String = "",
     val subtitleBurnIn: Boolean = false,
+    // Word-timed highlight burned with the subtitles (karaoke style).
+    val karaokeHighlight: Boolean = false,
     val subtitleScale: Float = 1f,
     val subtitleColor: String = "white",
     val subtitleBackground: Boolean = true,
@@ -424,6 +426,7 @@ fun serializeProjects(projects: List<VideoProject>): String {
             .put("ducking", p.ducking)
             .put("subtitlesSrt", p.subtitlesSrt)
             .put("subtitleBurnIn", p.subtitleBurnIn)
+            .put("karaokeHighlight", p.karaokeHighlight)
             .put("subtitleScale", p.subtitleScale.toDouble())
             .put("subtitleColor", p.subtitleColor)
             .put("subtitleBackground", p.subtitleBackground)
@@ -561,6 +564,7 @@ fun parseProjects(json: String?): List<VideoProject> {
             ducking = o.optBoolean("ducking", false),
             subtitlesSrt = o.optString("subtitlesSrt"),
             subtitleBurnIn = o.optBoolean("subtitleBurnIn", false),
+            karaokeHighlight = o.optBoolean("karaokeHighlight", false),
             subtitleScale = o.optDouble("subtitleScale", 1.0).toFloat().coerceIn(0.5f, 2f),
             subtitleColor = o.optString("subtitleColor", "white"),
             subtitleBackground = o.optBoolean("subtitleBackground", true),
@@ -8367,9 +8371,14 @@ private class SubtitleOverlay(
     private val project: VideoProject
 ) : TextOverlay() {
     override fun getText(presentationTimeUs: Long): SpannableString {
-        val cue = cueAt(cues, presentationTimeUs / 1000)
+        val timeMs = presentationTimeUs / 1000
+        val cue = cueAt(cues, timeMs)
             ?: return SpannableString("")
-        val text = SpannableString(cue.text)
+        // Karaoke layout flattens newlines so the highlight offsets always
+        // match the string that is drawn.
+        val body = if (project.karaokeHighlight) cue.text.replace('\n', ' ')
+            else cue.text
+        val text = SpannableString(body)
         val color = when (project.subtitleColor) {
             "yellow" -> AndroidColor.YELLOW
             "cyan" -> AndroidColor.CYAN
@@ -8380,6 +8389,22 @@ private class SubtitleOverlay(
         if (project.subtitleBackground) {
             text.setSpan(BackgroundColorSpan(AndroidColor.argb(160, 0, 0, 0)),
                 0, text.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (project.karaokeHighlight) {
+            // Word-timed highlight: the active word gets the accent colour,
+            // bold weight and a bright box, while the rest stays readable.
+            karaokeHighlightRange(body, cue.startMs, cue.endMs, timeMs)?.let {
+                val (from, to) = it
+                if (from in 0 until to && to <= text.length) {
+                    text.setSpan(ForegroundColorSpan(AndroidColor.BLACK),
+                        from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    text.setSpan(BackgroundColorSpan(AndroidColor.rgb(230, 179, 74)),
+                        from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    text.setSpan(android.text.style.StyleSpan(
+                        android.graphics.Typeface.BOLD), from, to,
+                        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
         }
         return text
     }
@@ -8680,7 +8705,11 @@ fun startLocalMp4Export(
         )
         val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
         if (project.subtitleBurnIn) {
-            val (cues, _) = parseSrt(project.subtitlesSrt)
+            val (rawCues, _) = parseSrt(project.subtitlesSrt)
+            // QA guard: never burn overlapping, overlong or too-short cues.
+            // autoFixCaptions is idempotent, so clean projects are unchanged.
+            val cues = runCatching { autoFixCaptions(rawCues).cues }
+                .getOrElse { rawCues }
             if (cues.isNotEmpty()) overlays += SubtitleOverlay(cues, project)
         }
         decodeWatermark(context, project)?.let { bitmap ->

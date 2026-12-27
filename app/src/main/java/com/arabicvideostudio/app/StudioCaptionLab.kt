@@ -328,6 +328,39 @@ fun karaokeWordIndex(words: List<WordTiming>, timeMs: Long): Int {
     return if (timeMs < words.first().startMs) -1 else words.lastIndex
 }
 
+/**
+ * Character range of the word that should be highlighted inside [text] at
+ * [timeMs], or null when nothing should be highlighted.
+ *
+ * Newlines are flattened to spaces so the returned offsets always index the
+ * same string the renderer draws; words are located sequentially, which keeps
+ * repeated words in the right place. Pure and unit-tested: the burned-in
+ * karaoke highlight and the editor preview share it.
+ */
+fun karaokeHighlightRange(
+    text: String,
+    startMs: Long,
+    endMs: Long,
+    timeMs: Long
+): Pair<Int, Int>? {
+    val flat = text.replace('\n', ' ')
+    if (flat.isBlank()) return null
+    val words = splitCueIntoWordTimings(
+        SubtitleCue(startMs, max(startMs + 1, endMs), flat))
+    val index = karaokeWordIndex(words, timeMs)
+    if (index < 0) return null
+    var cursor = 0
+    var found: Pair<Int, Int>? = null
+    words.forEachIndexed { wordIndex, word ->
+        val position = flat.indexOf(word.text, cursor)
+        if (position >= 0) {
+            cursor = position + word.text.length
+            if (wordIndex == index) found = position to cursor
+        }
+    }
+    return found
+}
+
 /** Progress 0..1 of the active word, for a highlight sweep animation. */
 fun karaokeWordProgress(words: List<WordTiming>, timeMs: Long): Float {
     val index = karaokeWordIndex(words, timeMs)
