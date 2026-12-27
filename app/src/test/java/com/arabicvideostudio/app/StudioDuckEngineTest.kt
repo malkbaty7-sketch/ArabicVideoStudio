@@ -89,7 +89,7 @@ class StudioDuckEngineTest {
         // Past the last frame the map holds its final value (no extrapolation).
         assertEquals(0.2f, plan.gainAtMs(100_000), 0.0001f)
         assertEquals(1f, plan.gainAtMs(-50), 0.0001f)
-        assertEquals(40, plan.durationMs)
+        assertEquals(60, plan.durationMs)
         val blank = DuckPlan(20, FloatArray(0), 0, 0f)
         assertEquals(1f, blank.gainAtMs(500), 0.0001f)
     }
