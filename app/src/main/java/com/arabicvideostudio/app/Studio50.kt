@@ -539,8 +539,8 @@ fun serializeChat(messages: List<ChatMessage>): String {
 fun parseChat(json: String?): List<ChatMessage> = try {
     if (json.isNullOrBlank()) emptyList() else {
         val arr = JSONArray(json)
-        (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val chipsArr = o.optJSONArray("c") ?: JSONArray()
             ChatMessage(
                 id = o.optString("id", UUID.randomUUID().toString()),
@@ -554,19 +554,13 @@ fun parseChat(json: String?): List<ChatMessage> = try {
 
 // --- 3D prominent design primitives ------------------------------------------
 
-/** Layered raised card: deep shadow, gradient face, bright top bevel. */
+/** Layered 3D Liquid Glass card: deep soft shadow, frosted sheen, bevel rim. */
 @Composable
 fun RaisedCard(modifier: Modifier = Modifier,
                content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
-    Box(modifier.shadow(14.dp, shape, clip = false)
-        .clip(shape)
-        .background(Brush.verticalGradient(listOf(
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.surface)))
-        .border(1.dp, Brush.verticalGradient(listOf(
-            Color.White.copy(alpha = 0.35f),
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))), shape)
+    val shape = RoundedCornerShape(26.dp)
+    Box(modifier
+        .glassPanel(shape = shape, highlighted = false)
         .padding(16.dp)) { content() }
 }
 
@@ -584,16 +578,20 @@ fun RaisedButton(label: String, icon: ImageVector,
     else Brush.verticalGradient(listOf(
         MaterialTheme.colorScheme.surfaceVariant,
         MaterialTheme.colorScheme.surface))
-    val fg = if (primary) StudioCharcoal
+    val fg = if (primary) StudioPalette.tokens.onGradient
         else MaterialTheme.colorScheme.onSurface
+    val shadowTint = StudioPalette.tokens.accentDeep.copy(alpha = 0.28f)
     Box(modifier
-        .shadow(if (pressed) 3.dp else 12.dp, shape, clip = false)
+        .shadow(if (pressed) 3.dp else 14.dp, shape, clip = false,
+            ambientColor = shadowTint, spotColor = shadowTint)
         .graphicsLayer {
             translationY = if (pressed) 4f else 0f
             scaleX = if (pressed) 0.98f else 1f
             scaleY = if (pressed) 0.98f else 1f }
         .clip(shape).background(face)
-        .border(1.dp, Color.White.copy(alpha = 0.4f), shape)
+        .border(1.2.dp, Brush.verticalGradient(listOf(
+            Color.White.copy(alpha = 0.78f),
+            Color.Black.copy(alpha = 0.12f))), shape)
         .clickable(interactionSource = interaction, indication = null,
             onClick = onClick)
         .heightIn(min = 56.dp)
