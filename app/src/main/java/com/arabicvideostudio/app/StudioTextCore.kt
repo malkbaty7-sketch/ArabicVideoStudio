@@ -1,6 +1,7 @@
 package com.arabicvideostudio.app
 
 import java.util.Locale
+import kotlin.math.max
 
 // ---------------------------------------------------------------------------
 // StudioTextCore - the text/time core extracted from MainActivity.kt as the
