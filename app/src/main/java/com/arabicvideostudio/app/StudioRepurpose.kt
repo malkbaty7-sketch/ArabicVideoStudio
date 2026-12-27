@@ -48,19 +48,21 @@ fun buildRepurposedProject(
     var next = project
 
     if (next.platform != targetPlatform) {
-        changes += "المنصة: ${project.platform} ← $targetPlatform"
+        changes += tr("المنصة: ${project.platform} ← $targetPlatform",
+            "Platform: ${project.platform} → $targetPlatform")
         next = next.copy(platform = targetPlatform)
     }
     if (next.resolution != targetResolution) {
         val (w, h) = outputSizeFor(targetPlatform, targetResolution)
-        changes += "الدقة: ${w}×$h"
+        changes += tr("الدقة: ${w}×$h", "Resolution: ${w}×$h")
         next = next.copy(resolution = targetResolution)
     }
     // Portrait edits keep the whole frame; landscape crops the sides.
     val wantedLayout = if (portrait) "fit" else "crop"
     if (next.frameLayout != wantedLayout) {
-        changes += if (portrait) "تأطير: احتواء كامل للصورة في 9:16"
-        else "تأطير: قصّ لملء 16:9"
+        changes += if (portrait) tr("تأطير: احتواء كامل للصورة في 9:16",
+            "Framing: the whole frame is fitted into 9:16")
+        else tr("تأطير: قصّ لملء 16:9", "Framing: cropped to fill 16:9")
         next = next.copy(frameLayout = wantedLayout)
     }
 
@@ -77,8 +79,11 @@ fun buildRepurposedProject(
                         captionCharCount(line)
                     } ?: 0
                 } ?: 0
-                changes += "الترجمة: أُعيد لفّها لأسطر ≤ ${rules.maxCharsPerLine} " +
-                    "حرفًا (أطول سطر الآن $longest)"
+                changes += tr(
+                    "الترجمة: أُعيد لفّها لأسطر ≤ ${rules.maxCharsPerLine} " +
+                        "حرفًا (أطول سطر الآن $longest)",
+                    "Captions: re-wrapped to ≤ ${rules.maxCharsPerLine} " +
+                        "characters (longest line now $longest)")
                 next = next.copy(subtitlesSrt = rebuilt)
             }
         }
@@ -88,12 +93,16 @@ fun buildRepurposedProject(
     if (portrait) {
         val wantedScale = max(project.subtitleScale, 1.15f).coerceAtMost(1.8f)
         if (wantedScale != next.subtitleScale) {
-            changes += "حجم الترجمة: ${(wantedScale * 100).roundToInt()}٪"
+            changes += tr(
+                "حجم الترجمة: ${(wantedScale * 100).roundToInt()}٪",
+                "Caption size: ${(wantedScale * 100).roundToInt()}%")
             next = next.copy(subtitleScale = wantedScale)
         }
         if (next.subtitlePosition == "bottom" &&
             subtitleAnchorUnsafe(targetPlatform, "bottom")) {
-            changes += "موضع الترجمة: من الأسفل إلى الوسط (منطقة أزرار التطبيقات)"
+            changes += tr(
+                "موضع الترجمة: من الأسفل إلى الوسط (منطقة أزرار التطبيقات)",
+                "Caption position: bottom → center (app button area)")
             next = next.copy(subtitlePosition = "center")
         }
     }
@@ -103,15 +112,19 @@ fun buildRepurposedProject(
         it.duration < PORTRAIT_MIN_SCENE_SEC
     }
     if (portrait && shortScenes > 0) {
-        changes += "تنبيه: $shortScenes مشهدًا أقصر من " +
-            "$PORTRAIT_MIN_SCENE_SEC ثوانٍ — قد يمرّ سريعًا في الشورتس"
+        changes += tr("تنبيه: $shortScenes مشهدًا أقصر من " +
+            "$PORTRAIT_MIN_SCENE_SEC ثوانٍ — قد يمرّ سريعًا في الشورتس",
+            "Warning: $shortScenes scenes are shorter than " +
+                "$PORTRAIT_MIN_SCENE_SEC s - they may pass too fast in Shorts")
     }
     return next to changes
 }
 
 /** One-line confirmation for the snackbar, or a warning when nothing changed. */
 fun repurposeSummaryAr(changes: List<String>): String =
-    if (changes.isEmpty()) "لا تغيير: المشروع مهيأ لهذه المنصة أصلًا"
+    if (changes.isEmpty()) tr(
+        "لا تغيير: المشروع مهيأ لهذه المنصة أصلًا",
+        "No change: the project already matches this platform")
     else changes.joinToString(" • ")
 
 /** True when a project can be repurposed (has media to reuse). */
@@ -169,7 +182,8 @@ fun splitProjectAt(project: VideoProject, playheadMs: Long): Pair<VideoProject, 
     val scenes = project.scenes.toMutableList()
     scenes[index] = split.first
     scenes.add(index + 1, split.second)
-    val label = "قُسّم «${scene.title}» عند ${formatDuration(split.atSec)}"
+    val label = tr("قُسّم «${scene.title}» عند ${formatDuration(split.atSec)}",
+        "\"${scene.title}\" split at ${formatDuration(split.atSec)}")
     return project.copy(scenes = scenes) to label
 }
 

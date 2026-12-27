@@ -70,9 +70,14 @@ import kotlin.math.roundToInt
 // ---------------------------------------------------------------------------
 
 /** Tab labels for the professional studio dialog. */
-val proToolTabs: List<String> = listOf(
-    "الصوت", "الترجمة", "سينمائي", "القوالب", "الأصوات", "المساعد",
-    "المساحة", "الطابور", "الفحص")
+/** Tab titles, resolved in the current UI language on every read. */
+val proToolTabs: List<String>
+    get() = listOf(
+        tr("الصوت", "Audio"), tr("الترجمة", "Captions"),
+        tr("سينمائي", "Cinema"), tr("القوالب", "Templates"),
+        tr("الأصوات", "Voices"), tr("المساعد", "Assistant"),
+        tr("المساحة", "Storage"), tr("الطابور", "Queue"),
+        tr("الفحص", "Health"))
 
 @Composable
 fun StudioProToolsDialog(

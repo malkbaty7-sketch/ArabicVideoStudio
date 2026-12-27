@@ -54,22 +54,22 @@ fun projectSelfChecks(
 
     out += SelfCheckResult(
         id = "scenes",
-        titleAr = "مشاهد المشروع",
+        titleAr = tr("مشاهد المشروع", "Project scenes"),
         ok = project.scenes.isNotEmpty(),
         detailAr = if (project.scenes.isEmpty())
-            "لا مشاهد — لا يمكن التصدير"
-        else "${project.scenes.size} مشهدًا، إجمالي " +
+            tr("لا مشاهد — لا يمكن التصدير", "No scenes - nothing can be exported")
+        else tr("${project.scenes.size} مشهدًا، إجمالي ", "${project.scenes.size} scenes, total ") +
             "${formatDuration(project.scenes.sumOf { it.duration })}",
-        fixHintAr = if (project.scenes.isEmpty()) "أضف مشهدًا أو طبّق قالبًا" else ""
+        fixHintAr = if (project.scenes.isEmpty()) tr("أضف مشهدًا أو طبّق قالبًا", "Add a scene or apply a template") else ""
     )
 
     val totalSec = project.scenes.sumOf { it.duration.coerceIn(1, 600) }
     out += SelfCheckResult(
         id = "duration",
-        titleAr = "مدة الفيديو",
+        titleAr = tr("مدة الفيديو", "Video duration"),
         ok = totalSec in 5..3600,
-        detailAr = "المدة الفعلية ${formatDuration(totalSec)}",
-        fixHintAr = if (totalSec > 3600) "اختصِر إلى أقل من ساعة" else ""
+        detailAr = tr("المدة الفعلية ${formatDuration(totalSec)}", "Actual duration ${formatDuration(totalSec)}"),
+        fixHintAr = if (totalSec > 3600) tr("اختصِر إلى أقل من ساعة", "Shorten it below one hour") else ""
     )
 
     val cues = runCatching { parseSrt(project.subtitlesSrt).first }
@@ -79,20 +79,20 @@ fun projectSelfChecks(
     val subtitlesOk = cues.isEmpty() || analysis.isClean
     out += SelfCheckResult(
         id = "subtitles",
-        titleAr = "الترجمة",
+        titleAr = tr("الترجمة", "Captions"),
         ok = subtitlesOk,
-        detailAr = if (cues.isEmpty()) "لا ترجمة (اختياري)"
+        detailAr = if (cues.isEmpty()) tr("لا ترجمة (اختياري)", "No captions (optional)")
         else captionAuditSummary(analysis),
-        fixHintAr = if (subtitlesOk) "" else "استخدم الإصلاح التلقائي في تبويب الترجمة"
+        fixHintAr = if (subtitlesOk) "" else tr("استخدم الإصلاح التلقائي في تبويب الترجمة", "Use the automatic repair in the captions tab")
     )
 
     val grade = colorGradeById(project.colorGrade)
     out += SelfCheckResult(
         id = "grade",
-        titleAr = "التلوين السينمائي",
+        titleAr = tr("التلوين السينمائي", "Cinematic grading"),
         ok = true,
-        detailAr = if (grade.isIdentity) "بلا تلوين"
-        else "${grade.labelAr} على ${project.scenes.size} مشهد"
+        detailAr = if (grade.isIdentity) tr("بلا تلوين", "No grading")
+        else tr("${localizedLabel(grade.labelAr, grade.labelEn)} على ${project.scenes.size} مشهد", "${localizedLabel(grade.labelAr, grade.labelEn)} on ${project.scenes.size} scenes")
     )
 
     val slatePlan = runCatching { buildSlatePlan(project) }
@@ -102,11 +102,11 @@ fun projectSelfChecks(
         (totalSec + slatePlan.extraMs / 1000L) <= 3700
     out += SelfCheckResult(
         id = "slates",
-        titleAr = "المقدمة والخاتمة",
+        titleAr = tr("المقدمة والخاتمة", "Intro and outro"),
         ok = slateOk,
         detailAr = slateSummaryAr(slatePlan) +
             (if (slatePlan.extraMs > 0)
-                " • نسبة ${slateSharePercent(project.scenes, slatePlan)}٪"
+                tr(" • نسبة ${slateSharePercent(project.scenes, slatePlan)}٪", " • share ${slateSharePercent(project.scenes, slatePlan)}%")
             else "")
     )
 
@@ -115,14 +115,14 @@ fun projectSelfChecks(
         project.voiceSegmentsJson.isBlank()
     out += SelfCheckResult(
         id = "ducking",
-        titleAr = "خفض الموسيقى (Sidechain)",
+        titleAr = tr("خفض الموسيقى (Sidechain)", "Music ducking (sidechain)"),
         ok = !duckingProblem,
         detailAr = when {
-            !project.ducking -> "متوقف"
-            duckingProblem -> "مفعّل لكن لا يوجد تعليق صوتي"
-            else -> "مفعّل على عمق ${project.duckingLevelPercent}٪"
+            !project.ducking -> tr("متوقف", "Off")
+            duckingProblem -> tr("مفعّل لكن لا يوجد تعليق صوتي", "On, but no narration track")
+            else -> tr("مفعّل على عمق ${project.duckingLevelPercent}٪", "On, depth ${project.duckingLevelPercent}%")
         },
-        fixHintAr = if (duckingProblem) "أرفق تعليقًا أو أوقف الخفض" else ""
+        fixHintAr = if (duckingProblem) tr("أرفق تعليقًا أو أوقف الخفض", "Attach narration or switch ducking off") else ""
     )
 
     val levelsOk = project.narrationVolume in 0.05f..2f &&
@@ -130,20 +130,20 @@ fun projectSelfChecks(
         project.sfxVolumePercent in 0..100
     out += SelfCheckResult(
         id = "levels",
-        titleAr = "مستويات الصوت",
+        titleAr = tr("مستويات الصوت", "Audio levels"),
         ok = levelsOk,
-        detailAr = "راوٍ ${(project.narrationVolume * 100).toInt()}٪ • " +
-            "موسيقى ${(project.musicVolume * 100).toInt()}٪ • " +
-            "مؤثرات ${project.sfxVolumePercent}٪" +
-            if (project.autoLoudness) " • تطبيع تلقائي" else ""
+        detailAr = tr("راوٍ ${(project.narrationVolume * 100).toInt()}٪ • ", "voice ${(project.narrationVolume * 100).toInt()}% • ") +
+            tr("موسيقى ${(project.musicVolume * 100).toInt()}٪ • ", "music ${(project.musicVolume * 100).toInt()}% • ") +
+            tr("مؤثرات ${project.sfxVolumePercent}٪", "SFX ${project.sfxVolumePercent}%") +
+            if (project.autoLoudness) tr(" • تطبيع تلقائي", " • auto loudness") else ""
     )
 
     val sfx = sfxSpecById(project.sfxStyle)
     out += SelfCheckResult(
         id = "sfx",
-        titleAr = "مؤثرات الانتقال",
+        titleAr = tr("مؤثرات الانتقال", "Transition SFX"),
         ok = true,
-        detailAr = if (sfx.durationMs <= 0) "متوقفة"
+        detailAr = if (sfx.durationMs <= 0) tr("متوقفة", "Off")
         else sfxSummaryAr(project.scenes, project.sfxStyle)
     )
 
@@ -151,13 +151,13 @@ fun projectSelfChecks(
         project.platform, project.subtitlePosition)
     out += SelfCheckResult(
         id = "safe_zone",
-        titleAr = "المنطقة الآمنة",
+        titleAr = tr("المنطقة الآمنة", "Safe zone"),
         ok = zoneWarning.isBlank() || !project.subtitleBurnIn,
         detailAr = if (zoneWarning.isBlank())
-            "الترجمة داخل المنطقة الآمنة"
+            tr("الترجمة داخل المنطقة الآمنة", "Captions sit inside the safe zone")
         else zoneWarning,
         fixHintAr = if (zoneWarning.isBlank()) ""
-        else "انقل الترجمة إلى الوسط"
+        else tr("انقل الترجمة إلى الوسط", "Move the captions to the center")
     )
 
     val chapters = runCatching { buildChapters(project.scenes) }
@@ -166,41 +166,41 @@ fun projectSelfChecks(
         .getOrDefault(emptyList())
     out += SelfCheckResult(
         id = "chapters",
-        titleAr = "فصول يوتيوب",
+        titleAr = tr("فصول يوتيوب", "YouTube chapters"),
         ok = chapters.isNotEmpty(),
-        detailAr = if (chapters.isEmpty()) "لا فصول"
-        else "${chapters.size} فصول" +
-            if (chapterWarn.isEmpty()) " • مطابقة لقواعد يوتيوب"
-            else " • ${chapterWarn.size} ملاحظة"
+        detailAr = if (chapters.isEmpty()) tr("لا فصول", "No chapters")
+        else tr("${chapters.size} فصول", "${chapters.size} chapters") +
+            if (chapterWarn.isEmpty()) tr(" • مطابقة لقواعد يوتيوب", " • matches the YouTube rules")
+            else tr(" • ${chapterWarn.size} ملاحظة", " • ${chapterWarn.size} warnings")
     )
 
     val queue = runCatching { parseQueue(queueJson) }.getOrDefault(ExportQueue())
     out += SelfCheckResult(
         id = "queue",
-        titleAr = "طابور التصدير",
+        titleAr = tr("طابور التصدير", "Export queue"),
         ok = queue.failedCount == 0,
         detailAr = queueSummaryAr(queue),
-        fixHintAr = if (queue.failedCount > 0) "أعد المحاولة للعناصر الفاشلة" else ""
+        fixHintAr = if (queue.failedCount > 0) tr("أعد المحاولة للعناصر الفاشلة", "Retry the failed items") else ""
     )
 
     val templates = runCatching { parseTemplates(templatesJson) }
         .getOrDefault(emptyList())
     out += SelfCheckResult(
         id = "templates",
-        titleAr = "القوالب المحفوظة",
+        titleAr = tr("القوالب المحفوظة", "Saved templates"),
         ok = true,
-        detailAr = if (templates.isEmpty()) "لا قوالب محفوظة"
-        else "${templates.size} قالبًا محفوظًا"
+        detailAr = if (templates.isEmpty()) tr("لا قوالب محفوظة", "No saved templates")
+        else tr("${templates.size} قالبًا محفوظًا", "${templates.size} templates saved")
     )
 
     val report = runCatching { buildProjectQualityReport(project) }
         .getOrDefault("")
     out += SelfCheckResult(
         id = "qa",
-        titleAr = "تقرير الجودة",
+        titleAr = tr("تقرير الجودة", "Quality report"),
         ok = report.isNotBlank(),
-        detailAr = if (report.isNotBlank()) "تقرير جاهز (${report.length} حرفًا)"
-        else "تعذّر بناء التقرير"
+        detailAr = if (report.isNotBlank()) tr("تقرير جاهز (${report.length} حرفًا)", "Report ready (${report.length} characters)")
+        else tr("تعذّر بناء التقرير", "The report could not be built")
     )
 
     val bundleOk = runCatching {
@@ -210,10 +210,10 @@ fun projectSelfChecks(
     }.getOrDefault(false)
     out += SelfCheckResult(
         id = "bundle",
-        titleAr = "حزمة المشروع (.avs)",
+        titleAr = tr("حزمة المشروع (.avs)", "Project bundle (.avs)"),
         ok = bundleOk,
-        detailAr = if (bundleOk) "تصدير واستيراد مع تحقق CRC32 ✓"
-        else "فشل اختبار الحزمة"
+        detailAr = if (bundleOk) tr("تصدير واستيراد مع تحقق CRC32 ✓", "Export and import with CRC32 verification ✓")
+        else tr("فشل اختبار الحزمة", "The bundle round trip failed")
     )
 
     return out
@@ -238,12 +238,12 @@ fun deviceSelfChecks(
     }
     out += SelfCheckResult(
         id = "media",
-        titleAr = "وسائط المشاهد",
+        titleAr = tr("وسائط المشاهد", "Scene media"),
         ok = mediaScenes > 0 && readableScenes >= mediaScenes,
-        detailAr = if (mediaScenes == 0) "لا وسائط مرفقة"
-        else "$readableScenes من $mediaScenes مقروءة",
+        detailAr = if (mediaScenes == 0) tr("لا وسائط مرفقة", "No media attached")
+        else tr("$readableScenes من $mediaScenes مقروءة", "$readableScenes of $mediaScenes readable"),
         fixHintAr = if (readableScenes < mediaScenes)
-            "أعد ربط الوسائط المفقودة" else ""
+            tr("أعد ربط الوسائط المفقودة", "Re-link the missing media") else ""
     )
 
     val narrationProbe = runCatching {
@@ -251,13 +251,13 @@ fun deviceSelfChecks(
     }.getOrNull()
     out += SelfCheckResult(
         id = "narration",
-        titleAr = "مسار التعليق",
+        titleAr = tr("مسار التعليق", "Narration track"),
         ok = project.narrationAudioUri.isBlank() || narrationProbe != null,
         detailAr = when {
-            project.narrationAudioUri.isBlank() -> "غير مرفق (اختياري)"
+            project.narrationAudioUri.isBlank() -> tr("غير مرفق (اختياري)", "Not attached (optional)")
             narrationProbe != null ->
-                "مقروء ${narrationProbe.first} هرتز • ${narrationProbe.second} قناة"
-            else -> "غير مقروء أو صيغة غير مدعومة"
+                tr("مقروء ${narrationProbe.first} هرتز • ${narrationProbe.second} قناة", "readable ${narrationProbe.first} Hz • ${narrationProbe.second} channels")
+            else -> tr("غير مقروء أو صيغة غير مدعومة", "Unreadable or unsupported format")
         }
     )
 
@@ -266,12 +266,12 @@ fun deviceSelfChecks(
     }.getOrNull()
     out += SelfCheckResult(
         id = "music",
-        titleAr = "مسار الموسيقى",
+        titleAr = tr("مسار الموسيقى", "Music track"),
         ok = project.musicAudioUri.isBlank() || musicProbe != null,
         detailAr = when {
             project.musicAudioUri.isBlank() -> "غير مرفق (اختياري)"
             musicProbe != null ->
-                "مقروء ${musicProbe.first} هرتز • ${musicProbe.second} قناة"
+                tr("مقروء ${musicProbe.first} هرتز • ${musicProbe.second} قناة", "readable ${musicProbe.first} Hz • ${musicProbe.second} channels")
             else -> "غير مقروء أو صيغة غير مدعومة"
         }
     )
@@ -284,22 +284,22 @@ fun deviceSelfChecks(
     val cacheBytes = runCatching { totalCacheBytes(cacheUsages) }.getOrDefault(0L)
     out += SelfCheckResult(
         id = "cache",
-        titleAr = "المساحة والكاش",
+        titleAr = tr("المساحة والكاش", "Storage and cache"),
         ok = true,
-        detailAr = "الكاش الحالي ${formatBytes(cacheBytes)}"
+        detailAr = tr("الكاش الحالي ${formatBytes(cacheBytes)}", "Current cache ${formatBytes(cacheBytes)}")
     )
 
     val queueStorage = queueFile(context)
     val queueBytes = if (queueStorage.exists()) queueStorage.length() else 0L
     out += SelfCheckResult(
         id = "queue_file",
-        titleAr = "ملف الطابور",
+        titleAr = tr("ملف الطابور", "Queue file"),
         ok = !queueStorage.exists() ||
             runCatching {
                 parseQueue(queueStorage.readText(Charsets.UTF_8))
             }.isSuccess,
-        detailAr = if (queueBytes == 0L) "غير موجود بعد"
-        else "محفوظ (${formatBytes(queueBytes)})"
+        detailAr = if (queueBytes == 0L) tr("غير موجود بعد", "Not created yet")
+        else tr("محفوظ (${formatBytes(queueBytes)})", "saved (${formatBytes(queueBytes)})")
     )
 
     val templatesStorage = selfCheckTemplatesFile(context)
@@ -308,10 +308,10 @@ fun deviceSelfChecks(
     }.isSuccess
     out += SelfCheckResult(
         id = "templates_file",
-        titleAr = "ملف القوالب",
+        titleAr = tr("ملف القوالب", "Templates file"),
         ok = templatesOk,
         detailAr = if (!templatesStorage.exists()) "غير موجود بعد"
-        else "محفوظ (${formatBytes(templatesStorage.length())})"
+        else tr("محفوظ (${formatBytes(templatesStorage.length())})", "saved (${formatBytes(templatesStorage.length())})")
     )
 
     val writable = runCatching {
@@ -323,9 +323,9 @@ fun deviceSelfChecks(
     }.getOrDefault(false)
     out += SelfCheckResult(
         id = "writable",
-        titleAr = "الكتابة على القرص",
+        titleAr = tr("الكتابة على القرص", "Disk writes"),
         ok = writable,
-        detailAr = if (writable) "المجلد المؤقت يعمل" else "تعذّرت الكتابة"
+        detailAr = if (writable) tr("المجلد المؤقت يعمل", "The scratch folder works") else tr("تعذّرت الكتابة", "Writing failed")
     )
 
     val sfxOk = runCatching {
@@ -335,9 +335,9 @@ fun deviceSelfChecks(
     }.getOrDefault(false)
     out += SelfCheckResult(
         id = "sfx_engine",
-        titleAr = "محرك المؤثرات",
+        titleAr = tr("محرك المؤثرات", "SFX engine"),
         ok = sfxOk,
-        detailAr = if (sfxOk) "توليد المؤثرات يعمل" else "تعذّر توليد المؤثر"
+        detailAr = if (sfxOk) tr("توليد المؤثرات يعمل", "SFX generation works") else tr("تعذّر توليد المؤثر", "SFX generation failed")
     )
 
     val slateOk = runCatching {
@@ -350,10 +350,10 @@ fun deviceSelfChecks(
     }.getOrDefault(false)
     out += SelfCheckResult(
         id = "slate_engine",
-        titleAr = "محرك البطاقات",
+        titleAr = tr("محرك البطاقات", "Slate engine"),
         ok = slateOk,
-        detailAr = if (slateOk) "رسم المقدمة/الخاتمة يعمل"
-        else "تعذّر رسم البطاقة"
+        detailAr = if (slateOk) tr("رسم المقدمة/الخاتمة يعمل", "Intro/outro rendering works")
+        else tr("تعذّر رسم البطاقة", "Slate rendering failed")
     )
 
     return out
@@ -378,8 +378,8 @@ fun runFullSelfCheck(context: Context, project: VideoProject): SelfCheckReport {
 
 /** Plain-text report for sharing/copying. */
 fun selfCheckReportText(report: SelfCheckReport): String {
-    val header = "فحص شامل: ${report.passed}/${report.total} " +
-        "ناجح (${report.scorePercent}٪)"
+    val header = tr("فحص شامل: ${report.passed}/${report.total} ", "Health check: ${report.passed}/${report.total} ") +
+        tr("ناجح (${report.scorePercent}٪)", "passed (${report.scorePercent}%)")
     val lines = report.results.map { result ->
         val mark = if (result.ok) "✓" else "✗"
         val fix = if (!result.ok && result.fixHintAr.isNotBlank())

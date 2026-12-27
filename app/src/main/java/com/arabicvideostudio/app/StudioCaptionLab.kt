@@ -397,14 +397,18 @@ fun arabicCaptionFontById(id: String): ArabicCaptionFont =
 
 /** Short human summary of an audit for a status line. */
 fun captionAuditSummary(analysis: CaptionAnalysis): String {
-    if (analysis.cueCount == 0) return "لا ترجمة بعد"
+    if (analysis.cueCount == 0) return tr("لا ترجمة بعد", "No captions yet")
     if (analysis.isClean) {
-        return "الترجمة سليمة: ${analysis.cueCount} مقطعًا، " +
-            "متوسط ${analysis.averageCps.roundToInt()} حرفًا/ثانية"
+        return tr("الترجمة سليمة: ${analysis.cueCount} مقطعًا، " +
+            "متوسط ${analysis.averageCps.roundToInt()} حرفًا/ثانية",
+            "Captions are clean: ${analysis.cueCount} cues, " +
+                "${analysis.averageCps.roundToInt()} chars/second on average")
     }
     val kinds = analysis.issues.map { it.kind }.distinct().size
-    return "الترجمة تحتاج مراجعة: ${analysis.issues.size} ملاحظة " +
-        "في $kinds نوعًا من أصل ${analysis.cueCount} مقطعًا"
+    return tr("الترجمة تحتاج مراجعة: ${analysis.issues.size} ملاحظة " +
+        "في $kinds نوعًا من أصل ${analysis.cueCount} مقطعًا",
+        "Captions need a review: ${analysis.issues.size} issues " +
+            "in $kinds kinds across ${analysis.cueCount} cues")
 }
 
 /** True when two cues overlap by more than the allowed gap. */

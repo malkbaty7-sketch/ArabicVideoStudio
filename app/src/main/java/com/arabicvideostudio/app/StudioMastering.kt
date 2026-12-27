@@ -69,14 +69,23 @@ private fun adviceFor(
     val gain = safeGainDb(mix.peakDb, wanted)
     val note = when {
         gain >= MAX_LOUDNESS_GAIN_DB - 0.05f ->
-            "سقف الرفع (±${MAX_LOUDNESS_GAIN_DB.toInt()} dB) — المقطع أهدأ من ذلك"
+            tr("سقف الرفع (±${MAX_LOUDNESS_GAIN_DB.toInt()} dB) — " +
+                "المقطع أهدأ من ذلك",
+                "Boost ceiling (±${MAX_LOUDNESS_GAIN_DB.toInt()} dB) - " +
+                    "the track is quieter than that")
         gain <= -MAX_LOUDNESS_GAIN_DB + 0.05f ->
-            "سقف الخفض (±${MAX_LOUDNESS_GAIN_DB.toInt()} dB) — المقطع أعلى من ذلك"
+            tr("سقف الخفض (±${MAX_LOUDNESS_GAIN_DB.toInt()} dB) — " +
+                "المقطع أعلى من ذلك",
+                "Cut ceiling (±${MAX_LOUDNESS_GAIN_DB.toInt()} dB) - " +
+                    "the track is louder than that")
         mix.peakDb + gain > PEAK_CEILING_DB - 0.05f ->
-            "مقيّد بالذروة: تُرك هامش 1 dB تحت الحد الأقصى"
-        kotlin.math.abs(gain) < 0.6f -> "قريب من الهدف؛ لا تعديل يُذكر"
-        gain > 0f -> "سيُرفع الصوت بحذر"
-        else -> "سيُخفض الصوت بحذر"
+            tr("مقيّد بالذروة: تُرك هامش 1 dB تحت الحد الأقصى",
+                "Peak limited: 1 dB headroom kept under the ceiling")
+        kotlin.math.abs(gain) < 0.6f ->
+            tr("قريب من الهدف؛ لا تعديل يُذكر",
+                "Close to target; no meaningful change")
+        gain > 0f -> tr("سيُرفع الصوت بحذر", "The level will be raised gently")
+        else -> tr("سيُخفض الصوت بحذر", "The level will be lowered gently")
     }
     return TrackAdvice(trackId, labelAr, mix.measuredLufs, gain, mix.peakDb, note)
 }
@@ -91,10 +100,10 @@ fun planAutoLoudness(
     targetLufs: Float = NARRATION_TARGET_LUFS
 ): AutoLoudnessPlan {
     val narrationAdvice = narration?.let {
-        adviceFor("narration", "الراوي", it, targetLufs)
+        adviceFor("narration", tr("الراوي", "Narration"), it, targetLufs)
     }
     val musicAdvice = music?.let {
-        adviceFor("music", "الموسيقى", it,
+        adviceFor("music", tr("الموسيقى", "Music"), it,
             min(targetLufs, MUSIC_TARGET_LUFS))
     }
     return AutoLoudnessPlan(narrationAdvice, musicAdvice, targetLufs)
@@ -129,18 +138,26 @@ fun resetLoudness(project: VideoProject): VideoProject =
 /** Human report of the plan, per track, with the measured numbers. */
 fun autoLoudnessSummaryAr(plan: AutoLoudnessPlan): String {
     if (plan.isEmpty) {
-        return "لا قياسات: أرفق تعليقًا أو موسيقى ليُبنى تطبيع فعلي"
+        return tr("لا قياسات: أرفق تعليقًا أو موسيقى ليُبنى تطبيع فعلي",
+            "No measurements: attach narration or music so a real " +
+                "normalisation can be planned")
     }
     val parts = mutableListOf<String>()
     plan.narration?.let {
-        parts += "الراوي ${it.measuredLufs.roundToInt()} → " +
+        parts += tr("الراوي ${it.measuredLufs.roundToInt()} → " +
             "${(it.measuredLufs + it.gainDb).roundToInt()} " +
-            "(تعديل ${formatSignedDb(it.gainDb)}، ${it.noteAr})"
+            "(تعديل ${formatSignedDb(it.gainDb)}، ${it.noteAr})",
+            "Narration ${it.measuredLufs.roundToInt()} → " +
+                "${(it.measuredLufs + it.gainDb).roundToInt()} " +
+                "(gain ${formatSignedDb(it.gainDb)}, ${it.noteAr})")
     }
     plan.music?.let {
-        parts += "الموسيقى ${it.measuredLufs.roundToInt()} → " +
+        parts += tr("الموسيقى ${it.measuredLufs.roundToInt()} → " +
             "${(it.measuredLufs + it.gainDb).roundToInt()} " +
-            "(تعديل ${formatSignedDb(it.gainDb)}، ${it.noteAr})"
+            "(تعديل ${formatSignedDb(it.gainDb)}، ${it.noteAr})",
+            "Music ${it.measuredLufs.roundToInt()} → " +
+                "${(it.measuredLufs + it.gainDb).roundToInt()} " +
+                "(gain ${formatSignedDb(it.gainDb)}, ${it.noteAr})")
     }
     return parts.joinToString(" • ")
 }
