@@ -163,35 +163,40 @@ fun Deep3DButton51(label: String, icon: ImageVector,
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val shape = RoundedCornerShape(22.dp)
-    val face = Brush.verticalGradient(gradient ?: listOf(
-        StudioGoldBright, StudioGold, StudioGoldDeep))
+    val tokens = StudioPalette.tokens
+    val face = Brush.verticalGradient(gradient ?: if (tokens.isBrand)
+        listOf(tokens.gradientStart, tokens.accent, tokens.gradientEnd)
+        else listOf(StudioGoldBright, StudioGold, StudioGoldDeep))
+    val fg = if (gradient != null) Color.White else tokens.onGradient
+    val shadowTint = tokens.accentDeep.copy(alpha = 0.30f)
     Box(modifier
-        .shadow(if (pressed) 4.dp else 18.dp, shape, clip = false)
+        .shadow(if (pressed) 4.dp else 18.dp, shape, clip = false,
+            ambientColor = shadowTint, spotColor = shadowTint)
         .graphicsLayer {
             translationY = if (pressed) 5f else 0f
             scaleX = if (pressed) 0.98f else 1f
             scaleY = if (pressed) 0.98f else 1f }
         .clip(shape).background(face)
         .border(1.5.dp, Brush.verticalGradient(listOf(
-            Color.White.copy(alpha = 0.65f),
-            Color.Black.copy(alpha = 0.18f))), shape)
+            Color.White.copy(alpha = 0.80f),
+            Color.Black.copy(alpha = 0.14f))), shape)
         .clickable(interactionSource = interaction, indication = null,
             onClick = onClick)
         .heightIn(min = 62.dp)
         .padding(horizontal = 22.dp, vertical = 14.dp)
         .semantics { contentDescription = label },
         contentAlignment = Alignment.Center) {
-        // Light top shading for the bevelled 3D look.
-        Box(Modifier.fillMaxWidth().height(26.dp)
+        // Light top specular sheen for the 3D Liquid Glass bevel.
+        Box(Modifier.fillMaxWidth().height(28.dp)
             .align(Alignment.TopCenter)
             .background(Brush.verticalGradient(listOf(
-                Color.White.copy(alpha = 0.35f), Color.Transparent))))
+                Color.White.copy(alpha = 0.42f), Color.Transparent))))
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center) {
-            Icon(icon, contentDescription = null, tint = StudioCharcoal,
+            Icon(icon, contentDescription = null, tint = fg,
                 modifier = Modifier.size(27.dp))
             Spacer(Modifier.width(9.dp))
-            Text(label, color = StudioCharcoal,
+            Text(label, color = fg,
                 fontWeight = FontWeight.ExtraBold,
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -233,29 +238,33 @@ fun ToolTile51(tool: QuickTool51, index: Int,
     val pressed by interaction.collectIsPressedAsState()
     val shape = RoundedCornerShape(24.dp)
     val colors = tileGradients51[index % tileGradients51.size]
-    Column(modifier.semantics {
-            contentDescription = tr(tool.labelAr, tool.labelEn) },
+    Column(modifier
+            .clickable(interactionSource = interaction, indication = null,
+                onClick = onClick)
+            .semantics {
+                contentDescription = tr(tool.labelAr, tool.labelEn) },
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(76.dp)
-            .shadow(if (pressed) 4.dp else 16.dp, shape, clip = false)
+            .shadow(if (pressed) 4.dp else 16.dp, shape, clip = false,
+                ambientColor = colors[0].copy(alpha = 0.28f),
+                spotColor = colors[0].copy(alpha = 0.30f))
             .graphicsLayer {
                 translationY = if (pressed) 4f else 0f
-                scaleX = if (pressed) 0.96f else 1f
-                scaleY = if (pressed) 0.96f else 1f }
+                scaleX = if (pressed) 0.95f else 1f
+                scaleY = if (pressed) 0.95f else 1f }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.surface)))
+                Color.White.copy(alpha = 0.85f),
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))))
             .border(1.5.dp, Brush.verticalGradient(listOf(
-                colors[0].copy(alpha = 0.9f),
-                colors[1].copy(alpha = 0.45f))), shape)
-            .clickable(interactionSource = interaction, indication = null,
-                onClick = onClick),
+                Color.White.copy(alpha = 0.90f),
+                colors[0].copy(alpha = 0.65f),
+                colors[1].copy(alpha = 0.40f))), shape),
             contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxWidth().height(30.dp)
+            Box(Modifier.fillMaxWidth().height(32.dp)
                 .align(Alignment.TopCenter)
                 .background(Brush.verticalGradient(listOf(
-                    Color.White.copy(alpha = 0.20f),
+                    Color.White.copy(alpha = 0.55f),
                     Color.Transparent))))
             Icon(toolIcon51(tool.id), contentDescription = null,
                 tint = colors[0], modifier = Modifier.size(36.dp))
@@ -271,12 +280,25 @@ fun ToolTile51(tool: QuickTool51, index: Int,
 @Composable
 private fun Chip51(tool: QuickTool51, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
-    Box(Modifier.shadow(10.dp, shape, clip = false).clip(shape)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Box(Modifier
+        .shadow(if (pressed) 3.dp else 12.dp, shape, clip = false,
+            ambientColor = StudioPalette.tokens.accentDeep.copy(alpha = 0.22f),
+            spotColor = StudioPalette.tokens.accentDeep.copy(alpha = 0.22f))
+        .graphicsLayer {
+            translationY = if (pressed) 3f else 0f
+            scaleX = if (pressed) 0.96f else 1f
+            scaleY = if (pressed) 0.96f else 1f }
+        .clip(shape)
         .background(Brush.verticalGradient(listOf(
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.surface)))
-        .border(1.5.dp, StudioGold.copy(alpha = 0.75f), shape)
-        .clickable(onClick = onClick)
+            Color.White.copy(alpha = 0.82f),
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.70f))))
+        .border(1.2.dp, Brush.verticalGradient(listOf(
+            Color.White.copy(alpha = 0.90f),
+            StudioGold.copy(alpha = 0.60f))), shape)
+        .clickable(interactionSource = interaction, indication = null,
+            onClick = onClick)
         .heightIn(min = 52.dp)
         .padding(horizontal = 18.dp, vertical = 11.dp)
         .semantics { contentDescription = tr(tool.labelAr, tool.labelEn) },
@@ -338,11 +360,7 @@ fun ReferenceHome51(
     onTool: (QuickTool51) -> Unit,
     onOpenProject: (String) -> Unit
 ) {
-    LazyColumn(Modifier.fillMaxSize().padding(padding)
-        .background(Brush.verticalGradient(listOf(
-            MaterialTheme.colorScheme.background,
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-            MaterialTheme.colorScheme.background))),
+    LazyColumn(Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item(key = "greeting") {
@@ -365,21 +383,19 @@ fun ReferenceHome51(
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(72.dp)
-                            .shadow(16.dp, RoundedCornerShape(22.dp))
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Brush.verticalGradient(listOf(
-                                StudioGoldBright, StudioGoldDeep))),
-                            contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.ContentCut,
-                                contentDescription = null,
-                                tint = StudioCharcoal,
-                                modifier = Modifier.size(38.dp))
-                        }
-                        Box(Modifier.clip(RoundedCornerShape(50))
-                            .background(Color(0xFF14532D))
+                        GlassIconButton3D(
+                            icon = Icons.Default.ContentCut,
+                            contentDescription = tr("مونتاج بنفسك", "Edit it yourself"),
+                            size = 68.dp,
+                            tint = StudioPalette.tokens.accentDeep,
+                            onClick = onManualStart)
+                        Box(Modifier
+                            .shadow(6.dp, RoundedCornerShape(50), clip = false)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFDCFCE7).copy(alpha = 0.90f))
+                            .border(1.dp, Color(0xFF86EFAC), RoundedCornerShape(50))
                             .padding(horizontal = 14.dp, vertical = 7.dp)) {
-                            Text(tr("ببلاش", "Free"), color = Color(0xFF86EFAC),
+                            Text(tr("مجاني 100%", "100% Free"), color = Color(0xFF166534),
                                 fontWeight = FontWeight.ExtraBold)
                         }
                     }
@@ -435,13 +451,16 @@ fun ReferenceHome51(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(featureCards51, key = { it.id }) { feature ->
                     val shape = RoundedCornerShape(26.dp)
+                    val cardInteraction = remember { MutableInteractionSource() }
+                    val cardPressed by cardInteraction.collectIsPressedAsState()
                     Box(Modifier.width(210.dp).height(190.dp)
-                        .shadow(16.dp, shape, clip = false).clip(shape)
-                        .background(Brush.verticalGradient(listOf(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            MaterialTheme.colorScheme.surface)))
-                        .border(1.5.dp, StudioGold.copy(alpha = 0.5f), shape)
-                        .clickable { onTool(feature) }
+                        .graphicsLayer {
+                            translationY = if (cardPressed) 4f else 0f
+                            scaleX = if (cardPressed) 0.97f else 1f
+                            scaleY = if (cardPressed) 0.97f else 1f }
+                        .glassPanel(shape = shape, highlighted = true)
+                        .clickable(interactionSource = cardInteraction,
+                            indication = null) { onTool(feature) }
                         .padding(16.dp)
                         .semantics { contentDescription =
                             tr(feature.labelAr, feature.labelEn) }) {
@@ -474,7 +493,8 @@ fun ReferenceHome51(
             item(key = "recent") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(projects.take(8), key = { it.id }) { p ->
-                        RaisedCard(Modifier.width(200.dp)) {
+                        RaisedCard(Modifier.width(200.dp)
+                            .clickable { onOpenProject(p.id) }) {
                             Column {
                                 Text(p.title, fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -515,12 +535,17 @@ fun ReferenceHome51(
             }
         }
         item(key = "speed-note") {
-            RaisedCard(Modifier.fillMaxWidth()) {
+            val exportTool = quickTool51("export")
+                ?: QuickTool51("export", "تصدير سريع", "Fast export", EditorSection.EXPORT)
+            RaisedCard(Modifier.fillMaxWidth()
+                .clickable { onTool(exportTool) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Speed, contentDescription = null,
-                        tint = StudioGoldBright,
-                        modifier = Modifier.size(34.dp))
-                    Spacer(Modifier.width(10.dp))
+                    GlassIconButton3D(
+                        icon = Icons.Default.Speed,
+                        contentDescription = tr("فتح التصدير السريع", "Open fast export"),
+                        size = 48.dp,
+                        onClick = { onTool(exportTool) })
+                    Spacer(Modifier.width(12.dp))
                     Text(tr("سرعة أولًا: تصدير سريع 720p بمرمّز عتادي، " +
                             "وإعادة إنتاج بلا ترميز إن لم يتغير شيء",
                             "Speed first: fast 720p hardware export"),
@@ -560,9 +585,9 @@ private fun TaskbarItem51(label: String, icon: ImageVector,
 @Composable
 fun Taskbar51(tab: HomeTab51, onSelect: (HomeTab51) -> Unit) {
     Box(Modifier.fillMaxWidth()
-        .background(MaterialTheme.colorScheme.surface)
-        .border(1.dp, StudioGold.copy(alpha = 0.35f))
-        .padding(horizontal = 8.dp, vertical = 6.dp)) {
+        .padding(horizontal = 12.dp, vertical = 8.dp)
+        .glassPanel(shape = RoundedCornerShape(30.dp), highlighted = true)
+        .padding(horizontal = 10.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -674,7 +699,7 @@ fun EditorHeader51(
         Box {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(project.scenes.indices.toList(),
-                    key = { project.scenes[it].id }) { index ->
+                    key = { "${it}_${project.scenes[it].id}" }) { index ->
                     val scene = project.scenes[index]
                     Column(Modifier.width(76.dp)
                         .clickable { onSceneTap(index) }
