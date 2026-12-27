@@ -28,7 +28,8 @@ class StudioCinemaTest {
     fun applyingAGradeRewritesAllScenes() {
         val graded = applyColorGrade(scenes(5, 7), "yemeni_gold")
         assertTrue(graded.all { it.saturation > 1.1f && it.contrast > 1.1f })
-        assertEquals(2, scenesDifferingFromGrade(graded, "yemeni_gold"))
+        // After grading, no scene differs from the chosen preset any more.
+        assertEquals(0, scenesDifferingFromGrade(graded, "yemeni_gold"))
         val summary = colorGradeSummaryAr(graded, "yemeni_gold")
         assertTrue(summary.contains("ذهبي"))
         assertTrue(summary.contains("0 من 2"))
