@@ -118,7 +118,8 @@ fun markQueueFailed(
 ): ExportQueue = queue.copy(items = queue.items.map {
     if (it.projectId == projectId)
         it.copy(state = QueueState.FAILED,
-            lastError = error.ifBlank { "خطأ غير معروف" }, finishedAt = now)
+            lastError = error.ifBlank { tr("خطأ غير معروف", "Unknown error") },
+            finishedAt = now)
     else it
 })
 
@@ -207,24 +208,33 @@ fun parseQueue(json: String?): ExportQueue {
 
 /** Short Arabic status line for the UI header. */
 fun queueSummaryAr(queue: ExportQueue): String {
-    if (queue.items.isEmpty()) return "طابور التصدير فارغ"
+    if (queue.items.isEmpty()) {
+        return tr("طابور التصدير فارغ", "The export queue is empty")
+    }
     val parts = mutableListOf<String>()
-    parts += "متبقٍ: ${queue.pendingCount}"
-    if (queue.running != null) parts += "قيد التصدير الآن"
-    parts += "تم: ${queue.doneCount}"
-    if (queue.failedCount > 0) parts += "فشل: ${queue.failedCount}"
+    parts += tr("متبقٍ: ${queue.pendingCount}",
+        "Remaining: ${queue.pendingCount}")
+    if (queue.running != null) {
+        parts += tr("قيد التصدير الآن", "Exporting now")
+    }
+    parts += tr("تم: ${queue.doneCount}", "Done: ${queue.doneCount}")
+    if (queue.failedCount > 0) {
+        parts += tr("فشل: ${queue.failedCount}", "Failed: ${queue.failedCount}")
+    }
     return parts.joinToString(" • ")
 }
 
 /** Per-item label: state, attempts and the real error when there is one. */
 fun queueItemLabelAr(item: QueueItem): String {
     val state = when (item.state) {
-        QueueState.RUNNING -> "قيد التصدير"
-        QueueState.DONE -> "تم"
-        QueueState.FAILED -> "فشل"
-        else -> "في الانتظار"
+        QueueState.RUNNING -> tr("قيد التصدير", "Exporting")
+        QueueState.DONE -> tr("تم", "Done")
+        QueueState.FAILED -> tr("فشل", "Failed")
+        else -> tr("في الانتظار", "Pending")
     }
-    val attempts = if (item.attempts > 0) " • محاولات: ${item.attempts}" else ""
+    val attempts = if (item.attempts > 0)
+        tr(" • محاولات: ${item.attempts}", " • attempts: ${item.attempts}")
+    else ""
     val error = if (item.lastError.isNotBlank()) " • ${item.lastError}" else ""
     return "$state$attempts$error"
 }

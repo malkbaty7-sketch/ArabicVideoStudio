@@ -28,6 +28,10 @@ object UiLang {
 /** Bilingual string: Arabic first (default), English when selected. */
 fun tr(ar: String, en: String): String = if (UiLang.isEnglish) en else ar
 
+/** Picks the UI-language variant of a label pair stored on a data class. */
+fun localizedLabel(labelAr: String, labelEn: String): String =
+    if (UiLang.isEnglish && labelEn.isNotBlank()) labelEn else labelAr
+
 /** Editor section label in the current UI language. */
 fun sectionLabel41(section: EditorSection): String = when (section) {
     EditorSection.SCENES -> tr("المشاهد", "Scenes")

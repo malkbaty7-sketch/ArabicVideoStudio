@@ -239,7 +239,10 @@ fun sfxCuesFor(
 fun sfxSummaryAr(scenes: List<Scene>, specId: String): String {
     val cues = sfxCuesFor(scenes, specId)
     val spec = sfxSpecById(specId)
-    if (cues.isEmpty()) return "بلا مؤثرات انتقال"
-    return "${spec.labelAr}: ${cues.size} مؤثرًا عند الانتقالات " +
-        "(مدة كل مؤثر ${spec.durationMs} ملم)"
+    if (cues.isEmpty()) return tr("بلا مؤثرات انتقال", "No transition SFX")
+    val label = localizedLabel(spec.labelAr, spec.labelEn)
+    return tr("$label: ${cues.size} مؤثرًا عند الانتقالات " +
+        "(مدة كل مؤثر ${spec.durationMs} ملم)",
+        "$label: ${cues.size} cues at the transitions " +
+            "(${spec.durationMs} ms each)")
 }

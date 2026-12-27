@@ -54,11 +54,15 @@ data class BundleContents(
     val summaryAr: String
         get() {
             if (project == null) {
-                return "حزمة غير صالحة: " + (problems.firstOrNull() ?: "لا مشروع")
+                return tr("حزمة غير صالحة: ", "Invalid bundle: ") +
+                    (problems.firstOrNull() ?: tr("لا مشروع", "no project"))
             }
-            val state = if (verified) "تحقق السلامة ✓" else "تحذير: ${problems.size}"
-            return "«${project.title}» — ${project.scenes.size} مشهدًا • " +
-                "${entries.size} ملفًا • $state"
+            val state = if (verified) tr("تحقق السلامة ✓", "integrity verified ✓")
+            else tr("تحذير: ${problems.size}", "warning: ${problems.size}")
+            return tr("«${project.title}» — ${project.scenes.size} مشهدًا • " +
+                "${entries.size} ملفًا • $state",
+                "\"${project.title}\" - ${project.scenes.size} scenes • " +
+                    "${entries.size} files • $state")
         }
 }
 
@@ -128,7 +132,7 @@ fun readPortableBundle(bytes: ByteArray): BundleContents {
     val files = LinkedHashMap<String, ByteArray>()
     if (bytes.isEmpty()) {
         return BundleContents(null, "", "", "", "", false, 0, 0L,
-            listOf("الملف فارغ"), emptyList())
+            listOf(tr("الملف فارغ", "The file is empty")), emptyList())
     }
     val readOk = runCatching {
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
@@ -145,7 +149,8 @@ fun readPortableBundle(bytes: ByteArray): BundleContents {
                         total += read
                         // Refuse absurd archives instead of exhausting memory.
                         if (total > 64 * 1024 * 1024) {
-                            error("حزمة أكبر من الحد المسموح")
+                            error(tr("حزمة أكبر من الحد المسموح",
+                                "The bundle exceeds the size limit"))
                         }
                     }
                     files[entry.name] = buffer.toByteArray()
@@ -157,11 +162,14 @@ fun readPortableBundle(bytes: ByteArray): BundleContents {
     }.isSuccess
     if (!readOk) {
         return BundleContents(null, "", "", "", "", false, 0, 0L,
-            listOf("الملف ليس حزمة .avs صالحة (ZIP تالف)"), files.keys.toList())
+            listOf(tr("الملف ليس حزمة .avs صالحة (ZIP تالف)",
+                "The file is not a valid .avs bundle (broken ZIP)")),
+            files.keys.toList())
     }
     val manifestBytes = files[BundleEntries.MANIFEST]
     if (manifestBytes == null) {
-        problems += "لا يوجد manifest.json — حزمة غير موثوقة"
+        problems += tr("لا يوجد manifest.json — حزمة غير موثوقة",
+            "No manifest.json - the bundle is not verifiable")
     }
     var version = 0
     var createdAt = 0L
@@ -171,13 +179,15 @@ fun readPortableBundle(bytes: ByteArray): BundleContents {
             JSONObject(String(manifestBytes, Charsets.UTF_8))
         }.getOrNull()
         if (manifest == null) {
-            problems += "manifest.json غير قابل للقراءة"
+            problems += tr("manifest.json غير قابل للقراءة",
+                "manifest.json cannot be read")
             verified = false
         } else {
             version = manifest.optInt("format", 0)
             createdAt = manifest.optLong("createdAt", 0L)
             if (version <= 0 || version > BUNDLE_FORMAT_VERSION) {
-                problems += "إصدار حزمة غير مدعوم ($version)"
+                problems += tr("إصدار حزمة غير مدعوم ($version)",
+                    "Unsupported bundle version ($version)")
                 verified = false
             }
             val checksums = manifest.optJSONObject("checksums")
@@ -239,5 +249,8 @@ fun bundleFileName(project: VideoProject): String {
 
 /** Honest one-liner about what the format does and does not protect. */
 fun bundleFormatNoteAr(): String =
-    "ملف .avs هو ZIP قياسي يحوي المشروع والترجمة والبرومبتات والتقرير " +
-        "مع بصمات CRC32 لفحص التلف — فحص سلامة، وليس تشفيرًا بكلمة مرور."
+    tr("ملف .avs هو ZIP قياسي يحوي المشروع والترجمة والبرومبتات والتقرير " +
+        "مع بصمات CRC32 لفحص التلف — فحص سلامة، وليس تشفيرًا بكلمة مرور.",
+        "An .avs file is a standard ZIP holding the project, captions, " +
+            "prompts and the report, with CRC32 checksums to detect " +
+            "corruption - an integrity check, not password encryption.")

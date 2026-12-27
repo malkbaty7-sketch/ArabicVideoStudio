@@ -64,14 +64,15 @@ fun ProCinemaTab(
     var report by remember { mutableStateOf("") }
     var repurposeReport by remember { mutableStateOf("") }
 
-    SubHeader(Icons.Default.Movie, "الترقيات السينمائية")
+    SubHeader(Icons.Default.Movie, tr("الترقيات السينمائية", "Cinematic upgrades"))
 
     // --- colour grading -----------------------------------------------------
-    Text("تلوين موحّد لكل المشاهد",
+    Text(tr("تلوين موحّد لكل المشاهد", "One grade for every scene"),
         fontWeight = FontWeight.Bold,
         style = MaterialTheme.typography.bodyMedium)
-    ChoiceRow("فلتر التلوين",
-        colorGrades.map { it.id to it.labelAr }, project.colorGrade) { id ->
+    ChoiceRow(tr("فلتر التلوين", "Colour grade"),
+        colorGrades.map { it.id to localizedLabel(it.labelAr, it.labelEn) },
+        project.colorGrade) { id ->
         // Applying the grade writes the real channels the exporter uses, so
         // the editor preview and the exported file agree.
         onApply(project.copy(
@@ -92,13 +93,17 @@ fun ProCinemaTab(
             color = MaterialTheme.colorScheme.error)
         TextButton(onClick = {
             onApply(project.copy(subtitlePosition = "center"))
-            report = "نُقلت الترجمة إلى الوسط — خارج واجهة التطبيق"
-        }) { Text("ارفع الترجمة إلى الوسط") }
+            report = tr("نُقلت الترجمة إلى الوسط — خارج واجهة التطبيق",
+                "Captions moved to the center - clear of the app UI")
+        }) { Text(tr("ارفع الترجمة إلى الوسط", "Move captions to the center")) }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.CheckCircle, contentDescription = null,
                 tint = StudioGoldBright)
-            Text("  الترجمة داخل المنطقة الآمنة لـ ${platformLabelAr(project.platform)}",
+            Text(tr("  الترجمة داخل المنطقة الآمنة لـ " +
+                "${platformLabelAr(project.platform)}",
+                "  Captions sit inside the ${platformLabelAr(project.platform)} " +
+                    "safe area"),
                 style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -114,16 +119,19 @@ fun ProCinemaTab(
             containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text("فصول يوتيوب", fontWeight = FontWeight.Bold)
-            Text(if (chapters.isBlank()) "أضف مشاهد لتُبنى الفصول"
+            Text(tr("فصول يوتيوب", "YouTube chapters"),
+                fontWeight = FontWeight.Bold)
+            Text(if (chapters.isBlank())
+                tr("أضف مشاهد لتُبنى الفصول",
+                    "Add scenes and the chapters are built")
                 else chapters, style = MaterialTheme.typography.bodySmall)
             if (chapters.isNotBlank()) {
                 TextButton(onClick = {
                     copyTextToClipboard(context, "chapters", chapters)
-                    report = "نُسخت الفصول"
+                    report = tr("نُسخت الفصول", "Chapters copied")
                 }) {
                     Icon(Icons.Default.ContentCopy, contentDescription = null)
-                    Text("  انسخ الفصول")
+                    Text(tr("  انسخ الفصول", "  Copy chapters"))
                 }
             }
         }
@@ -133,11 +141,13 @@ fun ProCinemaTab(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = project.introCardEnabled,
             onCheckedChange = { onApply(project.copy(introCardEnabled = it)) })
-        Text("مقدمة تلقائية (بطاقة عنوان)",
+        Text(tr("مقدمة تلقائية (بطاقة عنوان)",
+            "Automatic intro (title card)"),
             style = MaterialTheme.typography.bodyMedium)
     }
     if (project.introCardEnabled) {
-        Text("مدة المقدمة: ${project.introCardSeconds.roundToInt()}ث",
+        Text(tr("مدة المقدمة: ${project.introCardSeconds.roundToInt()}ث",
+            "Intro length: ${project.introCardSeconds.roundToInt()} s"),
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.introCardSeconds,
             onValueChange = {
@@ -148,11 +158,12 @@ fun ProCinemaTab(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = project.outroCardEnabled,
             onCheckedChange = { onApply(project.copy(outroCardEnabled = it)) })
-        Text("خاتمة تلقائية (شاشة CTA)",
+        Text(tr("خاتمة تلقائية (شاشة CTA)", "Automatic outro (CTA screen)"),
             style = MaterialTheme.typography.bodyMedium)
     }
     if (project.outroCardEnabled) {
-        Text("مدة الخاتمة: ${project.outroCardSeconds.roundToInt()}ث",
+        Text(tr("مدة الخاتمة: ${project.outroCardSeconds.roundToInt()}ث",
+            "Outro length: ${project.outroCardSeconds.roundToInt()} s"),
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.outroCardSeconds,
             onValueChange = {
@@ -160,12 +171,13 @@ fun ProCinemaTab(
             },
             valueRange = 1f..10f, modifier = Modifier.fillMaxWidth())
         OutlinedTextInput(
-            label = "نص الدعوة في الخاتمة",
+            label = tr("نص الدعوة في الخاتمة", "Call-to-action text on the outro"),
             value = project.outroCtaText,
             onValueChange = { onApply(project.copy(outroCtaText = it)) })
     }
     OutlinedTextInput(
-        label = "اسم العلامة/القناة على البطاقات",
+        label = tr("اسم العلامة/القناة على البطاقات",
+            "Brand/channel name on the cards"),
         value = project.brandText,
         onValueChange = { onApply(project.copy(brandText = it)) })
     Text(slateSummaryAr(buildSlatePlan(project)),
@@ -174,7 +186,9 @@ fun ProCinemaTab(
 
     // --- repurpose ----------------------------------------------------------
     val targetPlatform = oppositePlatform(project.platform)
-    Deep3DButton51("حوّل إلى ${platformLabelAr(targetPlatform)}",
+    Deep3DButton51(
+        tr("حوّل إلى ${platformLabelAr(targetPlatform)}",
+            "Convert to ${platformLabelAr(targetPlatform)}"),
         Icons.Default.AutoAwesome, Modifier.fillMaxWidth()) {
         val (copy, changes) = buildRepurposedProject(project, targetPlatform)
         onApply(copy)
@@ -186,14 +200,18 @@ fun ProCinemaTab(
     }
 
     // --- portable bundle ----------------------------------------------------
-    Text("حزمة مشروع محمولة (.avs)",
+    Text(tr("حزمة مشروع محمولة (.avs)", "Portable project bundle (.avs)"),
         fontWeight = FontWeight.Bold,
         style = MaterialTheme.typography.bodyMedium)
     Text(bundleFormatNoteAr(), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextButton(onClick = onBundleExport) { Text("صدّر الحزمة") }
-        TextButton(onClick = onBundleImport) { Text("استورد حزمة") }
+        TextButton(onClick = onBundleExport) {
+            Text(tr("صدّر الحزمة", "Export bundle"))
+        }
+        TextButton(onClick = onBundleImport) {
+            Text(tr("استورد حزمة", "Import bundle"))
+        }
     }
 
     if (report.isNotBlank()) {
@@ -215,13 +233,16 @@ fun ProSfxAndLoudness(
     var measuring by remember { mutableStateOf(false) }
     var measuredPlan by remember { mutableStateOf<AutoLoudnessPlan?>(null) }
 
-    SubHeader(Icons.Default.LibraryMusic, "مؤثرات وتطبيع وتصدير صوتي")
-    ChoiceRow("مؤثر الانتقال",
-        sfxSpecs.map { it.id to it.labelAr }, project.sfxStyle) { id ->
+    SubHeader(Icons.Default.LibraryMusic,
+        tr("مؤثرات وتطبيع وتصدير صوتي", "SFX, loudness and audio export"))
+    ChoiceRow(tr("مؤثر الانتقال", "Transition SFX"),
+        sfxSpecs.map { it.id to localizedLabel(it.labelAr, it.labelEn) },
+        project.sfxStyle) { id ->
         onApply(project.copy(sfxStyle = id))
     }
     if (sfxSpecById(project.sfxStyle).durationMs > 0) {
-        Text("مستوى المؤثر: ${project.sfxVolumePercent}٪",
+        Text(tr("مستوى المؤثر: ${project.sfxVolumePercent}٪",
+            "SFX level: ${project.sfxVolumePercent}%"),
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.sfxVolumePercent / 100f,
             onValueChange = {
@@ -237,10 +258,12 @@ fun ProSfxAndLoudness(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = project.autoLoudness,
             onCheckedChange = { onApply(project.copy(autoLoudness = it)) })
-        Text("تطبيع مستوى تلقائي عند التصدير",
+        Text(tr("تطبيع مستوى تلقائي عند التصدير",
+            "Automatic level balancing on export"),
             style = MaterialTheme.typography.bodyMedium)
     }
-    Text("الهدف: ${project.loudnessTargetLufs.roundToInt()} LUFS (تقريب)",
+    Text(tr("الهدف: ${project.loudnessTargetLufs.roundToInt()} LUFS (تقريب)",
+        "Target: ${project.loudnessTargetLufs.roundToInt()} LUFS (approximate)"),
         style = MaterialTheme.typography.bodySmall)
     GoldSlider(value = project.loudnessTargetLufs,
         onValueChange = {
@@ -251,7 +274,8 @@ fun ProSfxAndLoudness(
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         TextButton(enabled = !measuring, onClick = {
             measuring = true
-            loudnessReport = "جارٍ قياس المسارات…"
+            loudnessReport = tr("جارٍ قياس المسارات…",
+                "Measuring the tracks…")
             scope.launch {
                 val plan = withContext(Dispatchers.IO) {
                     runCatching { buildProjectLoudnessPlan(context, project) }
@@ -259,30 +283,40 @@ fun ProSfxAndLoudness(
                 }
                 measuredPlan = plan
                 measuring = false
-                loudnessReport = if (plan == null) "تعذّر القياس"
+                loudnessReport = if (plan == null)
+                    tr("تعذّر القياس", "Measurement failed")
                 else autoLoudnessSummaryAr(plan)
             }
-        }) { Text(if (measuring) "يقيس…" else "اقس مستوى الصوت الآن") }
+        }) {
+            Text(if (measuring) tr("يقيس…", "Measuring…")
+            else tr("اقس مستوى الصوت الآن", "Measure the level now"))
+        }
         if (measuredPlan != null) {
             TextButton(onClick = {
                 val plan = measuredPlan ?: return@TextButton
                 onApply(applyAutoLoudness(project, plan))
-                loudnessReport = "طُبّقت الموازنة على مستويات المشروع"
-            }) { Text("طبّق الموازنة") }
+                loudnessReport = tr(
+                    "طُبّقت الموازنة على مستويات المشروع",
+                    "Balancing applied to the project levels")
+            }) { Text(tr("طبّق الموازنة", "Apply balancing")) }
         }
         TextButton(onClick = {
             onApply(resetLoudness(project))
-            loudnessReport = "أُعيدت المستويات إلى 100٪"
-        }) { Text("تصفير") }
+            loudnessReport = tr("أُعيدت المستويات إلى 100٪",
+                "Levels reset to 100%")
+        }) { Text(tr("تصفير", "Reset")) }
     }
     if (loudnessReport.isNotBlank()) {
         Text(loudnessReport, style = MaterialTheme.typography.bodySmall,
             color = StudioGoldBright)
     }
 
-    Deep3DButton51("تصدير صوتي فقط (بودكاست .m4a)",
+    Deep3DButton51(tr("تصدير صوتي فقط (بودكاست .m4a)",
+        "Audio-only export (podcast .m4a)"),
         Icons.Default.Tune, Modifier.fillMaxWidth()) { onAudioExport() }
-    Text("يُصدَّر المزيج الصوتي نفسه (راوٍ + موسيقى + خفض + مؤثرات) بلا فيديو.",
+    Text(tr("يُصدَّر المزيج الصوتي نفسه (راوٍ + موسيقى + خفض + مؤثرات) بلا فيديو.",
+        "Exports the same audio mix (voice + music + ducking + SFX) " +
+            "without video."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -298,30 +332,41 @@ fun ProQueueTab(
     onClearFinished: () -> Unit,
     onRemove: (String) -> Unit
 ) {
-    SubHeader(Icons.Default.Storage, "طابور التصدير")
+    SubHeader(Icons.Default.Storage, tr("طابور التصدير", "Export queue"))
     Text(queueSummaryAr(queue), fontWeight = FontWeight.Bold,
         style = MaterialTheme.typography.bodyMedium)
-    Text("الطابور يحفظ حالته على الهاتف؛ إن أُغلق التطبيق أثناء التصدير " +
+    Text(tr("الطابور يحفظ حالته على الهاتف؛ إن أُغلق التطبيق أثناء التصدير " +
         "يُستكمل العنصر تلقائيًا عند إعادة الفتح.",
+        "The queue is stored on the phone; if the app is closed while " +
+            "exporting, the item resumes automatically on reopening."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextButton(onClick = onAdd) { Text("أضف المشروع الحالي") }
+        TextButton(onClick = onAdd) {
+            Text(tr("أضف المشروع الحالي", "Add the current project"))
+        }
         TextButton(enabled = queue.nextPending() != null,
-            onClick = onNext) { Text("صدّر التالي (صوتي)") }
+            onClick = onNext) {
+            Text(tr("صدّر التالي (صوتي)", "Export the next one (audio)"))
+        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         TextButton(enabled = queue.failedCount > 0,
-            onClick = onRetry) { Text("أعد المحاولة للفاشلة") }
+            onClick = onRetry) {
+            Text(tr("أعد المحاولة للفاشلة", "Retry the failed ones"))
+        }
         TextButton(enabled = queue.doneCount > 0,
-            onClick = onClearFinished) { Text("أفرغ المنتهية") }
+            onClick = onClearFinished) {
+            Text(tr("أفرغ المنتهية", "Clear the finished ones"))
+        }
     }
     if (status.isNotBlank()) {
         Text(status, style = MaterialTheme.typography.bodySmall,
             color = StudioGoldBright)
     }
     if (queue.items.isEmpty()) {
-        Text("لا عناصر بعد.", style = MaterialTheme.typography.bodySmall)
+        Text(tr("لا عناصر بعد.", "No items yet."),
+            style = MaterialTheme.typography.bodySmall)
     }
     queue.items.forEach { item ->
         Card(
@@ -342,7 +387,7 @@ fun ProQueueTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = { onRemove(item.projectId) }) {
-                    Text("إزالة")
+                    Text(tr("إزالة", "Remove"))
                 }
             }
         }
@@ -410,13 +455,18 @@ fun ProSelfCheckTab(project: VideoProject) {
     var running by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf("") }
 
-    SubHeader(Icons.Default.FactCheck, "فحص شامل للتطبيق")
-    Text("يشغّل كل خدمة فعليًا على هذا الجهاز: تحليل الوسائط، الترجمة، " +
+    SubHeader(Icons.Default.FactCheck,
+        tr("فحص شامل للتطبيق", "Full app health check"))
+    Text(tr("يشغّل كل خدمة فعليًا على هذا الجهاز: تحليل الوسائط، الترجمة، " +
         "الطابور، القوالب، الكاش، المؤثرات والبطاقات — ويعرض القياس.",
+        "Runs every service for real on this device - media analysis, " +
+            "captions, queue, templates, cache, SFX and slate rendering - " +
+            "and shows the measurement."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     Deep3DButton51(
-        if (running) "جارٍ الفحص…" else "ابدأ الفحص الشامل",
+        if (running) tr("جارٍ الفحص…", "Checking…")
+        else tr("ابدأ الفحص الشامل", "Start the full check"),
         Icons.Default.FactCheck, Modifier.fillMaxWidth()) {
         if (!running) {
             running = true
@@ -432,15 +482,17 @@ fun ProSelfCheckTab(project: VideoProject) {
     }
     val current = report
     if (current != null) {
-        Text("النتيجة: ${current.passed}/${current.total} ناجح " +
+        Text(tr("النتيجة: ${current.passed}/${current.total} ناجح " +
             "(${current.scorePercent}٪)",
+            "Result: ${current.passed}/${current.total} passed " +
+                "(${current.scorePercent}%)"),
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = {
             copyTextToClipboard(context, "self-check",
                 selfCheckReportText(current))
-            copied = "نُسخ تقرير الفحص"
-        }) { Text("انسخ التقرير") }
+            copied = tr("نُسخ تقرير الفحص", "Health report copied")
+        }) { Text(tr("انسخ التقرير", "Copy the report")) }
         if (copied.isNotBlank()) {
             Text(copied, style = MaterialTheme.typography.bodySmall,
                 color = StudioGoldBright)
@@ -467,7 +519,8 @@ fun ProSelfCheckTab(project: VideoProject) {
                     Text(result.detailAr,
                         style = MaterialTheme.typography.bodySmall)
                     if (!result.ok && result.fixHintAr.isNotBlank()) {
-                        Text("إصلاح: ${result.fixHintAr}",
+                        Text(tr("إصلاح: ${result.fixHintAr}",
+                            "Fix: ${result.fixHintAr}"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error)
                     }
