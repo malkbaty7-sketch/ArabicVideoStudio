@@ -270,7 +270,7 @@ fun contrastRatio42(foreground: Color, background: Color): Double {
 
 /** Global live palette + UX switches read during composition. */
 object StudioPalette {
-    var tokens by mutableStateOf(tokensFor(studioThemes.first(), true, -1f))
+    var tokens by mutableStateOf(tokensFor(studioThemes.first(), false, -1f))
     var animationsEnabled by mutableStateOf(true)
     var glassEnabled by mutableStateOf(true)
     var largerTouch by mutableStateOf(false)
