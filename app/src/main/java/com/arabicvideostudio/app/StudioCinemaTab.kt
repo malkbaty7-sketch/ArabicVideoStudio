@@ -117,7 +117,7 @@ fun ProCinemaTab(
                 else chapters, style = MaterialTheme.typography.bodySmall)
             if (chapters.isNotBlank()) {
                 TextButton(onClick = {
-                    copyToClipboard(context, "chapters", chapters)
+                    copyTextToClipboard(context, "chapters", chapters)
                     report = "نُسخت الفصول"
                 }) {
                     Icon(Icons.Default.ContentCopy, contentDescription = null)
@@ -363,7 +363,7 @@ private fun OutlinedTextInput(
 }
 
 /** Clipboard helper that never throws (some devices deny the service). */
-fun copyToClipboard(context: Context, label: String, text: String) {
+fun copyTextToClipboard(context: Context, label: String, text: String) {
     runCatching {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
             as? ClipboardManager ?: return
