@@ -177,7 +177,7 @@ fun proposeImportMatches(
                 "لا مشهد معلّق متبقٍّ — مشهد جديد")
         }
     }
-    return result.map { it!! }
+    return result.filterNotNull()
 }
 
 /** Next manual assignment when cycling: scenes, then new, then skip. */
