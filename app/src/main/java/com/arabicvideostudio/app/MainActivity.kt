@@ -2774,6 +2774,7 @@ fun StudioApp() {
         persistQueueState(markQueueRunning(exportQueue, item.projectId))
         queueStatus = "قيد تصدير «${target.title}»"
         val outFile = File(queueExportDir(context), audioExportFileName(target))
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
         startLocalAudioExport(context, target, outFile,
             onStatus = { queueStatus = it },
             onProgress = { },
@@ -2787,6 +2788,7 @@ fun StudioApp() {
                     item.projectId, message))
                 queueStatus = "فشل: $message"
             })
+        }
     }
     val audioExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("audio/mp4")
@@ -2796,6 +2798,7 @@ fun StudioApp() {
             val outFile = File(context.cacheDir, "audio_${target.id}.m4a")
             runCatching { outFile.delete() }
             notice = "بدأ التصدير الصوتي…"
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             startLocalAudioExport(context, target, outFile,
                 onStatus = { notice = it },
                 onProgress = { },
@@ -2812,6 +2815,7 @@ fun StudioApp() {
                     else "تعذر حفظ الملف الصوتي"
                 },
                 onFailure = { message -> notice = message })
+            }
         }
     }
     val bundleExportLauncher = rememberLauncherForActivityResult(
