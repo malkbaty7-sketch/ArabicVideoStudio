@@ -2746,6 +2746,120 @@ fun StudioApp() {
     var historyProjectId by remember { mutableStateOf<String?>(null) }
     var historyTick by remember { mutableStateOf(0) }
     var showProTools by remember { mutableStateOf(false) }
+
+    // 5.0: persistent export queue (resumed after a kill), audio-only export
+    // and portable .avs bundles all live here so the dialog stays declarative.
+    var exportQueue by remember { mutableStateOf(ExportQueue()) }
+    var queueStatus by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val loaded = runCatching { loadResumedQueue(context) }
+            .getOrDefault(ExportQueue() to 0)
+        exportQueue = loaded.first
+        if (loaded.second > 0) {
+            queueStatus = "استُكمل ${loaded.second} عنصرًا كان قيد التصدير"
+        }
+    }
+    fun persistQueueState(next: ExportQueue) {
+        exportQueue = next
+        saveQueue(context, next)
+    }
+    fun runQueueItemAudio(item: QueueItem) {
+        val target = projects.firstOrNull { it.id == item.projectId }
+        if (target == null) {
+            persistQueueState(markQueueFailed(exportQueue, item.projectId,
+                "المشروع غير موجود في هذا الجهاز"))
+            queueStatus = "المشروع غير موجود — عُلّم كفاشل"
+            return
+        }
+        persistQueueState(markQueueRunning(exportQueue, item.projectId))
+        queueStatus = "قيد تصدير «${target.title}»"
+        val outFile = File(queueExportDir(context), audioExportFileName(target))
+        startLocalAudioExport(context, target, outFile,
+            onStatus = { queueStatus = it },
+            onProgress = { },
+            onComplete = { path ->
+                persistQueueState(markQueueDone(exportQueue,
+                    item.projectId, path))
+                queueStatus = "تم التصدير: $path"
+            },
+            onFailure = { message ->
+                persistQueueState(markQueueFailed(exportQueue,
+                    item.projectId, message))
+                queueStatus = "فشل: $message"
+            })
+    }
+    val audioExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/mp4")
+    ) { uri ->
+        val target = projects.firstOrNull { it.id == selectedId }
+        if (uri != null && target != null) {
+            val outFile = File(context.cacheDir, "audio_${target.id}.m4a")
+            runCatching { outFile.delete() }
+            notice = "بدأ التصدير الصوتي…"
+            startLocalAudioExport(context, target, outFile,
+                onStatus = { notice = it },
+                onProgress = { },
+                onComplete = { path ->
+                    val ok = runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            File(path).inputStream().use { input ->
+                                input.copyTo(out)
+                            }
+                        } ?: error("no stream")
+                    }.isSuccess
+                    runCatching { File(path).delete() }
+                    notice = if (ok) "تم حفظ الملف الصوتي (.m4a)"
+                    else "تعذر حفظ الملف الصوتي"
+                },
+                onFailure = { message -> notice = message })
+        }
+    }
+    val bundleExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        val target = projects.firstOrNull { it.id == selectedId }
+        if (uri != null && target != null) {
+            val bytes = runCatching { buildPortableBundle(target) }.getOrNull()
+            val ok = bytes != null && runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(bytes)
+                } ?: error("no stream")
+            }.isSuccess
+            notice = if (ok) "صُدّرت حزمة .avs (${formatBytes(bytes!!.size.toLong())})"
+            else "تعذر تصدير الحزمة"
+        }
+    }
+    val bundleImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use {
+                    it.readBytes()
+                } ?: error("no stream")
+                readPortableBundle(bytes)
+            }
+            result.onSuccess { contents ->
+                val imported = contents.project
+                if (imported == null) {
+                    notice = "حزمة غير صالحة: " +
+                        (contents.problems.firstOrNull() ?: "لا مشروع داخلها")
+                } else {
+                    val fresh = imported.copy(
+                        id = UUID.randomUUID().toString(),
+                        scenes = imported.scenes.map {
+                            it.copy(id = UUID.randomUUID().toString())
+                        })
+                    persist(listOf(fresh) + projects)
+                    selectedId = fresh.id
+                    notice = "استُوردت «${fresh.title}»" + when {
+                        contents.verified -> " — تحقق السلامة ✓"
+                        else -> " (تحذير: ${contents.problems.size} مشكلة تحقق)"
+                    }
+                }
+            }.onFailure { notice = "تعذرت قراءة الحزمة" }
+        }
+    }
     LaunchedEffect(selectedId) {
         val current = projects.firstOrNull { it.id == selectedId }
         if (current != null) {
@@ -3164,7 +3278,42 @@ fun StudioApp() {
                     }
                     applyProjectEdit(changed)
                 },
-                onClose = { showProTools = false })
+                onClose = { showProTools = false },
+                onAudioExport = {
+                    audioExportLauncher.safeLaunch(
+                        audioExportFileName(current))
+                },
+                onBundleExport = {
+                    bundleExportLauncher.safeLaunch(bundleFileName(current))
+                },
+                onBundleImport = {
+                    bundleImportLauncher.safeLaunch(
+                        arrayOf("application/zip", "application/octet-stream"))
+                },
+                queue = exportQueue,
+                queueStatus = queueStatus,
+                onQueueAdd = {
+                    persistQueueState(enqueueProject(exportQueue, current))
+                    queueStatus = "أُضيف «${current.title}» إلى الطابور"
+                },
+                onQueueNext = {
+                    val next = exportQueue.nextPending()
+                    if (next == null) queueStatus = "لا عنصر في الانتظار"
+                    else runQueueItemAudio(next)
+                },
+                onQueueRetry = {
+                    val (retried, count) = retryFailedQueue(exportQueue)
+                    persistQueueState(retried)
+                    queueStatus = "أُعيدت $count محاولة إلى الانتظار"
+                },
+                onQueueClearFinished = {
+                    persistQueueState(dropFinishedQueue(exportQueue))
+                    queueStatus = "أُفرغت العناصر المنتهية"
+                },
+                onQueueRemove = { projectId ->
+                    persistQueueState(removeQueueItem(exportQueue, projectId))
+                    queueStatus = "أُزيل عنصر من الطابور"
+                })
         }
         if (showSettings) SettingsControlCenter(ux, appSettings, useDark,
             themeMode,
@@ -8323,7 +8472,7 @@ private class FadeAudioProcessor(
 }
 
 @OptIn(UnstableApi::class)
-private fun audioProcessorsFor(
+internal fun audioProcessorsFor(
     volume: Float, totalMs: Long, fadeInSec: Float, fadeOutSec: Float,
     introGain: Float = 1f, outroGain: Float = 1f,
     curve: String = "smooth"
@@ -8579,9 +8728,17 @@ fun startLocalMp4Export(
             onFailure("أرفق صورة أو فيديو قابلًا للقراءة واحدًا على الأقل.")
             return null
         }
-        val totalDurationMs = usableScenes.sumOf { (scene, _, _) ->
+        // 5.0 cinematic stage: the intro/outro slates are real image items
+        // added to the composition, so the timeline (and every audio offset)
+        // must account for them.
+        val slatePlan = runCatching { buildSlatePlan(project) }
+            .getOrDefault(SlatePlan(0L, 0L, project.title, "", "", ""))
+        val scenesDurationMs = usableScenes.sumOf { (scene, _, _) ->
             scene.duration.coerceIn(1, 600) * 1000L
         }
+        val totalDurationMs = scenesDurationMs + slatePlan.extraMs
+        val introShiftSec =
+            if (slatePlan.hasIntro) (slatePlan.introMs / 1000L).toInt() else 0
 
         val videoItems = usableScenes.mapIndexed { index, (scene, choice, preMotion) ->
             val durationMs = scene.duration.coerceIn(1, 600) * 1000L
@@ -8603,16 +8760,19 @@ fun startLocalMp4Export(
                     .build()
             }
             val videoEffects = mutableListOf<androidx.media3.common.Effect>()
-            if (scene.brightness != 0f) {
-                videoEffects += Brightness(scene.brightness.coerceIn(-1f, 1f))
+            // 5.0: a project-level colour grade (cinematic preset) overrides
+            // the per-scene channels, so the whole episode shares one look.
+            val grade = effectiveGrade(scene, project)
+            if (grade.brightness != 0f) {
+                videoEffects += Brightness(grade.brightness)
             }
-            if (scene.contrast != 1f) {
+            if (grade.contrast != 1f) {
                 videoEffects += Contrast(
-                    (scene.contrast - 1f).coerceIn(-1f, 1f))
+                    (grade.contrast - 1f).coerceIn(-1f, 1f))
             }
-            if (scene.saturation != 1f) {
+            if (grade.saturation != 1f) {
                 videoEffects += HslAdjustment.Builder()
-                    .adjustSaturation(((scene.saturation - 1f) * 100f)
+                    .adjustSaturation(((grade.saturation - 1f) * 100f)
                         .coerceIn(-100f, 100f))
                     .build()
             }
@@ -8651,7 +8811,28 @@ fun startLocalMp4Export(
         }
 
         val sequences = mutableListOf<EditedMediaItemSequence>()
-        sequences += EditedMediaItemSequence.withVideoFrom(videoItems)
+        // 5.0: intro/outro cards are rendered locally as JPEGs and exported as
+        // still image items, so they behave exactly like any other scene.
+        fun slateItem(kind: String, durationMs: Long): EditedMediaItem? {
+            val (slateWidth, slateHeight) = outputSizeFor(
+                project.platform, project.resolution)
+            val file = renderSlateJpeg(context, project, kind,
+                slateWidth, slateHeight) ?: return null
+            val item = MediaItem.Builder()
+                .setUri(Uri.fromFile(file))
+                .setImageDurationMs(durationMs)
+                .build()
+            return EditedMediaItem.Builder(item)
+                .setFrameRate(project.fps.coerceIn(1, 60))
+                .build()
+        }
+        val introItem = if (slatePlan.hasIntro)
+            slateItem("intro", slatePlan.introMs) else null
+        val outroItem = if (slatePlan.hasOutro)
+            slateItem("outro", slatePlan.outroMs) else null
+        val allVideoItems = listOfNotNull(introItem) + videoItems +
+            listOfNotNull(outroItem)
+        sequences += EditedMediaItemSequence.withVideoFrom(allVideoItems)
 
         fun audioSequence(
             uriString: String, volume: Float, offsetSec: Int, loop: Boolean,
@@ -8697,9 +8878,21 @@ fun startLocalMp4Export(
             .filter { uriReadable(context, it.uri) }
         val hasNarration = uriReadable(context, project.narrationAudioUri) ||
             voiceSegments.isNotEmpty()
+        // 5.0: automatic loudness balancing. Measured once per export from the
+        // real tracks; a failure simply keeps the user's own levels.
+        val loudProject = if (project.autoLoudness) {
+            onStatus("قياس مستوى الصوت للموازنة التلقائية")
+            val plan = runCatching {
+                buildProjectLoudnessPlan(context, project)
+            }.getOrNull()
+            if (plan != null && !plan.isEmpty) {
+                applyAutoLoudness(project, plan)
+            } else project
+        } else project
         if (uriReadable(context, project.narrationAudioUri)) {
             sequences += audioSequence(project.narrationAudioUri,
-                project.narrationVolume, project.narrationOffsetSec, loop = false,
+                loudProject.narrationVolume,
+                project.narrationOffsetSec + introShiftSec, loop = false,
                 fadeInSec = project.narrationFadeInSec,
                 fadeOutSec = project.narrationFadeOutSec,
                 trimStartSec = project.narrationTrimStartSec,
@@ -8710,7 +8903,7 @@ fun startLocalMp4Export(
         // each with its own volume and the project voice DSP chain.
         voiceSegments.forEach { segment ->
             sequences += audioSequence(segment.uri, segment.volume,
-                segment.offsetSec.toInt(), loop = false,
+                segment.offsetSec.toInt() + introShiftSec, loop = false,
                 extraProcessors = voiceDspProcessors(project))
         }
         if (uriReadable(context, project.musicAudioUri)) {
@@ -8729,11 +8922,11 @@ fun startLocalMp4Export(
             } else null
             onProgress(analysisProgress(canDuck, true))
             val musicVolume = if (project.ducking && hasNarration && duckPlan == null)
-                project.musicVolume *
+                loudProject.musicVolume *
                     duckingGain(project.duckingLevelPercent)
-                else project.musicVolume
+                else loudProject.musicVolume
             sequences += audioSequence(project.musicAudioUri,
-                musicVolume, project.musicOffsetSec, loop = true,
+                musicVolume, project.musicOffsetSec + introShiftSec, loop = true,
                 fadeInSec = project.musicFadeInSec,
                 fadeOutSec = project.musicFadeOutSec,
                 trimStartSec = project.musicTrimStartSec.toFloat(),
@@ -8743,6 +8936,19 @@ fun startLocalMp4Export(
                 extraProcessors = duckPlan
                     ?.let { plan -> listOf<AudioProcessor>(DuckAudioProcessor(plan)) }
                     ?: emptyList<AudioProcessor>())
+        }
+        // 5.0: procedural transition SFX, generated locally as WAV files and
+        // placed at the real boundaries between scenes.
+        val sfxFile = if (sfxSpecById(project.sfxStyle).durationMs > 0)
+            runCatching { writeSfxWav(context, project) }.getOrNull() else null
+        if (sfxFile != null) {
+            val cues = sfxCuesFor(usableScenes.map { it.first },
+                project.sfxStyle)
+            cues.forEach { cue ->
+                sequences += audioSequence(Uri.fromFile(sfxFile).toString(),
+                    1f, (cue.atMs / 1000L).toInt() + introShiftSec,
+                    loop = false)
+            }
         }
 
         val (outWidth, outHeight) = outputSizeFor(project.platform, project.resolution)
