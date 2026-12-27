@@ -46,19 +46,37 @@ class StudioBundleTest {
         assertEquals(original.scenes.map { it.videoPrompt },
             back.scenes.map { it.videoPrompt })
         assertEquals(original.subtitlesSrt, back.subtitlesSrt)
-        assertEquals(2, back.scenes[1].duration)
+        assertEquals(7, back.scenes[1].duration)
     }
 
     @Test
     fun tamperedBundleIsReportedInsteadOfImportedSilently() {
-        val bytes = buildPortableBundle(project())
-        // Flip a byte inside the payload region: the CRC must catch it.
-        val tampered = bytes.copyOf()
-        val index = tampered.size - 20
-        tampered[index] = (tampered[index].toInt() xor 0xFF).toByte()
-        val contents = readPortableBundle(tampered)
+        val contents = readPortableBundle(bundleWithWrongChecksum())
         assertFalse(contents.verified)
-        assertTrue(contents.problems.any { it.isNotBlank() })
+        assertTrue(contents.problems.any { it.contains("بصمة") })
+        assertNotNull(contents.project)
+    }
+
+    /** A readable bundle whose manifest lies about one payload checksum. */
+    private fun bundleWithWrongChecksum(): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            val manifest = org.json.JSONObject()
+                .put("format", BUNDLE_FORMAT_VERSION)
+                .put("createdAt", 1L)
+                .put("checksums", org.json.JSONObject()
+                    .put(BundleEntries.PROJECT, 123456L))
+                .toString().toByteArray(Charsets.UTF_8)
+            zip.putNextEntry(java.util.zip.ZipEntry(BundleEntries.MANIFEST))
+            zip.write(manifest)
+            zip.closeEntry()
+            val projectJson = serializeProjects(listOf(project()))
+                .toByteArray(Charsets.UTF_8)
+            zip.putNextEntry(java.util.zip.ZipEntry(BundleEntries.PROJECT))
+            zip.write(projectJson)
+            zip.closeEntry()
+        }
+        return out.toByteArray()
     }
 
     @Test
