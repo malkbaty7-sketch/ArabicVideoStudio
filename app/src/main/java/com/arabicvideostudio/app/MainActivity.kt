@@ -8520,7 +8520,16 @@ fun startLocalMp4Export(
                     Triple(scene, choice, effects)
                 })
             }
-            futures.map { it.get() }
+            // Report real preparation progress as scenes are prepared, so
+            // the bar moves only when work actually finished.
+            futures.mapIndexed { index, future ->
+                val value = future.get()
+                onProgress(preparationProgress(index + 1, futures.size))
+                if (futures.size > 1) {
+                    onStatus("تحضير المشاهد ${index + 1}/${futures.size}")
+                }
+                value
+            }
         } finally {
             prepPool.shutdown()
         }
@@ -8672,11 +8681,14 @@ fun startLocalMp4Export(
             // dips only while the narrator speaks. If analysis fails we keep
             // the previous constant-gain behaviour instead of risking a
             // loud music bed under the voice.
-            val duckPlan = if (project.ducking && hasNarration) {
+            val canDuck = project.ducking && hasNarration
+            if (canDuck) onProgress(analysisProgress(true, false))
+            val duckPlan = if (canDuck) {
                 runCatching {
                     buildProjectDuckPlan(context, project, totalDurationMs)
                 }.getOrNull()
             } else null
+            onProgress(analysisProgress(canDuck, true))
             val musicVolume = if (project.ducking && hasNarration && duckPlan == null)
                 project.musicVolume *
                     duckingGain(project.duckingLevelPercent)
@@ -8765,6 +8777,8 @@ fun startLocalMp4Export(
         transformer.start(composition, output.absolutePath)
         val progressHolder = ProgressHolder()
         var lastProgress = -1
+        // Wall clock start, used for the remaining-time estimate below.
+        val startedAtMs = android.os.SystemClock.elapsedRealtime()
         val poll = object : Runnable {
             override fun run() {
                 if (finished) return
@@ -8776,7 +8790,12 @@ fun startLocalMp4Export(
                         // moves, slower while the encoder is steady.
                         if (progressHolder.progress != lastProgress) {
                             lastProgress = progressHolder.progress
-                            onProgress(progressHolder.progress)
+                            val overall = encodingToOverallProgress(
+                                progressHolder.progress)
+                            onProgress(overall)
+                            onStatus(exportProgressLineAr(overall,
+                                exportEtaSeconds(startedAtMs,
+                                    progressHolder.progress)))
                             delayMs = 200L
                         }
                     }
