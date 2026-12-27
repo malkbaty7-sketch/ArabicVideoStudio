@@ -320,6 +320,12 @@ private fun ProCaptionTab(project: VideoProject, onApply: (VideoProject) -> Unit
         Text("خلفية نصية خلف الترجمة",
             style = MaterialTheme.typography.bodyMedium)
     }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = project.karaokeHighlight,
+            onCheckedChange = { onApply(project.copy(karaokeHighlight = it)) })
+        Text("تمييز الكلمة المنطوقة (Karaoke) عند الحرق",
+            style = MaterialTheme.typography.bodyMedium)
+    }
     Text("حجم الترجمة: ${(project.subtitleScale * 100).roundToInt()}٪",
         style = MaterialTheme.typography.bodySmall)
     GoldSlider(value = project.subtitleScale,
