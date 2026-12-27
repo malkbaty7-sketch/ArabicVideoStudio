@@ -378,7 +378,7 @@ fun duckSourcesFor(context: Context, project: VideoProject): List<DuckSource> {
             if (uriReadable(context, segment.uri)) {
                 out += DuckSource(
                     uriString = segment.uri,
-                    offsetMs = segment.offsetSec * 1000
+                    offsetMs = (segment.offsetSec * 1000).toInt()
                 )
             }
         }
