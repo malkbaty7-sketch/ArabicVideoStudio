@@ -76,9 +76,18 @@ fun startLocalAudioExport(
     onComplete: (String) -> Unit,
     onFailure: (String) -> Unit
 ): Transformer? {
+    // Callbacks are always delivered on the main looper: preparation decodes
+    // audio (slow), so callers are expected to start this off the main thread.
+    val mainHandler = Handler(Looper.getMainLooper())
+    fun reportStatus(message: String) {
+        mainHandler.post { runCatching { onStatus(message) } }
+    }
+    fun reportFailure(message: String) {
+        mainHandler.post { runCatching { onFailure(message) } }
+    }
     return try {
         if (audioTrackCount(context, project) == 0) {
-            onFailure("لا يوجد صوت مقروء: أرفق تعليقًا أو موسيقى أولًا")
+            reportFailure("لا يوجد صوت مقروء: أرفق تعليقًا أو موسيقى أولًا")
             return null
         }
         val totalSec = audioExportDurationSec(project)
@@ -158,7 +167,7 @@ fun startLocalAudioExport(
         }
         if (uriReadable(context, project.musicAudioUri)) {
             val duckPlan = if (project.ducking && hasNarration) {
-                onStatus("تحليل الصوت لخفض الموسيقى")
+                reportStatus("تحليل الصوت لخفض الموسيقى")
                 runCatching {
                     buildProjectDuckPlan(context, project, totalMs)
                 }.getOrNull()
@@ -188,15 +197,16 @@ fun startLocalAudioExport(
             }
         }
         if (sequences.isEmpty()) {
-            onFailure("لا يوجد صوت مقروء: أرفق تعليقًا أو موسيقى أولًا")
+            reportFailure("لا يوجد صوت مقروء: أرفق تعليقًا أو موسيقى أولًا")
             return null
         }
 
-        onStatus("تحضير تصدير صوتي (${totalSec}ث، ${sequences.size} مسارًا)")
+        reportStatus(
+            "تحضير تصدير صوتي (${totalSec}ث، ${sequences.size} مسارًا)")
         val composition = Composition.Builder(sequences).build()
 
         var finished = false
-        val handler = Handler(Looper.getMainLooper())
+        val handler = mainHandler
         val transformer = Transformer.Builder(context)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(
@@ -252,7 +262,7 @@ fun startLocalAudioExport(
         transformer
     } catch (e: Exception) {
         runCatching { outputFile.delete() }
-        onFailure(e.localizedMessage ?: "تعذر بدء التصدير الصوتي")
+        reportFailure(e.localizedMessage ?: "تعذر بدء التصدير الصوتي")
         null
     }
 }
