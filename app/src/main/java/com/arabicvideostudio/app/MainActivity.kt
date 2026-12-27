@@ -4354,6 +4354,12 @@ fun ProjectEditorContent(
         Spacer(Modifier.height(8.dp))
         StyleLockCard(project, onChange)
         Spacer(Modifier.height(8.dp))
+        TaifStudioCard(
+            project = project,
+            onChange = onChange,
+            onMessage = { exportMessage = it }
+        )
+        Spacer(Modifier.height(8.dp))
         }
         OutlinedTextField(project.narration, { onChange(project.copy(narration = it)) },
             label = { Text("نص التعليق الصوتي") }, modifier = Modifier.fillMaxWidth(),
