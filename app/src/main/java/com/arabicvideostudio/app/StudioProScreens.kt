@@ -31,6 +31,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -368,6 +369,8 @@ private fun ProTemplatesTab(project: VideoProject, onApply: (VideoProject) -> Un
     val context = LocalContext.current
     var templates by remember { mutableStateOf(loadTemplates(context)) }
     var report by remember { mutableStateOf("") }
+    var importText by remember { mutableStateOf("") }
+    var showImport by remember { mutableStateOf(false) }
 
     SubHeader(Icons.Default.Save, "القوالب المخصصة")
     Text("يحفظ القالب الأسلوب والصوت والترجمة وإعدادات التصدير " +
@@ -412,6 +415,52 @@ private fun ProTemplatesTab(project: VideoProject, onApply: (VideoProject) -> Un
                     }) { Text("حذف") }
                 }
             }
+        }
+    }
+    TextButton(onClick = { showImport = !showImport }) {
+        Text(if (showImport) "إخفاء الاستيراد" else "استورد حزمة قوالب من نص")
+    }
+    if (showImport) {
+        OutlinedTextField(
+            value = importText,
+            onValueChange = { importText = it },
+            label = { Text("الصق حزمة القوالب هنا") },
+            modifier = Modifier.fillMaxWidth())
+        TextButton(onClick = {
+            val imported = readTemplatePack(importText)
+            if (imported.isEmpty()) {
+                report = "لا قوالب صالحة في هذا النص"
+            } else {
+                var merged = templates
+                imported.forEach { merged = upsertTemplate(merged, it) }
+                templates = merged
+                storeTemplates(context, merged)
+                importText = ""
+                showImport = false
+                report = "استُوردت ${imported.size} قالبًا"
+            }
+        }) { Text("استورد") }
+    }
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text("تقرير جودة المشروع", fontWeight = FontWeight.Bold)
+            Text(buildProjectQualityReport(project),
+                style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = {
+                val clipboard = context.getSystemService(
+                    Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                runCatching {
+                    clipboard?.setPrimaryClip(ClipData.newPlainText(
+                        "quality-report",
+                        buildProjectQualityReport(project)))
+                }
+                report = "نُسخ تقرير الجودة"
+            }) { Text("انسخ التقرير") }
         }
     }
     if (templates.isNotEmpty()) {
