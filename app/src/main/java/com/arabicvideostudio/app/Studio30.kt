@@ -199,8 +199,9 @@ fun SanaaSkyline(modifier: Modifier = Modifier,
             drawRect(window.copy(alpha = 0.75f),
                 Offset(left, top + h * 0.045f), Size(tw, h * 0.022f))
             // Arched windows in staggered columns.
-            val cols = max(1, (tw / (h * 0.16f)).toInt())
-            val rows = max(1, ((h - top) / (h * 0.20f)).toInt())
+            val safeH = max(1f, h)
+            val cols = max(1, (tw / (safeH * 0.16f)).toInt())
+            val rows = max(1, ((safeH - top) / (safeH * 0.20f)).toInt())
             for (c in 0 until cols) for (r in 0 until rows) {
                 if ((c + r + index) % 3 == 2) continue // some windows dark
                 val wx = left + tw * (c + 0.5f) / cols
@@ -373,25 +374,25 @@ fun PremiereButton(label: String, icon: ImageVector, enabled: Boolean,
 fun FloatingSectionNav(section: EditorSection,
                        onNavigate: (EditorSection) -> Unit) {
     Box(Modifier.fillMaxWidth()
-        .padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Surface(shape = RoundedCornerShape(navPillCornerDp().dp),
-            color = MaterialTheme.colorScheme.surface.copy(
-                alpha = if (StudioPalette.glassEnabled) 0.80f else 1f),
-            border = androidx.compose.foundation.BorderStroke(1.dp,
-                StudioGold.copy(alpha = if (StudioPalette.glassEnabled)
-                    0.60f else 0.45f)),
-            shadowElevation = 14.dp,
-            modifier = Modifier.fillMaxWidth()) {
+        .padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Box(Modifier.fillMaxWidth()
+            .glassPanel(shape = RoundedCornerShape(navPillCornerDp().dp),
+                highlighted = true)) {
             Row(Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 editorSections.forEach { item ->
                     val isSelected = section == item
+                    val tokens = StudioPalette.tokens
+                    val activePill = if (tokens.isBrand) tokens.accentDeep
+                        else StudioGoldBright
+                    val activeFg = if (tokens.isBrand) Color.White
+                        else StudioCharcoal
                     val pillColor by animateColorAsState(
-                        if (isSelected) StudioGoldBright
+                        if (isSelected) activePill
                         else Color.Transparent,
                         animationSpec = tween(if (StudioPalette.animationsEnabled) 220 else 0), label = "navPill")
                     val contentColor by animateColorAsState(
-                        if (isSelected) StudioCharcoal
+                        if (isSelected) activeFg
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = tween(if (StudioPalette.animationsEnabled) 220 else 0), label = "navContent")
                     Column(Modifier.weight(1f).heightIn(min = if (StudioPalette.largerTouch) 64.dp else 56.dp)
