@@ -101,7 +101,8 @@ data class TaifDialect(
     val labelAr: String,
     val promptHint: String,
     val introLineVocalized: String,
-    val outroLineVocalized: String
+    val outroLineVocalized: String,
+    val labelEn: String = ""
 )
 
 data class TaifVoiceRole(
@@ -110,7 +111,8 @@ data class TaifVoiceRole(
     val presetId: String,
     val pitch: Float,
     val rate: Float,
-    val toneDescription: String
+    val toneDescription: String,
+    val labelEn: String = ""
 )
 
 data class TaifGestureBeat(
@@ -131,6 +133,7 @@ val taifDialects: List<TaifDialect> = listOf(
     TaifDialect(
         id = "sanaani",
         labelAr = "صنعاني",
+        labelEn = "Sanaani",
         promptHint = "Natural warm Sanaani Yemeni Arabic accent, clear unhurried pacing",
         introLineVocalized = "يَا جَمَاعَة، تَدْرُوا وِش الْقِصَّة الْعَجِيبَة وَرَاءَ",
         outroLineVocalized = "وِاِذَا عَجَبَتْكُم الْحِكَايَة، اشْتَرِكُوا وَخَلُّونَا نُكَمِّل الْقِصَّة الْجَايَة!"
@@ -138,6 +141,7 @@ val taifDialects: List<TaifDialect> = listOf(
     TaifDialect(
         id = "hadhrami",
         labelAr = "حضرمي",
+        labelEn = "Hadhrami",
         promptHint = "Authentic calm Hadhrami Yemeni Arabic accent, warm storytelling cadence",
         introLineVocalized = "حَيَّاكُمُ الله، عَارِفِين إِيش السِّرّ اللِّي وَرَاءَ",
         outroLineVocalized = "وِخَلُّوكُم مَعَنَا فِي الْحَلْقَة الْجَايَة عَشَان نَكْشِف بَاقِي الْحِكَايَة!"
@@ -145,6 +149,7 @@ val taifDialects: List<TaifDialect> = listOf(
     TaifDialect(
         id = "taizi",
         labelAr = "تعزي",
+        labelEn = "Taizi",
         promptHint = "Friendly expressive Taizi Yemeni Arabic accent, crisp diction",
         introLineVocalized = "أَهْلًا بِكُم، تَعْرِفُوا إِيش اللِّي حَصَلَ بِالضَّبْط فِي",
         outroLineVocalized = "لَا تَنْسَوُا الْمُتَابَعَة وَشَارِكُوا رَأْيَكُم فِي التَّعْلِيقَات!"
@@ -152,6 +157,7 @@ val taifDialects: List<TaifDialect> = listOf(
     TaifDialect(
         id = "adeni",
         labelAr = "عدني",
+        labelEn = "Adeni",
         promptHint = "Warm cheerful Adeni Yemeni Arabic accent, lively rhythmic flow",
         introLineVocalized = "يَا هَلَا، سَمِعْتُوا عَنِ الْحِكَايَة الْمُذْهِلَة عَنْ",
         outroLineVocalized = "سَوُّوا لايْك وِاشْتِرَاك عَشَان تَوْصَلَكُم الْحَلْقَة اللِّي بَعْدَهَا!"
@@ -159,6 +165,7 @@ val taifDialects: List<TaifDialect> = listOf(
     TaifDialect(
         id = "fusha_warm",
         labelAr = "فصحى دافئة",
+        labelEn = "Warm MSA",
         promptHint = "Warm modern standard Arabic (Fusha), crystal-clear documentary articulation",
         introLineVocalized = "هَلْ تَعْلَمُ مَا السِّرُّ الَّذِي تَخْفِيهِ حِكَايَةُ",
         outroLineVocalized = "إِنْ أَعْجَبَتْكَ الْقِصَّةُ، اشْتَرِكْ فِي الْقَنَاةِ لِنَكْشِفَ الْمَزِيدَ!"
@@ -169,6 +176,7 @@ val taifVoiceRoles: List<TaifVoiceRole> = listOf(
     TaifVoiceRole(
         id = "narrator_boy14",
         labelAr = "راوي شاب (14 سنة)",
+        labelEn = "Young narrator (14)",
         presetId = "youth",
         pitch = 1.04f,
         rate = 0.94f,
@@ -177,6 +185,7 @@ val taifVoiceRoles: List<TaifVoiceRole> = listOf(
     TaifVoiceRole(
         id = "elder_historian",
         labelAr = "مؤرخ حكيم",
+        labelEn = "Wise historian",
         presetId = "wise_elder",
         pitch = 0.78f,
         rate = 0.84f,
@@ -185,6 +194,7 @@ val taifVoiceRoles: List<TaifVoiceRole> = listOf(
     TaifVoiceRole(
         id = "king_character",
         labelAr = "ملك تاريخي",
+        labelEn = "Historic king",
         presetId = "documentary",
         pitch = 0.82f,
         rate = 0.88f,
@@ -193,6 +203,7 @@ val taifVoiceRoles: List<TaifVoiceRole> = listOf(
     TaifVoiceRole(
         id = "merchant_traveler",
         labelAr = "تاجر رحّالة",
+        labelEn = "Traveling merchant",
         presetId = "warm_story",
         pitch = 0.96f,
         rate = 0.98f,

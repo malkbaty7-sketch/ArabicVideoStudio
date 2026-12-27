@@ -54,7 +54,9 @@ fun templateFromProject(
     name: String,
     captionFontId: String = "system"
 ): CustomTemplate = CustomTemplate(
-    name = name.trim().ifBlank { project.title.ifBlank { "قالب بلا اسم" } },
+    name = name.trim().ifBlank {
+        project.title.ifBlank { tr("قالب بلا اسم", "Untitled template") }
+    },
     platform = project.platform,
     style = project.style,
     styleLock = project.styleLock,
@@ -129,11 +131,16 @@ fun applyTemplateToProject(
 }
 
 /** One-line description used in the template list. */
-fun templateSummary(template: CustomTemplate): String =
-    "${template.sceneCount} مشهدًا • ${template.totalSec}ث • " +
+fun templateSummary(template: CustomTemplate): String {
+    val font = arabicCaptionFontById(template.captionFontId)
+    return tr("${template.sceneCount} مشهدًا • ${template.totalSec}ث • " +
         "${template.resolution}p/${template.fps}fps • " +
-        "صوت ${template.voicePreset} • " +
-        "خط ${arabicCaptionFontById(template.captionFontId).labelAr}"
+        "صوت ${template.voicePreset} • خط ${font.labelAr}",
+        "${template.sceneCount} scenes • ${template.totalSec}s • " +
+            "${template.resolution}p/${template.fps}fps • " +
+            "voice ${template.voicePreset} • font " +
+            "${localizedLabel(font.labelAr, font.labelEn)}")
+}
 
 /** Serialises templates to a compact JSON array (safe to store in prefs). */
 fun serializeTemplates(templates: List<CustomTemplate>): String {
@@ -237,11 +244,15 @@ fun deleteTemplate(existing: List<CustomTemplate>, id: String): List<CustomTempl
  */
 fun buildTemplatePack(templates: List<CustomTemplate>, name: String): String =
     buildString {
-        appendLine("=== حزمة قوالب استوديو الفيديو العربي ===")
-        appendLine("الاسم: ${name.trim().ifBlank { "حزمة قوالب" }}")
-        appendLine("عدد القوالب: ${templates.size}")
-        appendLine("التاريخ: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",
-            java.util.Locale.US).format(java.util.Date())}")
+        appendLine(tr("=== حزمة قوالب استوديو الفيديو العربي ===",
+            "=== Arabic Video Studio template pack ==="))
+        appendLine(tr("الاسم: ", "Name: ") +
+            name.trim().ifBlank { tr("حزمة قوالب", "Template pack") })
+        appendLine(tr("عدد القوالب: ${templates.size}",
+            "Templates: ${templates.size}"))
+        appendLine(tr("التاريخ: ", "Date: ") +
+            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",
+                java.util.Locale.US).format(java.util.Date()))
         appendLine("--- BEGIN TEMPLATE PACK JSON ---")
         appendLine(serializeTemplates(templates))
         appendLine("--- END TEMPLATE PACK JSON ---")
@@ -282,22 +293,33 @@ fun buildProjectQualityReport(
         .getOrDefault(emptyList())
     val audit = analyzeCaptions(cues, rules)
     return buildString {
-        appendLine("=== تقرير جودة المشروع ===")
-        appendLine("المشروع: ${project.title}")
-        appendLine("المشاهد: ${scenes.size} • المدة: ${totalSec}ث • " +
-            "المقاس: ${project.platform}")
-        appendLine("مقاطع فيديو مرفقة: $withVideo • صور: $withImage • " +
-            "بلا وسائط: $withoutMedia")
-        appendLine("برومبتات فيديو جاهزة: $withPrompt من ${scenes.size}")
-        appendLine("الترجمة: ${cues.size} مقطعًا — ${captionAuditSummary(audit)}")
-        appendLine("الصوت: ${if (project.voicePreset.isBlank()) "—" else project.voicePreset}" +
-            " • خفض الموسيقى: ${if (project.ducking) "مفعّل" else "متوقف"}")
-        appendLine("التصدير: ${project.resolution}p • ${project.fps}fps • " +
-            "${project.bitrateMbps}Mbps • ${project.renderMode}")
+        appendLine(tr("=== تقرير جودة المشروع ===",
+            "=== Project quality report ==="))
+        appendLine(tr("المشروع: ${project.title}", "Project: ${project.title}"))
+        appendLine(tr("المشاهد: ${scenes.size} • المدة: ${totalSec}ث • " +
+            "المقاس: ${project.platform}",
+            "Scenes: ${scenes.size} • duration: ${totalSec}s • " +
+                "platform: ${project.platform}"))
+        appendLine(tr("مقاطع فيديو مرفقة: $withVideo • صور: $withImage • " +
+            "بلا وسائط: $withoutMedia",
+            "Attached video clips: $withVideo • images: $withImage • " +
+                "no media: $withoutMedia"))
+        appendLine(tr("برومبتات فيديو جاهزة: $withPrompt من ${scenes.size}",
+            "Ready video prompts: $withPrompt of ${scenes.size}"))
+        appendLine(tr("الترجمة: ${cues.size} مقطعًا — ${captionAuditSummary(audit)}",
+            "Captions: ${cues.size} cues - ${captionAuditSummary(audit)}"))
+        appendLine(tr("الصوت: ", "Audio: ") +
+            (if (project.voicePreset.isBlank()) tr("—", "-") else project.voicePreset) +
+            tr(" • خفض الموسيقى: ${if (project.ducking) "مفعّل" else "متوقف"}",
+                " • music ducking: ${if (project.ducking) "on" else "off"}"))
+        appendLine(tr("التصدير: ${project.resolution}p • ${project.fps}fps • " +
+            "${project.bitrateMbps}Mbps • ${project.renderMode}",
+            "Export: ${project.resolution}p • ${project.fps}fps • " +
+                "${project.bitrateMbps}Mbps • ${project.renderMode}"))
         val top = audit.issues.take(6)
         if (top.isNotEmpty()) {
-            appendLine("أهم ملاحظات الترجمة:")
-            top.forEach { appendLine("• ${it.messageAr}") }
+            appendLine(tr("أهم ملاحظات الترجمة:", "Top caption issues:"))
+            top.forEach { appendLine("• ${localizedLabel(it.messageAr, it.messageEn)}") }
         }
     }
 }

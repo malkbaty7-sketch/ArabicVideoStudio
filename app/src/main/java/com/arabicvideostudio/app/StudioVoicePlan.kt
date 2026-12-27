@@ -52,7 +52,8 @@ fun buildSceneVoiceAssignments(
             presetId = role.presetId,
             pitch = role.pitch,
             rate = role.rate,
-            labelAr = "${role.labelAr} • ${dialect.labelAr}",
+            labelAr = localizedLabel(role.labelAr, role.labelEn) + " • " +
+                localizedLabel(dialect.labelAr, dialect.labelEn),
             previewText = taifPreviewLine(dialect.id, role.id)
         )
     }
@@ -84,19 +85,24 @@ fun applySceneVoiceAssignments(
 fun taifPreviewLine(dialectId: String, roleId: String): String {
     val dialect = taifDialectById(dialectId)
     val role = taifVoiceRoleById(roleId)
-    return "دور: ${role.labelAr} — لهجة ${dialect.labelAr}\n" +
+    return tr("دور: ${localizedLabel(role.labelAr, role.labelEn)} — " +
+        "لهجة ${localizedLabel(dialect.labelAr, dialect.labelEn)}\n",
+        "Role: ${localizedLabel(role.labelAr, role.labelEn)} - " +
+            "dialect ${localizedLabel(dialect.labelAr, dialect.labelEn)}\n") +
         "«${dialect.introLineVocalized}»\n" +
         "${dialect.outroLineVocalized}"
 }
 
 /** One-line summary of a plan for the panel header. */
 fun voicePlanSummary(assignments: List<SceneVoiceAssignment>): String {
-    if (assignments.isEmpty()) return "لا خطة أصوات بعد"
+    if (assignments.isEmpty()) return tr("لا خطة أصوات بعد", "No voice plan yet")
     val roles = assignments.map { it.roleId }.distinct().size
     val dialects = assignments.map { it.dialectId }.distinct()
-    val dialectLabel = dialects.map { taifDialectById(it).labelAr }
-        .joinToString("، ")
-    return "${assignments.size} مشهدًا • $roles أدوار صوتية • لهجة $dialectLabel"
+    val dialectLabel = dialects.map {
+        taifDialectById(it).let { d -> localizedLabel(d.labelAr, d.labelEn) }
+    }.joinToString(tr("، ", ", "))
+    return tr("${assignments.size} مشهدًا • $roles أدوار صوتية • لهجة $dialectLabel",
+        "${assignments.size} scenes • $roles voice roles • dialect $dialectLabel")
 }
 
 /** Number of scenes that carry narration text (they can be generated). */
