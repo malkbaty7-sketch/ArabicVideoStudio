@@ -243,9 +243,9 @@ data class SlatePlan(
  */
 fun buildSlatePlan(project: VideoProject): SlatePlan {
     val introMs = if (project.introCardEnabled)
-        (project.introCardSeconds.coerceIn(1, 8) * 1000L) else 0L
+        (project.introCardSeconds.coerceIn(1f, 8f) * 1000f).toLong() else 0L
     val outroMs = if (project.outroCardEnabled)
-        (project.outroCardSeconds.coerceIn(1, 10) * 1000L) else 0L
+        (project.outroCardSeconds.coerceIn(1f, 10f) * 1000f).toLong() else 0L
     val title = project.title.ifBlank { "حلقة جديدة" }
     val subtitle = project.characterName.ifBlank {
         if (project.platform.contains("9:16")) "سلسلة قصيرة" else "وثائقي"
