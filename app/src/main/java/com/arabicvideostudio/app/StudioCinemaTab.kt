@@ -14,9 +14,11 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -396,5 +398,81 @@ fun loadResumedQueue(context: Context): Pair<ExportQueue, Int> {
 fun saveQueue(context: Context, queue: ExportQueue) {
     runCatching {
         atomicWriteText(queueFile(context), serializeQueue(queue))
+    }
+}
+
+/** Full in-app health check: every service reports what it really measured. */
+@Composable
+fun ProSelfCheckTab(project: VideoProject) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var report by remember { mutableStateOf<SelfCheckReport?>(null) }
+    var running by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf("") }
+
+    SubHeader(Icons.Default.FactCheck, "فحص شامل للتطبيق")
+    Text("يشغّل كل خدمة فعليًا على هذا الجهاز: تحليل الوسائط، الترجمة، " +
+        "الطابور، القوالب، الكاش، المؤثرات والبطاقات — ويعرض القياس.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Deep3DButton51(
+        if (running) "جارٍ الفحص…" else "ابدأ الفحص الشامل",
+        Icons.Default.FactCheck, Modifier.fillMaxWidth()) {
+        if (!running) {
+            running = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { runFullSelfCheck(context, project) }
+                        .getOrNull()
+                }
+                report = result
+                running = false
+            }
+        }
+    }
+    val current = report
+    if (current != null) {
+        Text("النتيجة: ${current.passed}/${current.total} ناجح " +
+            "(${current.scorePercent}٪)",
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = {
+            copyTextToClipboard(context, "self-check",
+                selfCheckReportText(current))
+            copied = "نُسخ تقرير الفحص"
+        }) { Text("انسخ التقرير") }
+        if (copied.isNotBlank()) {
+            Text(copied, style = MaterialTheme.typography.bodySmall,
+                color = StudioGoldBright)
+        }
+        current.results.forEach { result ->
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(Modifier.padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (result.ok) Icons.Default.CheckCircle
+                            else Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = if (result.ok) StudioGoldBright
+                            else MaterialTheme.colorScheme.error)
+                        Text("  ${result.titleAr}",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(result.detailAr,
+                        style = MaterialTheme.typography.bodySmall)
+                    if (!result.ok && result.fixHintAr.isNotBlank()) {
+                        Text("إصلاح: ${result.fixHintAr}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
     }
 }
