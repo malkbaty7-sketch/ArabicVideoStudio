@@ -791,7 +791,7 @@ fun storyboardVideoFrame(context: Context, uriString: String): Bitmap? {
         if (frame.width <= scaledW) frame
         else Bitmap.createScaledBitmap(frame, scaledW, scaledH, true)
             .also { if (it !== frame) frame.recycle() }
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
         null
     } finally {
         runCatching { retriever.release() }
