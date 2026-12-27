@@ -852,8 +852,8 @@ fun AudioMax24Card(
                     Text("إلغاء القصّ") }
             }
         }
-        Text("مستوى خفض الموسيقى عند الراوي: " +
-            "${project.duckingLevelPercent}٪ (تقريب على كامل المسار)",
+        Text("عمق خفض الموسيقى عند الراوي: " +
+            "${project.duckingLevelPercent}٪ (Sidechain حقيقي أثناء الكلام فقط)",
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.duckingLevelPercent / 100f,
             onValueChange = { onChange(project.copy(

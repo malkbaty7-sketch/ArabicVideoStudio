@@ -8564,9 +8564,18 @@ fun startLocalMp4Export(
                 extraProcessors = voiceDspProcessors(project))
         }
         if (uriReadable(context, project.musicAudioUri)) {
-            // Ducking approximation: steady lower music level when narration
-            // is present (true sidechain ducking is not available here).
-            val musicVolume = if (project.ducking && hasNarration)
+            // Real sidechain ducking (StudioDuckEngine): the narration track
+            // and per-scene voice segments are decoded, projected onto the
+            // export timeline and turned into a smoothed gain map, so music
+            // dips only while the narrator speaks. If analysis fails we keep
+            // the previous constant-gain behaviour instead of risking a
+            // loud music bed under the voice.
+            val duckPlan = if (project.ducking && hasNarration) {
+                runCatching {
+                    buildProjectDuckPlan(context, project, totalDurationMs)
+                }.getOrNull()
+            } else null
+            val musicVolume = if (project.ducking && hasNarration && duckPlan == null)
                 project.musicVolume *
                     duckingGain(project.duckingLevelPercent)
                 else project.musicVolume
@@ -8577,7 +8586,10 @@ fun startLocalMp4Export(
                 trimStartSec = project.musicTrimStartSec.toFloat(),
                 trimEndSec = project.musicTrimEndSec.toFloat(),
                 introGain = project.musicIntroLevelPercent / 100f,
-                outroGain = project.musicOutroLevelPercent / 100f)
+                outroGain = project.musicOutroLevelPercent / 100f,
+                extraProcessors = duckPlan
+                    ?.let { plan -> listOf<AudioProcessor>(DuckAudioProcessor(plan)) }
+                    ?: emptyList<AudioProcessor>())
         }
 
         val (outWidth, outHeight) = outputSizeFor(project.platform, project.resolution)
