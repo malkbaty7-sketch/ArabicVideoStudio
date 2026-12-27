@@ -24,7 +24,24 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Run unit tests
-        run: gradle testDebugUnitTest
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --console=plain 2>&1 | tee gradle-tests.log
+      - name: Build debug APK
+        run: |
+          set -o pipefail
+          gradle assembleDebug --console=plain 2>&1 | tee gradle-assemble.log
+      - name: Annotate build errors
+        if: failure()
+        run: |
+          for f in gradle-tests.log gradle-assemble.log; do
+            [ -f "$f" ] || continue
+            grep -E "^e: |error: |Execution failed|FAILURE:|Caused by:" "$f" | head -25 | while IFS= read -r line; do
+              clean="${line//'%'/'%25'}"
+              clean="${clean//$'\r'/}"
+              echo "::error title=build::${clean:0:900}"
+            done
+          done
       - name: Publish test failures
         if: failure()
         run: |
@@ -37,8 +54,6 @@ jobs:
                       loc = next((ln.strip() for ln in (fail.text or '').splitlines() if '.kt:' in ln), '')
                       print(f"::error title={tc.get('classname')}::{tc.get('name')}: {msg} @ {loc}")
           PY
-      - name: Build debug APK
-        run: gradle assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
@@ -46,3 +61,13 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gradle-logs
+          path: |
+            gradle-tests.log
+            gradle-assemble.log
+          if-no-files-found: ignore
+          retention-days: 7
