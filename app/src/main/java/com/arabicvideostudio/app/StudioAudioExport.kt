@@ -87,7 +87,7 @@ fun startLocalAudioExport(
     }
     return try {
         if (audioTrackCount(context, project) == 0) {
-            reportFailure("لا يوجد صوت مقروء: أرفق تعليقًا أو موسيقى أولًا")
+            reportFailure(tr("لا يوجد صوت مقروء: أرفق تعليقًا أو موسيقى أولًا", "No readable audio: attach a narration or music first"))
             return null
         }
         val totalSec = audioExportDurationSec(project)
@@ -167,7 +167,7 @@ fun startLocalAudioExport(
         }
         if (uriReadable(context, project.musicAudioUri)) {
             val duckPlan = if (project.ducking && hasNarration) {
-                reportStatus("تحليل الصوت لخفض الموسيقى")
+                reportStatus(tr("تحليل الصوت لخفض الموسيقى", "Analysing the audio for music ducking"))
                 runCatching {
                     buildProjectDuckPlan(context, project, totalMs)
                 }.getOrNull()
@@ -197,12 +197,12 @@ fun startLocalAudioExport(
             }
         }
         if (sequences.isEmpty()) {
-            reportFailure("لا يوجد صوت مقروء: أرفق تعليقًا أو موسيقى أولًا")
+            reportFailure(tr("لا يوجد صوت مقروء: أرفق تعليقًا أو موسيقى أولًا", "No readable audio: attach a narration or music first"))
             return null
         }
 
         reportStatus(
-            "تحضير تصدير صوتي (${totalSec}ث، ${sequences.size} مسارًا)")
+            tr("تحضير تصدير صوتي (${totalSec}ث، ${sequences.size} مسارًا)", "Preparing the audio export (${totalSec}s, ${sequences.size} tracks)"))
         val composition = Composition.Builder(sequences).build()
 
         var finished = false
@@ -217,11 +217,11 @@ fun startLocalAudioExport(
                     val length = outputFile.length()
                     if (length <= 0L) {
                         outputFile.delete()
-                        onFailure("انتهى الترميز لكن الملف الصوتي فارغ")
+                        onFailure(tr("انتهى الترميز لكن الملف الصوتي فارغ", "Encoding finished but the audio file is empty"))
                         return
                     }
                     onProgress(100)
-                    onStatus("تم التصدير الصوتي: ${formatBytes(length)}")
+                    onStatus(tr("تم التصدير الصوتي: ${formatBytes(length)}", "Audio export done: ${formatBytes(length)}"))
                     onComplete(outputFile.absolutePath)
                 }
 
@@ -233,7 +233,7 @@ fun startLocalAudioExport(
                     finished = true
                     outputFile.delete()
                     onFailure(exportException.localizedMessage
-                        ?: "خطأ غير معروف في التصدير الصوتي")
+                        ?: tr("خطأ غير معروف في التصدير الصوتي", "Unknown error in the audio export"))
                 }
             })
             .build()
@@ -262,7 +262,7 @@ fun startLocalAudioExport(
         transformer
     } catch (e: Exception) {
         runCatching { outputFile.delete() }
-        reportFailure(e.localizedMessage ?: "تعذر بدء التصدير الصوتي")
+        reportFailure(e.localizedMessage ?: tr("تعذر بدء التصدير الصوتي", "The audio export could not start"))
         null
     }
 }

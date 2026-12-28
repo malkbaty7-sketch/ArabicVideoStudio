@@ -1234,25 +1234,25 @@ fun shouldShowOnboarding(done: Boolean, reopened: Boolean): Boolean =
     reopened || !done
 
 val onboardingSlides = listOf(
-    Triple("أنشئ مشروعك", "اختر قالبًا عامًا (وثائقي، سفر، تعليمي، قصصي) أو ابدأ فارغًا، " +
-        "وحدد المنصة: يوتيوب 16:9 أو شورتس 9:16.", "project"),
-    Triple("أضف المشاهد والوسائط", "قسّم الفيديو مشاهد، أرفق صورة أو فيديو لكل مشهد " +
-        "أو أضف صورًا دفعة واحدة، ثم أضف الراوي والموسيقى والترجمة.", "scenes"),
-    Triple("البرومبتات والتوليد الخارجي", "انسخ حزمة البرومبتات مع قفل الأسلوب " +
-        "والمراجع، ولّد المقاطع بأداتك الخارجية، ثم استوردها بالاستيراد الذكي " +
-        "وافحص جودتها واعتمدها من لوحة التوليد. التطبيق لا يتصل بأي خدمة.", "scenes"),
-    Triple("الصوت والترجمة", "ولّد التعليق بصوت هاتفك أو سجّله بنفسك، أضف " +
-        "الموسيقى مع خفضها أثناء الراوي، وولّد الترجمة من نص التعليق وفعّل حرقها.", "scenes"),
-    Triple("صدّر وشارك", "راجع تقرير الجودة واضغط أي نقص ليقودك لمكان إصلاحه، " +
-        "ثم صدّر MP4 محليًا من هاتفك دون خادم وعاين النتيجة قبل النشر.", "export")
+    Triple(tr("أنشئ مشروعك", "Create your project"), tr("اختر قالبًا عامًا (وثائقي، سفر، تعليمي، قصصي) أو ابدأ فارغًا، ", "Pick a general template (documentary, travel, educational, story) or start empty, ") +
+        tr("وحدد المنصة: يوتيوب 16:9 أو شورتس 9:16.", "then choose the platform: YouTube 16:9 or Shorts 9:16."), "project"),
+    Triple(tr("أضف المشاهد والوسائط", "Add scenes and media"), tr("قسّم الفيديو مشاهد، أرفق صورة أو فيديو لكل مشهد ", "Split the video into scenes, attach an image or a video per scene ") +
+        tr("أو أضف صورًا دفعة واحدة، ثم أضف الراوي والموسيقى والترجمة.", "or add images in bulk, then add narration, music and captions."), "scenes"),
+    Triple(tr("البرومبتات والتوليد الخارجي", "Prompts and external generation"), tr("انسخ حزمة البرومبتات مع قفل الأسلوب ", "Copy the prompt pack with the style lock ") +
+        tr("والمراجع، ولّد المقاطع بأداتك الخارجية، ثم استوردها بالاستيراد الذكي ", "and references, generate the clips with your own tool, then import them with smart import ") +
+        tr("وافحص جودتها واعتمدها من لوحة التوليد. التطبيق لا يتصل بأي خدمة.", "and check their quality and approve them from the generation panel. The app talks to no service."), "scenes"),
+    Triple(tr("الصوت والترجمة", "Audio and captions"), tr("ولّد التعليق بصوت هاتفك أو سجّله بنفسك، أضف ", "Generate the voice-over with your phone voice or record it yourself, add ") +
+        tr("الموسيقى مع خفضها أثناء الراوي، وولّد الترجمة من نص التعليق وفعّل حرقها.", "music with ducking under the narrator, generate the captions from the script and enable burn-in."), "scenes"),
+    Triple(tr("صدّر وشارك", "Export and share"), tr("راجع تقرير الجودة واضغط أي نقص ليقودك لمكان إصلاحه، ", "Review the quality report and tap any gap to jump to where it is fixed, ") +
+        tr("ثم صدّر MP4 محليًا من هاتفك دون خادم وعاين النتيجة قبل النشر.", "then export an MP4 locally from your phone with no server and preview it before publishing."), "export")
 )
 
 val sectionHints = mapOf(
-    EditorSection.SCENES to "نصيحة: اضغط مطولًا على كتلة في الخط الزمني واسحبها لإعادة الترتيب، أو أضف صورًا دفعة واحدة لملء المشاهد بسرعة.",
-    EditorSection.AUDIO to "نصيحة: فعّل خفض الموسيقى أثناء الراوي، وجرّب معاينة الصوت قبل التصدير.",
-    EditorSection.SUBTITLES to "نصيحة: ولّد الترجمة من نص التعليق ثم عدّل التوقيت، وفعّل الحرق لتظهر داخل الفيديو.",
-    EditorSection.EXPORT to "نصيحة: راجع تقرير الجودة أولًا؛ التصدير السريع 720p أخف على البطارية والحرارة.",
-    EditorSection.PREVIEW to "نصيحة: عاين آخر فيديو مُنتج هنا، وإن لاحظت عطلًا عدّل المشهد ثم أعد التصدير."
+    EditorSection.SCENES to tr("نصيحة: اضغط مطولًا على كتلة في الخط الزمني واسحبها لإعادة الترتيب، أو أضف صورًا دفعة واحدة لملء المشاهد بسرعة.", "Tip: press and hold a block on the timeline and drag it to reorder, or add images in bulk to fill the scenes fast."),
+    EditorSection.AUDIO to tr("نصيحة: فعّل خفض الموسيقى أثناء الراوي، وجرّب معاينة الصوت قبل التصدير.", "Tip: enable music ducking under the narrator, and try the audio preview before exporting."),
+    EditorSection.SUBTITLES to tr("نصيحة: ولّد الترجمة من نص التعليق ثم عدّل التوقيت، وفعّل الحرق لتظهر داخل الفيديو.", "Tip: generate the captions from the script, adjust the timing, then enable burn-in so they appear in the video."),
+    EditorSection.EXPORT to tr("نصيحة: راجع تقرير الجودة أولًا؛ التصدير السريع 720p أخف على البطارية والحرارة.", "Tip: review the quality report first; the fast 720p export is easier on the battery and heat."),
+    EditorSection.PREVIEW to tr("نصيحة: عاين آخر فيديو مُنتج هنا، وإن لاحظت عطلًا عدّل المشهد ثم أعد التصدير.", "Tip: preview the latest produced video here, and if something is off fix the scene and export again.")
 )
 
 /** Bulk add: one scene per picked image, numbered after existing scenes. */
@@ -1261,7 +1261,7 @@ fun scenesFromImageUris(uris: List<String>, startIndex: Int,
                         motion: String = "ken_burns",
                         transition: String = "cut"): List<Scene> =
     uris.filter { it.isNotBlank() }.mapIndexed { i, uri ->
-        Scene(title = "مشهد ${startIndex + i + 1}", duration = durationSec,
+        Scene(title = tr("مشهد ${startIndex + i + 1}", "Scene ${startIndex + i + 1}"), duration = durationSec,
             imageUri = uri, preferredMedia = "image", motion = motion,
             transition = transition)
     }
@@ -8544,7 +8544,7 @@ fun startLocalMp4Export(
                 val value = future.get()
                 onProgress(preparationProgress(index + 1, futures.size))
                 if (futures.size > 1) {
-                    onStatus("تحضير المشاهد ${index + 1}/${futures.size}")
+                    onStatus(tr("تحضير المشاهد ${index + 1}/${futures.size}", "Preparing scenes ${index + 1}/${futures.size}"))
                 }
                 value
             }
@@ -8555,7 +8555,7 @@ fun startLocalMp4Export(
             choice?.let { Triple(scene, it, effects) }
         }
         if (usableScenes.isEmpty()) {
-            onFailure("أرفق صورة أو فيديو قابلًا للقراءة واحدًا على الأقل.")
+            onFailure(tr("أرفق صورة أو فيديو قابلًا للقراءة واحدًا على الأقل.", "Attach at least one readable image or video."))
             return null
         }
         // 5.0 cinematic stage: the intro/outro slates are real image items
@@ -8711,7 +8711,7 @@ fun startLocalMp4Export(
         // 5.0: automatic loudness balancing. Measured once per export from the
         // real tracks; a failure simply keeps the user's own levels.
         val loudProject = if (project.autoLoudness) {
-            onStatus("قياس مستوى الصوت للموازنة التلقائية")
+            onStatus(tr("قياس مستوى الصوت للموازنة التلقائية", "Measuring the audio level for auto balance"))
             val plan = runCatching {
                 buildProjectLoudnessPlan(context, project)
             }.getOrNull()
@@ -8810,7 +8810,7 @@ fun startLocalMp4Export(
             .build()
         val output = File(context.cacheDir,
             "arabic_video_${System.currentTimeMillis()}.mp4")
-        onStatus("بدأ ترميز الفيديو على الهاتف بأبعاد $outWidth×$outHeight...")
+        onStatus(tr("بدأ ترميز الفيديو على الهاتف بأبعاد $outWidth×$outHeight...", "Video encoding started on the phone at $outWidth×$outHeight…"))
         val handler = Handler(Looper.getMainLooper())
         var finished = false
         val transformerBuilder = Transformer.Builder(context)
@@ -8828,12 +8828,12 @@ fun startLocalMp4Export(
                     if (!verifyOutputFile(output.absolutePath,
                             expectedSec)) {
                         output.delete()
-                        onFailure("اكتمل الترميز لكن ملف الإخراج " +
+                        onFailure(tr("اكتمل الترميز لكن ملف الإخراج ", "Encoding finished but the output file ") +
                             "غير صالح؛ حُذف الملف الجزئي")
                         return
                     }
                     onProgress(100)
-                    onStatus("اكتمل الترميز وتُحقق من الملف، " +
+                    onStatus(tr("اكتمل الترميز وتُحقق من الملف، ", "Encoding finished and the file was verified, ") +
                         "جارٍ تجهيز ملف الحفظ...")
                     onComplete(output.absolutePath)
                 }
@@ -8845,7 +8845,7 @@ fun startLocalMp4Export(
                     finished = true
                     output.delete()
                     onFailure(exportException.localizedMessage
-                        ?: "خطأ غير معروف أثناء الترميز")
+                        ?: tr("خطأ غير معروف أثناء الترميز", "Unknown error while encoding"))
                 }
             })
             .build()
@@ -8885,7 +8885,7 @@ fun startLocalMp4Export(
         handler.postDelayed(poll, 200)
         transformer
     } catch (e: Exception) {
-        onFailure(e.localizedMessage ?: "حدث خطأ أثناء إعداد التصدير")
+        onFailure(e.localizedMessage ?: tr("حدث خطأ أثناء إعداد التصدير", "An error occurred while preparing the export"))
         null
     }
 }
@@ -8994,8 +8994,8 @@ class ExportService : Service() {
             @Suppress("DEPRECATION") Notification.Builder(this)
         }
         manager?.notify(COMPLETION_NOTIFICATION_ID, builder
-            .setContentTitle("اكتمل إنتاج الفيديو")
-            .setContentText("اضغط لمعاينة الفيديو داخل التطبيق")
+            .setContentTitle(tr("اكتمل إنتاج الفيديو", "Video production finished"))
+            .setContentText(tr("اضغط لمعاينة الفيديو داخل التطبيق", "Tap to preview the video inside the app"))
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentIntent(openIntent)
             .setAutoCancel(true)
@@ -9031,21 +9031,21 @@ class ExportService : Service() {
             }.getOrNull()
         }
         if (project == null) {
-            ExportState.error = "تعذر قراءة بيانات المشروع للتصدير"
+            ExportState.error = tr("تعذر قراءة بيانات المشروع للتصدير", "The project data could not be read for export")
             ExportState.running = false
             stopSelf()
             return START_NOT_STICKY
         }
         ExportState.reset()
         ExportState.running = true
-        ExportState.status = "جارٍ تجهيز الفيديو..."
+        ExportState.status = tr("جارٍ تجهيز الفيديو...", "Preparing the video…")
         // 4.1 CRITICAL: if startForeground fails (Android 12+ FGS
         // restrictions / type permission), the system kills the whole
         // app seconds later unless the service stops itself now.
         val promoted = runCatching { promote(null, ExportState.status) }
             .isSuccess
         if (!promoted) {
-            ExportState.error = "تعذر بدء خدمة التصدير الأمامية على " +
+            ExportState.error = tr("تعذر بدء خدمة التصدير الأمامية على ", "The foreground export service could not start on ") +
                 "هذا الهاتف؛ أبقِ التطبيق مفتوحًا وحاول مجددًا"
             ExportState.running = false
             stopSelf()
@@ -9100,7 +9100,7 @@ class ExportService : Service() {
                     if (!retried720 && !ExportState.cancelRequested &&
                         target.resolution == "1080") {
                         ExportState.status =
-                            "فشل الترميز بدقة 1080p؛ إعادة محاولة " +
+                            tr("فشل الترميز بدقة 1080p؛ إعادة محاولة ", "1080p encoding failed; retrying ") +
                                 "تلقائية بدقة 720p..."
                         ExportState.progress = null
                         updateNotification(null, ExportState.status)

@@ -51,12 +51,12 @@ fun encodingToOverallProgress(encodePercent: Int): Int {
 
 /** Honest stage label for a real percentage. */
 fun exportStageLabelAr(percent: Int): String = when {
-    percent >= 100 -> "اكتمل التصدير"
-    percent >= 99 -> "التحقق من الملف الناتج"
-    percent > ANALYSIS_PROGRESS_END -> "الترميز: ${percent.coerceAtMost(100)}٪"
-    percent > PREP_PROGRESS_MAX -> "تحليل الصوت للخفض التلقائي"
-    percent > 0 -> "تحضير المشاهد"
-    else -> "بدء التصدير"
+    percent >= 100 -> tr("اكتمل التصدير", "Export finished")
+    percent >= 99 -> tr("التحقق من الملف الناتج", "Verifying the output file")
+    percent > ANALYSIS_PROGRESS_END -> tr("الترميز: ${percent.coerceAtMost(100)}٪", "Encoding: ${percent.coerceAtMost(100)}%")
+    percent > PREP_PROGRESS_MAX -> tr("تحليل الصوت للخفض التلقائي", "Analysing audio for auto ducking")
+    percent > 0 -> tr("تحضير المشاهد", "Preparing the scenes")
+    else -> tr("بدء التصدير", "Starting the export")
 }
 
 /** Short progress line: stage + percentage + optional remaining estimate. */
@@ -64,6 +64,6 @@ fun exportProgressLineAr(percent: Int, etaSeconds: Int?): String {
     val safe = percent.coerceIn(0, 100)
     val stage = exportStageLabelAr(safe)
     val eta = etaSeconds?.takeIf { it > 0 && safe < 99 }
-    return if (eta == null) "$stage — $safe٪"
+    return if (eta == null) tr("$stage — $safe٪", "$stage - $safe%")
     else "$stage — $safe٪ • متبقٍ نحو ${formatDuration(eta)}"
 }

@@ -122,15 +122,15 @@ class EditHistory<T>(private val capacity: Int = 40) {
 
 /** Compact label for undo/redo buttons: "تراجع: حذف مشهد". */
 fun undoLabel(history: EditHistory<*>): String =
-    if (history.canUndo) "تراجع: ${history.currentLabel}" else "لا شيء للتراجع"
+    if (history.canUndo) tr("تراجع: ${history.currentLabel}", "Undo: ${history.currentLabel}") else tr("لا شيء للتراجع", "Nothing to undo")
 
 /** Compact label for the redo button. */
 fun redoLabel(history: EditHistory<*>): String =
-    if (history.canRedo) "إعادة" else "لا شيء للإعادة"
+    if (history.canRedo) tr("إعادة", "Redo") else tr("لا شيء للإعادة", "Nothing to redo")
 
 /** Small status line: depth of both stacks. */
 fun historyStatusLabel(history: EditHistory<*>): String =
-    "خطوات للتراجع: ${history.undoDepth} • للإعادة: ${history.redoDepth}"
+    tr("خطوات للتراجع: ${history.undoDepth} • للإعادة: ${history.redoDepth}", "Undo steps: ${history.undoDepth} • redo: ${history.redoDepth}")
 
 /**
  * Convenience wrapper: records an edit, then re-seeds history when the
