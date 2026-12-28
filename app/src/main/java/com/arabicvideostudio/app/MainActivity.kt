@@ -1834,10 +1834,10 @@ fun audioCheckLines(narrationSec: Int?, musicSec: Int?, scenesSec: Int,
     lines += "مدة المشاهد: ${formatDuration(scenesSec)}"
     lines += "الراوي: " + if (narrationSec != null)
         "${formatDuration(narrationSec)} • المستوى " +
-            "${(narrationVolume * 100).toInt()}٪" else "غير مرفق"
+            "${(narrationVolume * 100).toInt()}٪" else tr("غير مرفق", "Not attached")
     lines += "الموسيقى: " + if (musicSec != null)
         "${formatDuration(musicSec)} • المستوى " +
-            "${(musicVolume * 100).toInt()}٪" else "غير مرفقة"
+            "${(musicVolume * 100).toInt()}٪" else tr("غير مرفقة", "Not attached")
     val mismatch = audioMismatchSeconds(narrationSec, scenesSec)
     if (mismatch != null) lines +=
         "⚠ مدة الراوي تختلف عن المشاهد بنحو $mismatch ثانية"
@@ -5082,7 +5082,7 @@ fun ProjectEditorContent(
         if (lastExportPath == null || !File(lastExportPath!!).exists()) {
             EmptyState(Icons.Default.SmartDisplay, "لا فيديو للمعاينة بعد",
                 "صدّر المشروع أولًا وستظهر المعاينة هنا مباشرة.",
-                actionLabel = "إلى التصدير",
+                actionLabel = tr("إلى التصدير", "To the export"),
                 onAction = { onNavigate(EditorSection.EXPORT) })
         }
         // ---- Preview of last export (stage 10) ----
@@ -5368,7 +5368,7 @@ fun ProjectEditorContent(
       }
       if (section == EditorSection.AUDIO) {
         SectionHeader(Icons.Default.LibraryMusic, tr("استوديو الصوت", "Audio studio"),
-            "الراوي والموسيقى والمستويات والتلاشي والشعار")
+            tr("الراوي والموسيقى والمستويات والتلاشي والشعار", "Narration, music, levels, fades and the logo"))
         Deep3SummaryCard(tr("الصوت والتوليد", "Voice & TTS"),
             remember(project) { runCatching {
                 listOf(deep3VoiceSummary(project)) }
@@ -5406,12 +5406,12 @@ fun ProjectEditorContent(
                             previousSegmentsJson?.let { prev ->
                                 onChange(project.copy(
                                     voiceSegmentsJson = prev))
-                                exportMessage = "استُعيدت اللقطات السابقة"
+                                exportMessage = tr("استُعيدت اللقطات السابقة", "The previous takes were restored")
                             }
                             previousSegmentsJson = null
                         }, modifier = Modifier.heightIn(min = 52.dp)) {
                             Icon(Icons.Default.Restore,
-                                contentDescription = "تراجع عن توحيد اللقطات")
+                                contentDescription = tr("تراجع عن توحيد اللقطات", "Undo the take unification"))
                             Spacer(Modifier.width(6.dp))
                             Text(tr("تراجع", "Undo"))
                         }
@@ -5422,15 +5422,15 @@ fun ProjectEditorContent(
                     title = { Text(tr("توحيد اللقطات؟",
                         "Keep latest takes?")) },
                     text = { Text(
-                        "سيُبقى أحدث مقطع صوتي لكل مشهد (وأحدث مقطع عام)، " +
-                        "وتُحذف اللقطات الأقدم واليتيمة وذات الرابط الفارغ " +
-                        "من قائمة المقاطع. يمكنك التراجع مباشرة بعدها.") },
+                        tr("سيُبقى أحدث مقطع صوتي لكل مشهد (وأحدث مقطع عام)، ", "The newest audio clip per scene (plus the newest general clip) is kept, ") +
+                        tr("وتُحذف اللقطات الأقدم واليتيمة وذات الرابط الفارغ ", "and older, orphaned or empty-link takes are removed ") +
+                        tr("من قائمة المقاطع. يمكنك التراجع مباشرة بعدها.", "from the clip list. You can undo right after.")) },
                     confirmButton = {
                         TextButton(onClick = {
                             previousSegmentsJson = project.voiceSegmentsJson
                             onChange(deepenAudioWithLatestTakes(project))
                             exportMessage =
-                                "وُحّدت اللقطات: أحدث لقطة لكل مشهد"
+                                tr("وُحّدت اللقطات: أحدث لقطة لكل مشهد", "Takes unified: the newest take per scene")
                             confirmCanonical = false
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(tr("توحيد", "Keep latest")) }
@@ -5482,26 +5482,28 @@ fun ProjectEditorContent(
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.RecordVoiceOver,
-                        contentDescription = "مسار الراوي",
+                        contentDescription = tr("مسار الراوي", "Narration track"),
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("الراوي", fontWeight = FontWeight.Bold,
+                    Text(tr("الراوي", "Narration"), fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
                     MetaChip(if (project.narrationAudioUri.isBlank())
-                            "غير مرفق" else "مرفق",
+                            tr("غير مرفق", "Not attached") else tr("مرفق", "Attached"),
                         Icons.Default.CheckCircle)
                 }
                 DurationBars(narrationTrackMs?.let { (it / 1000).toInt() })
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MetaChip("المستوى " +
-                        "${(project.narrationVolume * 100).toInt()}٪",
+                    MetaChip(tr("المستوى ", "Level ") +
+                        tr("${(project.narrationVolume * 100).toInt()}٪",
+                            "${(project.narrationVolume * 100).toInt()}%"),
                         Icons.Default.LibraryMusic)
-                    MetaChip("يبدأ بعد ${project.narrationOffsetSec}ث",
+                    MetaChip(tr("يبدأ بعد ${project.narrationOffsetSec}ث", "Starts after ${project.narrationOffsetSec}s"),
                         Icons.Default.Speed)
-                    MetaChip("تلاشي " +
+                    MetaChip(tr("تلاشي ", "Fade ") +
                         "${"%.1f".format(project.narrationFadeInSec)}" +
-                        "/${"%.1f".format(project.narrationFadeOutSec)}ث",
+                        tr("/${"%.1f".format(project.narrationFadeOutSec)}ث",
+                            "/${"%.1f".format(project.narrationFadeOutSec)}s"),
                         Icons.Default.Timeline)
                 }
             }
@@ -5515,28 +5517,30 @@ fun ProjectEditorContent(
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.MusicNote,
-                        contentDescription = "مسار الموسيقى",
+                        contentDescription = tr("مسار الموسيقى", "Music track"),
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("الموسيقى", fontWeight = FontWeight.Bold,
+                    Text(tr("الموسيقى", "Music"), fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
                     MetaChip(if (project.musicAudioUri.isBlank())
-                            "غير مرفقة" else "مرفقة",
+                            tr("غير مرفقة", "Not attached") else tr("مرفقة", "Attached"),
                         Icons.Default.CheckCircle)
                 }
                 DurationBars(musicTrackMs?.let { (it / 1000).toInt() })
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MetaChip("المستوى " +
-                        "${(project.musicVolume * 100).toInt()}٪",
+                    MetaChip(tr("المستوى ", "Level ") +
+                        tr("${(project.musicVolume * 100).toInt()}٪",
+                            "${(project.musicVolume * 100).toInt()}%"),
                         Icons.Default.LibraryMusic)
-                    MetaChip("تبدأ بعد ${project.musicOffsetSec}ث",
+                    MetaChip(tr("تبدأ بعد ${project.musicOffsetSec}ث", "Starts after ${project.musicOffsetSec}s"),
                         Icons.Default.Speed)
-                    MetaChip("تلاشي " +
+                    MetaChip(tr("تلاشي ", "Fade ") +
                         "${"%.1f".format(project.musicFadeInSec)}" +
-                        "/${"%.1f".format(project.musicFadeOutSec)}ث",
+                        tr("/${"%.1f".format(project.musicFadeOutSec)}ث",
+                            "/${"%.1f".format(project.musicFadeOutSec)}s"),
                         Icons.Default.Timeline)
-                    if (project.ducking) MetaChip("خفض عند الراوي",
+                    if (project.ducking) MetaChip(tr("خفض عند الراوي", "Ducked under narration"),
                         Icons.Default.DoneAll)
                 }
             }
@@ -5551,30 +5555,30 @@ fun ProjectEditorContent(
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Warning,
-                        contentDescription = "اختلاف مدة الراوي عن المشاهد",
+                        contentDescription = tr("اختلاف مدة الراوي عن المشاهد", "Narration length differs from the scenes"),
                         tint = MaterialTheme.colorScheme.error)
-                    Text("مدة الراوي تختلف عن مدة المشاهد " +
-                        "بنحو $narrationMismatch ثانية",
+                    Text(tr("مدة الراوي تختلف عن مدة المشاهد ", "The narration length differs from the scenes' length ") +
+                        tr("بنحو $narrationMismatch ثانية", "by about $narrationMismatch seconds"),
                         Modifier.weight(1f), fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodySmall)
                 }
-                Text("عند التصدير يُقصّ الأطول على مدة الفيديو. " +
-                    "راجع مدد المشاهد أو أعد تسجيل التعليق.",
+                Text(tr("عند التصدير يُقصّ الأطول على مدة الفيديو. ", "On export the longer one is cut to the video length. ") +
+                    tr("راجع مدد المشاهد أو أعد تسجيل التعليق.", "Review the scene durations or re-record the narration."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 CrossLinkButton(Icons.Default.Timeline,
-                    "مراجعة المشاهد ومددها",
+                    tr("مراجعة المشاهد ومددها", "Review the scenes and their durations"),
                     onClick = { onNavigate(EditorSection.SCENES) })
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CrossLinkButton(Icons.Default.Timeline, "إلى المشاهد",
+            CrossLinkButton(Icons.Default.Timeline, tr("إلى المشاهد", "To the scenes"),
                 onClick = { onNavigate(EditorSection.SCENES) })
-            CrossLinkButton(Icons.Default.Subtitles, "إلى الترجمة",
+            CrossLinkButton(Icons.Default.Subtitles, tr("إلى الترجمة", "To the captions"),
                 onClick = { onNavigate(EditorSection.SUBTITLES) })
-            CrossLinkButton(Icons.Default.SmartDisplay, "إلى التصدير",
+            CrossLinkButton(Icons.Default.SmartDisplay, tr("إلى التصدير", "To the export"),
                 onClick = { onNavigate(EditorSection.EXPORT) })
         }
         VoiceStudio33Card(project, onChange,
@@ -5583,21 +5587,21 @@ fun ProjectEditorContent(
         AudioMax24Card(project, onChange,
             onMessage = { exportMessage = it })
         Spacer(Modifier.height(10.dp))
-        SubHeader(Icons.Default.Tune, "اختيار الملفات والمعاينة")
+        SubHeader(Icons.Default.Tune, tr("اختيار الملفات والمعاينة", "Pick the files and preview"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { narrationPicker.safeLaunch(arrayOf("audio/*")) },
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
-                Icon(Icons.Default.RecordVoiceOver, contentDescription = "التعليق الصوتي")
+                Icon(Icons.Default.RecordVoiceOver, contentDescription = tr("التعليق الصوتي", "Voice-over"))
                 Spacer(Modifier.width(6.dp))
                 Text(if (project.narrationAudioUri.isBlank())
-                    "اختيار التعليق الصوتي" else "تغيير التعليق الصوتي")
+                    tr("اختيار التعليق الصوتي", "Choose the voice-over") else tr("تغيير التعليق الصوتي", "Change the voice-over"))
             }
             OutlinedButton(onClick = { musicPicker.safeLaunch(arrayOf("audio/*")) },
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
-                Icon(Icons.Default.MusicNote, contentDescription = "الموسيقى")
+                Icon(Icons.Default.MusicNote, contentDescription = tr("الموسيقى", "Music"))
                 Spacer(Modifier.width(6.dp))
                 Text(if (project.musicAudioUri.isBlank())
-                    "اختيار الموسيقى" else "تغيير الموسيقى")
+                    tr("اختيار الموسيقى", "Choose the music") else tr("تغيير الموسيقى", "Change the music"))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -5607,9 +5611,9 @@ fun ProjectEditorContent(
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)
             ) {
                 Icon(if (previewLabel == "narration") Icons.Default.Pause
-                    else Icons.Default.PlayArrow, contentDescription = "معاينة الراوي")
+                    else Icons.Default.PlayArrow, contentDescription = tr("معاينة الراوي", "Preview the narration"))
                 Spacer(Modifier.width(6.dp))
-                Text(if (previewLabel == "narration") "إيقاف الراوي" else "تشغيل الراوي",
+                Text(if (previewLabel == "narration") tr("إيقاف الراوي", "Stop the narration") else tr("تشغيل الراوي", "Play the narration"),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(
@@ -5618,19 +5622,19 @@ fun ProjectEditorContent(
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)
             ) {
                 Icon(if (previewLabel == "music") Icons.Default.Pause
-                    else Icons.Default.PlayArrow, contentDescription = "معاينة الموسيقى")
+                    else Icons.Default.PlayArrow, contentDescription = tr("معاينة الموسيقى", "Preview the music"))
                 Spacer(Modifier.width(6.dp))
-                Text(if (previewLabel == "music") "إيقاف الموسيقى" else "تشغيل الموسيقى",
+                Text(if (previewLabel == "music") tr("إيقاف الموسيقى", "Stop the music") else tr("تشغيل الموسيقى", "Play the music"),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        SubHeader(Icons.Default.LibraryMusic, "المستوى والإزاحة والخفض")
-        Text("مستوى صوت الراوي: ${(project.narrationVolume * 100).toInt()}٪",
+        SubHeader(Icons.Default.LibraryMusic, tr("المستوى والإزاحة والخفض", "Level, offset and ducking"))
+        Text(tr("مستوى صوت الراوي: ${(project.narrationVolume * 100).toInt()}٪", "Narration level: ${(project.narrationVolume * 100).toInt()}%"),
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.narrationVolume,
             onValueChange = { onChange(project.copy(narrationVolume = it)) },
             valueRange = 0f..1.5f, modifier = Modifier.fillMaxWidth())
-        Text("مستوى صوت الموسيقى: ${(project.musicVolume * 100).toInt()}٪",
+        Text(tr("مستوى صوت الموسيقى: ${(project.musicVolume * 100).toInt()}٪", "Music level: ${(project.musicVolume * 100).toInt()}%"),
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.musicVolume,
             onValueChange = { onChange(project.copy(musicVolume = it)) },
@@ -5640,13 +5644,13 @@ fun ProjectEditorContent(
                 project.narrationOffsetSec.toString(),
                 { onChange(project.copy(narrationOffsetSec =
                     it.toIntOrNull()?.coerceIn(0, 600) ?: project.narrationOffsetSec)) },
-                label = { Text("بدء الراوي بعد (ث)") },
+                label = { Text(tr("بدء الراوي بعد (ث)", "Narration start offset (s)")) },
                 modifier = Modifier.weight(1f), singleLine = true)
             OutlinedTextField(
                 project.musicOffsetSec.toString(),
                 { onChange(project.copy(musicOffsetSec =
                     it.toIntOrNull()?.coerceIn(0, 600) ?: project.musicOffsetSec)) },
-                label = { Text("بدء الموسيقى بعد (ث)") },
+                label = { Text(tr("بدء الموسيقى بعد (ث)", "Music start offset (s)")) },
                 modifier = Modifier.weight(1f), singleLine = true)
         }
         Row(verticalAlignment = Alignment.CenterVertically,
@@ -5655,13 +5659,16 @@ fun ProjectEditorContent(
                     onChange(project.copy(ducking = !project.ducking)) }) {
             Checkbox(checked = project.ducking,
                 onCheckedChange = { onChange(project.copy(ducking = it)) })
-            Text("خفض الموسيقى أثناء وجود الراوي (تقريب Ducking)",
+            Text(tr("خفض الموسيقى أثناء وجود الراوي (تقريب Ducking)", "Duck the music while the narrator speaks (approximate ducking)"),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall)
         }
-        SubHeader(Icons.Default.Timeline, "التلاشي")
-        Text("تلاشي دخول الراوي: ${"%.1f".format(project.narrationFadeInSec)}ث • " +
-            "خروجه: ${"%.1f".format(project.narrationFadeOutSec)}ث",
+        SubHeader(Icons.Default.Timeline, tr("التلاشي", "Fades"))
+        Text(tr(
+            "تلاشي دخول الراوي: ${"%.1f".format(project.narrationFadeInSec)}ث • " +
+                "خروجه: ${"%.1f".format(project.narrationFadeOutSec)}ث",
+            "Narration fade in: ${"%.1f".format(project.narrationFadeInSec)}s • " +
+                "out: ${"%.1f".format(project.narrationFadeOutSec)}s"),
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GoldSlider(value = project.narrationFadeInSec,
@@ -5671,8 +5678,11 @@ fun ProjectEditorContent(
                 onValueChange = { onChange(project.copy(narrationFadeOutSec = it)) },
                 valueRange = 0f..5f, modifier = Modifier.weight(1f))
         }
-        Text("تلاشي دخول الموسيقى: ${"%.1f".format(project.musicFadeInSec)}ث • " +
-            "خروجها: ${"%.1f".format(project.musicFadeOutSec)}ث",
+        Text(tr(
+            "تلاشي دخول الموسيقى: ${"%.1f".format(project.musicFadeInSec)}ث • " +
+                "خروجها: ${"%.1f".format(project.musicFadeOutSec)}ث",
+            "Music fade in: ${"%.1f".format(project.musicFadeInSec)}s • " +
+                "out: ${"%.1f".format(project.musicFadeOutSec)}s"),
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GoldSlider(value = project.musicFadeInSec,
@@ -5685,11 +5695,11 @@ fun ProjectEditorContent(
         Spacer(Modifier.height(14.dp))
 
         // ---- 2.3 narration segments, music trim/levels, audio check ----
-        SubHeader(Icons.Default.RecordVoiceOver, "مقاطع التعليق حسب المشاهد")
+        SubHeader(Icons.Default.RecordVoiceOver, tr("مقاطع التعليق حسب المشاهد", "Narration segments per scene"))
         val segments = remember(project.scenes) {
             narrationSegments(project) }
         if (segments.isEmpty()) Text(
-            "لا مشاهد بعد؛ أضف مشاهد لتظهر خطة مقاطع التعليق.",
+            tr("لا مشاهد بعد؛ أضف مشاهد لتظهر خطة مقاطع التعليق.", "No scenes yet; add scenes to see the narration segment plan."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         segments.forEach { segment ->
@@ -5700,46 +5710,46 @@ fun ProjectEditorContent(
                 MetaChip("${segment.index + 1}", Icons.Default.Timeline)
                 Column(Modifier.weight(1f)) {
                     Text(segment.title.ifBlank {
-                            "المشهد ${segment.index + 1}" },
+                            tr("المشهد ${segment.index + 1}", "Scene ${segment.index + 1}") },
                         fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${formatDuration(segment.startSec)} ← " +
                         "${formatDuration(segment.endSec)} • " +
-                        "${segment.words} كلمة",
+                        tr("${segment.words} كلمة", "${segment.words} words"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme
                             .onSurfaceVariant)
                 }
                 TextButton(onClick = { openSceneAt(segment.index) },
                     modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("المشهد")
+                    Text(tr("المشهد", "Scene"))
                 }
             }
         }
-        SubHeader(Icons.Default.ContentCut, "قصّ الموسيقى ومستوى المقدمة والخاتمة")
+        SubHeader(Icons.Default.ContentCut, tr("قصّ الموسيقى ومستوى المقدمة والخاتمة", "Music trim, intro and outro levels"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 project.musicTrimStartSec.toString(),
                 { onChange(project.copy(musicTrimStartSec =
                     it.toIntOrNull()?.coerceIn(0, 3600)
                         ?: project.musicTrimStartSec)) },
-                label = { Text("قصّ الموسيقى من (ث)") },
+                label = { Text(tr("قصّ الموسيقى من (ث)", "Trim the music from (s)")) },
                 modifier = Modifier.weight(1f), singleLine = true)
             OutlinedTextField(
                 project.musicTrimEndSec.toString(),
                 { onChange(project.copy(musicTrimEndSec =
                     it.toIntOrNull()?.coerceIn(0, 3600)
                         ?: project.musicTrimEndSec)) },
-                label = { Text("إلى (ث، 0=للنهاية)") },
+                label = { Text(tr("إلى (ث، 0=للنهاية)", "To (s, 0 = the end)")) },
                 modifier = Modifier.weight(1f), singleLine = true)
         }
-        Text("يُطبق القصّ فعليًا عند التصدير على ملف الموسيقى، " +
-            "وتتكرر الموسيقى المقصوصة إن قصرت عن الفيديو.",
+        Text(tr("يُطبق القصّ فعليًا عند التصدير على ملف الموسيقى، ", "The trim is applied to the music file on export, ") +
+            tr("وتتكرر الموسيقى المقصوصة إن قصرت عن الفيديو.", "and the trimmed music repeats if it is shorter than the video."),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("مستوى موسيقى المقدمة: ${project.musicIntroLevelPercent}٪ • " +
-            "الخاتمة: ${project.musicOutroLevelPercent}٪",
+        Text(tr("مستوى موسيقى المقدمة: ${project.musicIntroLevelPercent}٪ • ", "Intro music level: ${project.musicIntroLevelPercent}% • ") +
+            tr("الخاتمة: ${project.musicOutroLevelPercent}٪", "outro: ${project.musicOutroLevelPercent}%"),
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GoldSlider(value = project.musicIntroLevelPercent / 100f,
@@ -5753,11 +5763,11 @@ fun ProjectEditorContent(
                         .coerceIn(0, 100))) },
                 valueRange = 0f..1f, modifier = Modifier.weight(1f))
         }
-        Text("يمتزج المستوى تدريجيًا إلى ١٠٠٪ عبر مدة تلاشي " +
-            "الدخول/الخروج (أو ٣ ثوانٍ إن لم يوجد تلاشٍ).",
+        Text(tr("يمتزج المستوى تدريجيًا إلى ١٠٠٪ عبر مدة تلاشي ", "The level blends gradually to 100% over the fade ") +
+            tr("الدخول/الخروج (أو ٣ ثوانٍ إن لم يوجد تلاشٍ).", "in/out length (or 3 seconds when there is no fade)."),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SubHeader(Icons.Default.FactCheck, "فحص الصوت")
+        SubHeader(Icons.Default.FactCheck, tr("فحص الصوت", "Audio check"))
         StudioCard {
             audioCheckLines(
                 narrationTrackMs?.let { (it / 1000).toInt() },
@@ -5774,36 +5784,36 @@ fun ProjectEditorContent(
         Spacer(Modifier.height(14.dp))
 
         // ---- Watermark (1.1) ----
-        SubHeader(Icons.Default.BrandingWatermark, "الشعار / العلامة المائية")
+        SubHeader(Icons.Default.BrandingWatermark, tr("الشعار / العلامة المائية", "Logo / watermark"))
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { watermarkPicker.safeLaunch(arrayOf("image/*")) },
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Default.BrandingWatermark, contentDescription = "الشعار")
+                Icon(Icons.Default.BrandingWatermark, contentDescription = tr("الشعار", "Logo"))
                 Spacer(Modifier.width(6.dp))
-                Text(if (project.watermarkUri.isBlank()) "اختيار صورة الشعار"
-                    else "تغيير الشعار")
+                Text(if (project.watermarkUri.isBlank()) tr("اختيار صورة الشعار", "Choose the logo image")
+                    else tr("تغيير الشعار", "Change the logo"))
             }
             if (project.watermarkUri.isNotBlank()) {
                 OutlinedButton(onClick = { onChange(project.copy(watermarkUri = "")) },
                     modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("إزالة")
+                    Text(tr("إزالة", "Remove"))
                 }
             }
         }
         if (project.watermarkUri.isNotBlank()) {
-            ChoiceRow("موضع الشعار",
-                listOf("top_start" to "أعلى البداية", "top_end" to "أعلى النهاية",
-                    "bottom_start" to "أسفل البداية", "bottom_end" to "أسفل النهاية",
-                    "center" to "الوسط"),
+            ChoiceRow(tr("موضع الشعار", "Logo position"),
+                listOf("top_start" to tr("أعلى البداية", "Top start"), "top_end" to tr("أعلى النهاية", "Top end"),
+                    "bottom_start" to tr("أسفل البداية", "Bottom start"), "bottom_end" to tr("أسفل النهاية", "Bottom end"),
+                    "center" to tr("الوسط", "Center")),
                 project.watermarkPosition) {
                     onChange(project.copy(watermarkPosition = it)) }
-            Text("شفافية الشعار: ${(project.watermarkOpacity * 100).toInt()}٪",
+            Text(tr("شفافية الشعار: ${(project.watermarkOpacity * 100).toInt()}٪", "Logo opacity: ${(project.watermarkOpacity * 100).toInt()}%"),
                 style = MaterialTheme.typography.bodySmall)
             GoldSlider(value = project.watermarkOpacity,
                 onValueChange = { onChange(project.copy(watermarkOpacity = it)) },
                 valueRange = 0.1f..1f, modifier = Modifier.fillMaxWidth())
-            Text("حجم الشعار: ${(project.watermarkScale * 100).toInt()}٪ من العرض",
+            Text(tr("حجم الشعار: ${(project.watermarkScale * 100).toInt()}٪ من العرض", "Logo size: ${(project.watermarkScale * 100).toInt()}% of the width"),
                 style = MaterialTheme.typography.bodySmall)
             GoldSlider(value = project.watermarkScale,
                 onValueChange = { onChange(project.copy(watermarkScale = it)) },
@@ -6543,7 +6553,7 @@ fun ProjectEditorContent(
                             else onNavigate(sectionForMediaKind(entry.kind))
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(if (entry.sceneId != null)
-                                "المشهد" else "الصوت")
+                                tr("المشهد", "Scene") else "الصوت")
                         }
                         TextButton(onClick = {
                             pendingRelink = entry
@@ -7699,11 +7709,11 @@ fun mediaBinEntries(project: VideoProject): List<MediaBinEntry> {
             scene.videoUri, scene.id)
     }
     if (project.narrationAudioUri.isNotBlank()) entries += MediaBinEntry(
-        "narration", "التعليق الصوتي", project.narrationAudioUri)
+        "narration", tr("التعليق الصوتي", "Voice-over"), project.narrationAudioUri)
     if (project.musicAudioUri.isNotBlank()) entries += MediaBinEntry(
-        "music", "الموسيقى", project.musicAudioUri)
+        "music", tr("الموسيقى", "Music"), project.musicAudioUri)
     if (project.watermarkUri.isNotBlank()) entries += MediaBinEntry(
-        "watermark", "الشعار", project.watermarkUri)
+        "watermark", tr("الشعار", "Logo"), project.watermarkUri)
     characterReferenceUris(project).forEachIndexed { i, uri ->
         entries += MediaBinEntry("reference",
             "مرجع شخصية ${i + 1} — مصدر: مرجعي/حالة: " +
