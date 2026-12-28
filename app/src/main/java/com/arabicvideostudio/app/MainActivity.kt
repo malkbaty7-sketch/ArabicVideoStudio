@@ -6260,9 +6260,9 @@ fun ProjectEditorContent(
                 fontWeight = FontWeight.SemiBold)
             Row(Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("warm" to "دافئ", "cold" to "بارد",
-                    "cinematic" to "سينمائي",
-                    "bw" to "أبيض وأسود").forEach { (preset, label) ->
+                listOf("warm" to tr("دافئ", "Warm"), "cold" to tr("بارد", "Cold"),
+                    "cinematic" to tr("سينمائي", "Cinematic"),
+                    "bw" to tr("أبيض وأسود", "Black and white")).forEach { (preset, label) ->
                     OutlinedButton(onClick = {
                         updateScenes(applyFilterPreset(
                             project.scenes, preset))
@@ -7199,42 +7199,42 @@ fun SceneCard(
                 }
                 SceneThumbnail(scene)
                 Column(Modifier.weight(1f)) {
-                    Text(scene.title.ifBlank { "المشهد $index" } +
-                        if (selected) " • محدد" else "",
+                    Text(scene.title.ifBlank { tr("المشهد $index", "Scene $index") } +
+                        if (selected) tr(" • محدد", " • selected") else "",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MetaChip("${scene.duration} ثوانٍ",
+                        MetaChip(tr("${scene.duration} ثوانٍ", "${scene.duration} seconds"),
                             Icons.Default.Speed)
                         MetaChip(motionLabel38(scene.motion),
                             Icons.Default.AutoAwesome)
                         if (scene.motionParallax > 0.01f)
-                            MetaChip("بارالاكس", Icons.Default.Timeline)
+                            MetaChip(tr("بارالاكس", "Parallax"), Icons.Default.Timeline)
                         if (scene.imageUri.isNotBlank() ||
                             scene.videoUri.isNotBlank())
                             MetaChip(tr("وسائط جاهزة", "Media ready"), Icons.Default.CheckCircle)
-                        else MetaChip("بلا وسائط", Icons.Default.Warning)
-                        MetaChip("يبدأ ${formatDuration(startSec)}",
+                        else MetaChip(tr("بلا وسائط", "No media"), Icons.Default.Warning)
+                        MetaChip(tr("يبدأ ${formatDuration(startSec)}", "Starts ${formatDuration(startSec)}"),
                             Icons.Default.Timeline)
                         if (cueCount > 0)
-                            MetaChip("$cueCount سطر ترجمة",
+                            MetaChip(tr("$cueCount سطر ترجمة", "$cueCount caption cues"),
                                 Icons.Default.Subtitles)
                         MetaChip(genStateLabel(effectiveGenState(scene)),
                             Icons.Default.AutoAwesome)
                         ClipQualityBadge(scene)
                         if (scene.locked)
-                            MetaChip("مقفل", Icons.Default.Lock)
+                            MetaChip(tr("مقفل", "Locked"), Icons.Default.Lock)
                         if (scene.notes.isNotBlank())
-                            MetaChip("فيه ملاحظات", Icons.Default.Info)
+                            MetaChip(tr("فيه ملاحظات", "Has notes"), Icons.Default.Info)
                     }
                 }
                 IconButton(onClick = { onExpandedChange(!expanded) },
                     modifier = Modifier.size(48.dp)) {
                     Icon(if (expanded) Icons.Default.ExpandLess
                         else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "طيّ المشهد" else "فتح المشهد")
+                        contentDescription = if (expanded) tr("طيّ المشهد", "Collapse the scene") else tr("فتح المشهد", "Expand the scene"))
                 }
                 IconButton(onClick = {
                         onChange(scene.copy(locked = !scene.locked)) },
@@ -7242,7 +7242,7 @@ fun SceneCard(
                     Icon(if (scene.locked) Icons.Default.Lock
                         else Icons.Default.LockOpen,
                         contentDescription = if (scene.locked)
-                            "فتح قفل المشهد" else "قفل المشهد",
+                            tr("فتح قفل المشهد", "Unlock the scene") else tr("قفل المشهد", "Lock the scene"),
                         tint = if (scene.locked)
                             MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme
@@ -7251,7 +7251,7 @@ fun SceneCard(
                 IconButton(onClick = { confirmDelete = true },
                     enabled = !scene.locked,
                     modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "حذف المشهد")
+                    Icon(Icons.Default.Delete, contentDescription = tr("حذف المشهد", "Delete the scene"))
                 }
             }
             // 1.4 quick actions: attach media without expanding the card.
@@ -7263,68 +7263,68 @@ fun SceneCard(
                     enabled = canMoveUp && !scene.locked,
                     modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.KeyboardArrowUp,
-                        contentDescription = "تحريك للأعلى")
+                        contentDescription = tr("تحريك للأعلى", "Move up"))
                 }
                 IconButton(onClick = { onMove(1) },
                     enabled = canMoveDown && !scene.locked,
                     modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.KeyboardArrowDown,
-                        contentDescription = "تحريك للأسفل")
+                        contentDescription = tr("تحريك للأسفل", "Move down"))
                 }
                 OutlinedButton(onClick = { imagePicker.safeLaunch(arrayOf("image/*")) },
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.AddPhotoAlternate,
-                        contentDescription = "إرفاق صورة سريعًا")
+                        contentDescription = tr("إرفاق صورة سريعًا", "Attach an image quickly"))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (scene.imageUri.isBlank()) "صورة" else "تغيير الصورة")
+                    Text(if (scene.imageUri.isBlank()) tr("صورة", "Image") else tr("تغيير الصورة", "Change the image"))
                 }
                 OutlinedButton(onClick = { videoPicker.safeLaunch(arrayOf("video/*")) },
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.VideoLibrary,
-                        contentDescription = "إرفاق فيديو سريعًا")
+                        contentDescription = tr("إرفاق فيديو سريعًا", "Attach a video quickly"))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (scene.videoUri.isBlank()) "فيديو" else "تغيير الفيديو")
+                    Text(if (scene.videoUri.isBlank()) tr("فيديو", "Video") else tr("تغيير الفيديو", "Change the video"))
                 }
                 CrossLinkButton(Icons.Default.Subtitles,
-                    "الترجمة عند ${formatDuration(startSec)}",
+                    tr("الترجمة عند ${formatDuration(startSec)}", "Captions at ${formatDuration(startSec)}"),
                     onClick = onOpenSubtitles)
             }
             if (confirmDelete) AlertDialog(
                 onDismissRequest = { confirmDelete = false },
                 icon = { Icon(Icons.Default.Warning,
-                    contentDescription = "تأكيد حذف المشهد") },
-                title = { StudioDialogTitle(Icons.Default.Warning, "حذف المشهد؟") },
-                text = { Text("سيُحذف «${scene.title}» من المشروع، " +
-                    "ويمكن التراجع فورًا من شريط الإشعار.") },
+                    contentDescription = tr("تأكيد حذف المشهد", "Confirm deleting the scene")) },
+                title = { StudioDialogTitle(Icons.Default.Warning, tr("حذف المشهد؟", "Delete the scene?")) },
+                text = { Text(tr("سيُحذف «${scene.title}» من المشروع، ", "\"${scene.title}\" will be removed from the project, ") +
+                    tr("ويمكن التراجع فورًا من شريط الإشعار.", "and you can undo it right away from the notice bar.")) },
                 confirmButton = { TextButton(onClick = {
                     confirmDelete = false; onDelete() },
                     modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("حذف", "Delete")) } },
                 dismissButton = { TextButton(onClick = { confirmDelete = false },
                     modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("إلغاء", "Cancel")) } })
             if (expanded) {
-                SubHeader(Icons.Default.Tune, "بيانات المشهد ومدته")
+                SubHeader(Icons.Default.Tune, tr("بيانات المشهد ومدته", "Scene details and duration"))
                 OutlinedTextField(scene.title, { onChange(scene.copy(title = it)) },
-                    label = { Text("عنوان المشهد") }, modifier = Modifier.fillMaxWidth())
+                    label = { Text(tr("عنوان المشهد", "Scene title")) }, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     IconButton(onClick = { onChange(scene.copy(
                         duration = (scene.duration - 1).coerceAtLeast(1))) },
                         enabled = !scene.locked,
                         modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.Remove, contentDescription = "إنقاص المدة")
+                        Icon(Icons.Default.Remove, contentDescription = tr("إنقاص المدة", "Decrease the duration"))
                     }
                     OutlinedTextField(scene.duration.toString(), {
                         onChange(scene.copy(
                             duration = it.toIntOrNull()?.coerceIn(1, 600)
                                 ?: scene.duration))
-                    }, label = { Text("المدة بالثواني") },
+                    }, label = { Text(tr("المدة بالثواني", "Duration in seconds")) },
                         enabled = !scene.locked,
                         modifier = Modifier.weight(1f), singleLine = true)
                     IconButton(onClick = { onChange(scene.copy(
                         duration = (scene.duration + 1).coerceAtMost(600))) },
                         enabled = !scene.locked,
                         modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = "زيادة المدة")
+                        Icon(Icons.Default.Add, contentDescription = tr("زيادة المدة", "Increase the duration"))
                     }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -7332,20 +7332,20 @@ fun SceneCard(
                     OutlinedButton(onClick = onSplit,
                         enabled = scene.duration >= 2,
                         modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(Icons.Default.ContentCut, contentDescription = "تقسيم المشهد")
-                        Spacer(Modifier.width(6.dp)); Text("تقسيم المشهد")
+                        Icon(Icons.Default.ContentCut, contentDescription = tr("تقسيم المشهد", "Split the scene"))
+                        Spacer(Modifier.width(6.dp)); Text(tr("تقسيم المشهد", "Split the scene"))
                     }
                     OutlinedButton(onClick = onDuplicate,
                         modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "تكرار المشهد")
-                        Spacer(Modifier.width(6.dp)); Text("تكرار المشهد")
+                        Icon(Icons.Default.ContentCopy, contentDescription = tr("تكرار المشهد", "Duplicate the scene"))
+                        Spacer(Modifier.width(6.dp)); Text(tr("تكرار المشهد", "Duplicate the scene"))
                     }
                     OutlinedButton(onClick = onInsertAfter,
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Add,
-                            contentDescription = "إدراج مشهد بعد هذا")
+                            contentDescription = tr("إدراج مشهد بعد هذا", "Insert a scene after this one"))
                         Spacer(Modifier.width(6.dp))
-                        Text("إدراج بعده")
+                        Text(tr("إدراج بعده", "Insert after"))
                     }
                     // 5.6 DeepCore merge-with-next (locked-safe).
                     val mergePreview = deepenCoreMergePreview(
@@ -7355,7 +7355,7 @@ fun SceneCard(
                             project.scenes.getOrNull(index)?.locked != true,
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Merge,
-                            contentDescription = "دمج مع المشهد التالي")
+                            contentDescription = tr("دمج مع المشهد التالي", "Merge with the next scene"))
                         Spacer(Modifier.width(6.dp))
                         Text(tr("دمج مع التالي", "Merge with the next"))
                     }
@@ -7365,85 +7365,85 @@ fun SceneCard(
                         project.scenes, index - 1)
                     AlertDialog(
                         onDismissRequest = { confirmMerge = false },
-                        title = { Text("دمج المشهدين؟") },
+                        title = { Text(tr("دمج المشهدين؟", "Merge the two scenes?")) },
                         text = { Text(
-                            "سيُدمج «${preview.title}» مع المشهد التالي " +
-                            "بمدة ${preview.newDurationSec} ثانية" +
+                            tr("سيُدمج «${preview.title}» مع المشهد التالي ", "\"${preview.title}\" will merge with the next scene ") +
+                            tr("بمدة ${preview.newDurationSec} ثانية", "for ${preview.newDurationSec} seconds") +
                             (if (preview.lostSec > 0)
-                                " (يُفقد ${preview.lostSec} ثانية فوق سقف 600)"
+                                tr(" (يُفقد ${preview.lostSec} ثانية فوق سقف 600)", " (${preview.lostSec} seconds are lost above the 600 cap)")
                              else "") +
-                            ". البرومبتات والوسائط والملاحظات تُحفظ، " +
-                            "والتراجع متاح بعد الدمج.") },
+                            tr(". البرومبتات والوسائط والملاحظات تُحفظ، ", ". Prompts, media and notes are kept, ") +
+                            tr("والتراجع متاح بعد الدمج.", "and the merge can be undone.")) },
                         confirmButton = { Button(onClick = {
                             confirmMerge = false
                             onMergeNext()
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("دمج") } },
+                            Text(tr("دمج", "Merge")) } },
                         dismissButton = { TextButton(
                             onClick = { confirmMerge = false },
                             modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(tr("إلغاء", "Cancel")) } })
                 }
-                ChoiceRow("لون تمييز المشهد",
-                    listOf("none" to "بلا لون", "gold" to "ذهبي",
-                        "green" to "أخضر", "blue" to "أزرق",
-                        "red" to "أحمر", "purple" to "بنفسجي"),
+                ChoiceRow(tr("لون تمييز المشهد", "Scene colour label"),
+                    listOf("none" to tr("بلا لون", "No colour"), "gold" to tr("ذهبي", "Gold"),
+                        "green" to tr("أخضر", "Green"), "blue" to tr("أزرق", "Blue"),
+                        "red" to tr("أحمر", "Red"), "purple" to tr("بنفسجي", "Purple")),
                     scene.colorLabel) {
                         onChange(scene.copy(colorLabel = it)) }
                 if (scene.locked) Text(
-                    "المشهد مقفل: لا حذف ولا تحريك ولا تغيير مدة " +
-                        "حتى تفتح القفل من أيقونة القفل أعلى البطاقة.",
+                    tr("المشهد مقفل: لا حذف ولا تحريك ولا تغيير مدة ", "The scene is locked: no deleting, moving or duration change ") +
+                        tr("حتى تفتح القفل من أيقونة القفل أعلى البطاقة.", "until you unlock it from the lock icon on the card."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary)
-                SubHeader(Icons.Default.AutoAwesome, "البرومبتات والملاحظات")
+                SubHeader(Icons.Default.AutoAwesome, tr("البرومبتات والملاحظات", "Prompts and notes"))
                 OutlinedTextField(scene.imagePrompt,
                     { onChange(scene.copy(imagePrompt = it)) },
-                    label = { Text("برومبت الصورة") },
+                    label = { Text(tr("برومبت الصورة", "Image prompt")) },
                     modifier = Modifier.fillMaxWidth(), minLines = 2)
                 OutlinedTextField(scene.videoPrompt,
                     { onChange(scene.copy(videoPrompt = it)) },
-                    label = { Text("برومبت تحريك المشهد") },
+                    label = { Text(tr("برومبت تحريك المشهد", "Scene motion prompt")) },
                     modifier = Modifier.fillMaxWidth(), minLines = 2)
                 OutlinedButton(onClick = {
                     onChange(scene.copy(
                         imagePrompt = buildImagePrompt(project, scene),
                         videoPrompt = buildVideoPrompt(project, scene)))
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = "توليد برومبتات")
-                    Spacer(Modifier.width(6.dp)); Text("توليد برومبتات محليًا")
+                    Icon(Icons.Default.AutoAwesome, contentDescription = tr("توليد برومبتات", "Generate prompts"))
+                    Spacer(Modifier.width(6.dp)); Text(tr("توليد برومبتات محليًا", "Generate prompts locally"))
                 }
                 // 5.2 deepening pack: copy-ready prompt for this scene.
                 OutlinedButton(onClick = {
                     val clipboard = context.getSystemService(
                         ClipboardManager::class.java)
                     clipboard?.setPrimaryClip(ClipData.newPlainText(
-                        "برومبت المشهد $index",
+                        tr("برومبت المشهد $index", "Scene $index prompt"),
                         deepenScenePromptCopy(scene, index - 1,
                             project.styleLock)))
-                    panelMessage = "نُسخ برومبت المشهد $index جاهزًا للتوليد الخارجي"
+                    panelMessage = tr("نُسخ برومبت المشهد $index جاهزًا للتوليد الخارجي", "Scene $index prompt copied, ready for external generation")
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.ContentPaste,
-                        contentDescription = "نسخ برومبت المشهد")
+                        contentDescription = tr("نسخ برومبت المشهد", "Copy the scene prompt"))
                     Spacer(Modifier.width(6.dp))
-                    Text("نسخ برومبت هذا المشهد")
+                    Text(tr("نسخ برومبت هذا المشهد", "Copy this scene's prompt"))
                 }
                 if (panelMessage.isNotBlank()) Text(panelMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary)
                 OutlinedTextField(scene.notes, { onChange(scene.copy(notes = it)) },
-                    label = { Text("ملاحظات الإنتاج") },
+                    label = { Text(tr("ملاحظات الإنتاج", "Production notes")) },
                     modifier = Modifier.fillMaxWidth(), minLines = 2)
-                SubHeader(Icons.Default.Timeline, "الحركة المحلية والانتقال")
+                SubHeader(Icons.Default.Timeline, tr("الحركة المحلية والانتقال", "Local motion and transition"))
                 MotionRecipePanel38(scene, onChange,
                     onApplyToAll = onApplyMotionToAll,
                     onApplyToFollowing = onApplyMotionToFollowing)
-                ChoiceRow("الانتقال إلى هذا المشهد",
-                    listOf("cut" to "قطع", "fade" to "تلاشي أسود"),
+                ChoiceRow(tr("الانتقال إلى هذا المشهد", "Transition into this scene"),
+                    listOf("cut" to tr("قطع", "Cut"), "fade" to tr("تلاشي أسود", "Black fade")),
                     scene.transition) { onChange(scene.copy(transition = it)) }
-                SubHeader(Icons.Default.Tune, "فلاتر المشهد")
-                Text("سطوع ${(scene.brightness * 100).toInt()} • " +
-                    "تباين ${(scene.contrast * 100).toInt()}٪ • " +
-                    "تشبع ${(scene.saturation * 100).toInt()}٪",
+                SubHeader(Icons.Default.Tune, tr("فلاتر المشهد", "Scene filters"))
+                Text(tr("سطوع ${(scene.brightness * 100).toInt()} • ", "brightness ${(scene.brightness * 100).toInt()} • ") +
+                    tr("تباين ${(scene.contrast * 100).toInt()}٪ • ", "contrast ${(scene.contrast * 100).toInt()}% • ") +
+                    tr("تشبع ${(scene.saturation * 100).toInt()}٪", "saturation ${(scene.saturation * 100).toInt()}%"),
                     style = MaterialTheme.typography.bodySmall)
                 GoldSlider(value = scene.brightness,
                     onValueChange = { onChange(scene.copy(brightness = it)) },
@@ -7459,21 +7459,21 @@ fun SceneCard(
                         onChange(scene.copy(brightness = 0f, contrast = 1f,
                             saturation = 1f))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(Icons.Default.RestartAlt, contentDescription = "إعادة الفلاتر")
+                        Icon(Icons.Default.RestartAlt, contentDescription = tr("إعادة الفلاتر", "Reset the filters"))
                         Spacer(Modifier.width(6.dp))
-                        Text("إعادة الفلاتر للوضع الطبيعي")
+                        Text(tr("إعادة الفلاتر للوضع الطبيعي", "Reset the filters to neutral"))
                     }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("warm" to "دافئ", "cold" to "بارد",
-                        "cinematic" to "سينمائي",
-                        "bw" to "أبيض وأسود").forEach { (preset, label) ->
+                    listOf("warm" to tr("دافئ", "Warm"), "cold" to tr("بارد", "Cold"),
+                        "cinematic" to tr("سينمائي", "Cinematic"),
+                        "bw" to tr("أبيض وأسود", "Black and white")).forEach { (preset, label) ->
                         OutlinedButton(onClick = {
                             onChange(applyFilterPresetToScene(
                                 scene, preset))
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("فلتر $label")
+                            Text(tr("فلتر $label", "Filter $label"))
                         }
                     }
                 }
@@ -7482,64 +7482,64 @@ fun SceneCard(
                     OutlinedButton(onClick = onApplyFilterToAll,
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Tune,
-                            contentDescription = "تطبيق الفلاتر على الكل")
-                        Spacer(Modifier.width(4.dp)); Text("الفلاتر على الكل")
+                            contentDescription = tr("تطبيق الفلاتر على الكل", "Apply the filters to every scene"))
+                        Spacer(Modifier.width(4.dp)); Text(tr("الفلاتر على الكل", "Filters on all"))
                     }
                     OutlinedButton(onClick = onCopySettingsToAll,
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.ContentCopy,
-                            contentDescription = "نسخ إعدادات المشهد للكل")
-                        Spacer(Modifier.width(4.dp)); Text("نسخ الإعدادات للكل")
+                            contentDescription = tr("نسخ إعدادات المشهد للكل", "Copy this scene's settings to every scene"))
+                        Spacer(Modifier.width(4.dp)); Text(tr("نسخ الإعدادات للكل", "Settings on all"))
                     }
                 }
-                SubHeader(Icons.Default.FolderOpen, "الوسائط المرتبطة")
+                SubHeader(Icons.Default.FolderOpen, tr("الوسائط المرتبطة", "Linked media"))
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { imagePicker.safeLaunch(arrayOf("image/*")) },
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.AddPhotoAlternate,
-                            contentDescription = "إرفاق صورة")
+                            contentDescription = tr("إرفاق صورة", "Attach an image"))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (scene.imageUri.isBlank()) "إرفاق صورة" else "تغيير الصورة")
+                        Text(if (scene.imageUri.isBlank()) tr("إرفاق صورة", "Attach an image") else tr("تغيير الصورة", "Change the image"))
                     }
                     OutlinedButton(onClick = { videoPicker.safeLaunch(arrayOf("video/*")) },
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.VideoLibrary,
-                            contentDescription = "إرفاق فيديو")
+                            contentDescription = tr("إرفاق فيديو", "Attach a video"))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (scene.videoUri.isBlank()) "إرفاق فيديو" else "تغيير الفيديو")
+                        Text(if (scene.videoUri.isBlank()) tr("إرفاق فيديو", "Attach a video") else tr("تغيير الفيديو", "Change the video"))
                     }
                 }
                 if (scene.imageUri.isNotBlank()) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = "الصورة مرفقة",
+                    Icon(Icons.Default.CheckCircle, contentDescription = tr("الصورة مرفقة", "Image attached"),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp))
-                    Text("الصورة مرفقة", color = MaterialTheme.colorScheme.primary)
+                    Text(tr("الصورة مرفقة", "Image attached"), color = MaterialTheme.colorScheme.primary)
                 }
                 if (scene.videoUri.isNotBlank()) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = "الفيديو مرفق",
+                    Icon(Icons.Default.CheckCircle, contentDescription = tr("الفيديو مرفق", "Video attached"),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp))
-                    Text("الفيديو مرفق", color = MaterialTheme.colorScheme.primary)
+                    Text(tr("الفيديو مرفق", "Video attached"), color = MaterialTheme.colorScheme.primary)
                 }
                 if (scene.imageUri.isNotBlank() && scene.videoUri.isNotBlank()) {
-                    Text("المشهد فيه صورة وفيديو؛ اختر ما يُستخدم في التصدير:",
+                    Text(tr("المشهد فيه صورة وفيديو؛ اختر ما يُستخدم في التصدير:", "This scene has both an image and a video; choose what the export uses:"),
                         style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = scene.preferredMedia == "video",
                             onClick = { onChange(scene.copy(preferredMedia = "video")) },
-                            label = { Text("استخدام الفيديو") },
+                            label = { Text(tr("استخدام الفيديو", "Use the video")) },
                             modifier = Modifier.heightIn(min = 48.dp),
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = StudioGoldBright,
                                 selectedLabelColor = StudioCharcoal))
                         FilterChip(selected = scene.preferredMedia == "image",
                             onClick = { onChange(scene.copy(preferredMedia = "image")) },
-                            label = { Text("استخدام الصورة") },
+                            label = { Text(tr("استخدام الصورة", "Use the image")) },
                             modifier = Modifier.heightIn(min = 48.dp),
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = StudioGoldBright,
@@ -7548,10 +7548,10 @@ fun SceneCard(
                 }
                 // 2.0 real scene editing: trim, scene audio, focus point.
                 SubHeader(Icons.Default.LibraryMusic,
-                    "صوت المشهد والتركيز والحالة")
+                    tr("صوت المشهد والتركيز والحالة", "Scene audio, focus and status"))
                 if (scene.videoUri.isNotBlank()) {
-                    Text("قصّ الفيديو: يبدأ من " +
-                        "${"%.1f".format(scene.trimStartSec)}ث ويستمر " +
+                    Text(tr("قصّ الفيديو: يبدأ من ", "Video trim: starts at ") +
+                        "${"%.1ftr(".format(scene.trimStartSec)}ث ويستمر ", ".format(scene.trimStartSec)}s and runs ") +
                         "${scene.duration}ث",
                         style = MaterialTheme.typography.bodySmall)
                     GoldSlider(value = scene.trimStartSec,
@@ -7566,12 +7566,12 @@ fun SceneCard(
                         Checkbox(checked = scene.muteVideoAudio,
                             onCheckedChange = {
                                 onChange(scene.copy(muteVideoAudio = it)) })
-                        Text("كتم صوت مقطع الفيديو", Modifier.weight(1f),
+                        Text(tr("كتم صوت مقطع الفيديو", "Mute the video clip's audio"), Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall)
                     }
                     if (!scene.muteVideoAudio) {
-                        Text("مستوى صوت المقطع: " +
-                            "${(scene.videoVolume * 100).toInt()}٪",
+                        Text(tr("مستوى صوت المقطع: ", "Clip volume: ") +
+                            tr("${(scene.videoVolume * 100).toInt()}٪", "${(scene.videoVolume * 100).toInt()}%"),
                             style = MaterialTheme.typography.bodySmall)
                         GoldSlider(value = scene.videoVolume,
                             onValueChange = {
@@ -7581,9 +7581,9 @@ fun SceneCard(
                     }
                 }
                 if (scene.imageUri.isNotBlank()) {
-                    Text("نقطة تركيز الصورة (تبقى داخل الإطار عند القصّ): " +
-                        "أفقي ${(scene.focusX * 100).toInt()}٪ • " +
-                        "عمودي ${(scene.focusY * 100).toInt()}٪",
+                    Text(tr("نقطة تركيز الصورة (تبقى داخل الإطار عند القصّ): ", "Image focus point (kept inside the frame when cropping): ") +
+                        tr("أفقي ${(scene.focusX * 100).toInt()}٪ • ", "horizontal ${(scene.focusX * 100).toInt()}% • ") +
+                        tr("عمودي ${(scene.focusY * 100).toInt()}٪", "vertical ${(scene.focusY * 100).toInt()}%"),
                         style = MaterialTheme.typography.bodySmall)
                     GoldSlider(value = scene.focusX,
                         onValueChange = { onChange(scene.copy(focusX = it)) },
@@ -7595,7 +7595,7 @@ fun SceneCard(
                         TextButton(onClick = {
                             onChange(scene.copy(focusX = 0.5f, focusY = 0.5f))
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("إعادة التركيز للوسط") }
+                            Text(tr("إعادة التركيز للوسط", "Reset the focus to the center")) }
                 }
                 GenerationScenePanel(project, scene, onChange,
                     onProjectChange = onProjectChange,
