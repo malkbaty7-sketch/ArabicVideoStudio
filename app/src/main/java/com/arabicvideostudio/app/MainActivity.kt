@@ -7551,8 +7551,9 @@ fun SceneCard(
                     tr("صوت المشهد والتركيز والحالة", "Scene audio, focus and status"))
                 if (scene.videoUri.isNotBlank()) {
                     Text(tr("قصّ الفيديو: يبدأ من ", "Video trim: starts at ") +
-                        "${"%.1ftr(".format(scene.trimStartSec)}ث ويستمر ", ".format(scene.trimStartSec)}s and runs ") +
-                        "${scene.duration}ث",
+                        tr("${"%.1f".format(scene.trimStartSec)}ث ويستمر ",
+                            "${"%.1f".format(scene.trimStartSec)}s and runs ") +
+                        tr("${scene.duration}ث", "${scene.duration}s"),
                         style = MaterialTheme.typography.bodySmall)
                     GoldSlider(value = scene.trimStartSec,
                         onValueChange = {
