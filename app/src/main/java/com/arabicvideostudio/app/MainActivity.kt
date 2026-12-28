@@ -1422,7 +1422,7 @@ fun SubHeader(icon: ImageVector, title: String) {
 @Composable
 fun DurationBars(durationSec: Int?) {
     if (durationSec == null || durationSec <= 0) {
-        Text("شريط المدة: لا ملف مرفق أو مدته غير معروفة بعد",
+        Text(tr("شريط المدة: لا ملف مرفق أو مدته غير معروفة بعد", "Duration bar: no file attached yet or its length is unknown"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
@@ -1430,8 +1430,8 @@ fun DurationBars(durationSec: Int?) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         GoldenBars(goldenBarHeights(durationSec),
             Modifier.fillMaxWidth().height(34.dp))
-        Text("شريط مدة توضيحي: ${formatDuration(durationSec)}" +
-            " (عدد الأعمدة يعبّر عن المدة، وليس موجة صوت حقيقية)",
+        Text(tr("شريط مدة توضيحي: ${formatDuration(durationSec)}", "Illustrative duration bar: ${formatDuration(durationSec)}") +
+            tr(" (عدد الأعمدة يعبّر عن المدة، وليس موجة صوت حقيقية)", " (the bar count shows the duration, it is not a real waveform)"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -1465,8 +1465,8 @@ fun QcLineRow(line: String) {
                 else -> Icons.Default.Info
             },
             contentDescription = when {
-                passed -> "ناجح"; failed -> "يحتاج انتباهًا"
-                else -> "معلومة" },
+                passed -> tr("ناجح", "Passed"); failed -> tr("يحتاج انتباهًا", "Needs attention")
+                else -> tr("معلومة", "Info") },
             tint = when {
                 passed -> MaterialTheme.colorScheme.primary
                 failed -> MaterialTheme.colorScheme.error
@@ -1501,12 +1501,12 @@ fun TipBanner(text: String, onDismiss: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GoldMedallion(Icons.Default.Lightbulb, "نصيحة", size = 34.dp)
+            GoldMedallion(Icons.Default.Lightbulb, tr("نصيحة", "Tip"), size = 34.dp)
             Text(text, Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer)
             IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "إخفاء النصيحة",
+                Icon(Icons.Default.Close, contentDescription = tr("إخفاء النصيحة", "Dismiss the tip"),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
@@ -1584,7 +1584,7 @@ fun cueIndicesForScene(cues: List<SubtitleCue>, scenes: List<Scene>,
     }
 }
 
-/** Scene index named in a QC/validation issue ("المشهد ٣ ..." -> 2). */
+/** Scene index named in a QC/validation issue (tr("المشهد ٣ ...", "Scene 3 ...") -> 2). */
 fun qcSceneIndex(issue: String): Int? {
     // 4.3: also parse plural lists like «المشاهد 1، 3» (first scene).
     val match = Regex("(?:المشهد|المشاهد)\\s+(\\d+)").find(issue) ?: return null
@@ -2414,7 +2414,7 @@ fun StudioApp() {
     var showNew by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf(
         if (store.restoredFromBackup)
-            "استُعيدت مشاريعك من النسخة الاحتياطية التلقائية" else "") }
+            tr("استُعيدت مشاريعك من النسخة الاحتياطية التلقائية", "Your projects were restored from the automatic backup") else "") }
     var section by remember { mutableStateOf(EditorSection.SCENES) }
     val systemDark = isSystemInDarkTheme()
     // 1.4: theme + onboarding + hints persisted (fixes 1.3 theme limit)
@@ -2501,7 +2501,7 @@ fun StudioApp() {
             .getOrDefault(ExportQueue() to 0)
         exportQueue = loaded.first
         if (loaded.second > 0) {
-            queueStatus = "استُكمل ${loaded.second} عنصرًا كان قيد التصدير"
+            queueStatus = tr("استُكمل ${loaded.second} عنصرًا كان قيد التصدير", "${loaded.second} items that were mid-export were resumed")
         }
     }
     fun persistQueueState(next: ExportQueue) {
@@ -2512,12 +2512,12 @@ fun StudioApp() {
         val target = projects.firstOrNull { it.id == item.projectId }
         if (target == null) {
             persistQueueState(markQueueFailed(exportQueue, item.projectId,
-                "المشروع غير موجود في هذا الجهاز"))
-            queueStatus = "المشروع غير موجود — عُلّم كفاشل"
+                tr("المشروع غير موجود في هذا الجهاز", "The project is not on this device")))
+            queueStatus = tr("المشروع غير موجود — عُلّم كفاشل", "Project not found - marked as failed")
             return
         }
         persistQueueState(markQueueRunning(exportQueue, item.projectId))
-        queueStatus = "قيد تصدير «${target.title}»"
+        queueStatus = tr("قيد تصدير «${target.title}»", "Exporting \"${target.title}\"")
         val outFile = File(queueExportDir(context), audioExportFileName(target))
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
         startLocalAudioExport(context, target, outFile,
@@ -2526,12 +2526,12 @@ fun StudioApp() {
             onComplete = { path ->
                 persistQueueState(markQueueDone(exportQueue,
                     item.projectId, path))
-                queueStatus = "تم التصدير: $path"
+                queueStatus = tr("تم التصدير: $path", "Exported: $path")
             },
             onFailure = { message ->
                 persistQueueState(markQueueFailed(exportQueue,
                     item.projectId, message))
-                queueStatus = "فشل: $message"
+                queueStatus = tr("فشل: $message", "Failed: $message")
             })
         }
     }
@@ -2542,7 +2542,7 @@ fun StudioApp() {
         if (uri != null && target != null) {
             val outFile = File(context.cacheDir, "audio_${target.id}.m4a")
             runCatching { outFile.delete() }
-            notice = "بدأ التصدير الصوتي…"
+            notice = tr("بدأ التصدير الصوتي…", "Audio export started…")
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             startLocalAudioExport(context, target, outFile,
                 onStatus = { notice = it },
@@ -2556,8 +2556,8 @@ fun StudioApp() {
                         } ?: error("no stream")
                     }.isSuccess
                     runCatching { File(path).delete() }
-                    notice = if (ok) "تم حفظ الملف الصوتي (.m4a)"
-                    else "تعذر حفظ الملف الصوتي"
+                    notice = if (ok) tr("تم حفظ الملف الصوتي (.m4a)", "The audio file (.m4a) was saved")
+                    else tr("تعذر حفظ الملف الصوتي", "The audio file could not be saved")
                 },
                 onFailure = { message -> notice = message })
             }
@@ -2574,8 +2574,8 @@ fun StudioApp() {
                     it.write(bytes)
                 } ?: error("no stream")
             }.isSuccess
-            notice = if (ok) "صُدّرت حزمة .avs (${formatBytes(bytes!!.size.toLong())})"
-            else "تعذر تصدير الحزمة"
+            notice = if (ok) tr("صُدّرت حزمة .avs (${formatBytes(bytes!!.size.toLong())})", "Exported the .avs bundle (${formatBytes(bytes!!.size.toLong())})")
+            else tr("تعذر تصدير الحزمة", "The bundle could not be exported")
         }
     }
     val bundleImportLauncher = rememberLauncherForActivityResult(
@@ -2591,8 +2591,8 @@ fun StudioApp() {
             result.onSuccess { contents ->
                 val imported = contents.project
                 if (imported == null) {
-                    notice = "حزمة غير صالحة: " +
-                        (contents.problems.firstOrNull() ?: "لا مشروع داخلها")
+                    notice = tr("حزمة غير صالحة: ", "Invalid bundle: ") +
+                        (contents.problems.firstOrNull() ?: tr("لا مشروع داخلها", "no project inside"))
                 } else {
                     val fresh = imported.copy(
                         id = UUID.randomUUID().toString(),
@@ -2601,12 +2601,12 @@ fun StudioApp() {
                         })
                     persist(listOf(fresh) + projects)
                     selectedId = fresh.id
-                    notice = "استُوردت «${fresh.title}»" + when {
-                        contents.verified -> " — تحقق السلامة ✓"
-                        else -> " (تحذير: ${contents.problems.size} مشكلة تحقق)"
+                    notice = tr("استُوردت «${fresh.title}»", "Imported \"${fresh.title}\"") + when {
+                        contents.verified -> tr(" — تحقق السلامة ✓", " - integrity verified ✓")
+                        else -> tr(" (تحذير: ${contents.problems.size} مشكلة تحقق)", " (warning: ${contents.problems.size} verification problems)")
                     }
                 }
-            }.onFailure { notice = "تعذرت قراءة الحزمة" }
+            }.onFailure { notice = tr("تعذرت قراءة الحزمة", "The bundle could not be read") }
         }
     }
     LaunchedEffect(selectedId) {
@@ -2630,12 +2630,12 @@ fun StudioApp() {
     fun undoEdit() {
         val target = editHistory.undo() ?: return
         applyProjectEdit(target)
-        notice = "تراجع — " + editHistory.currentLabel
+        notice = tr("تراجع — ", "Undo - ") + editHistory.currentLabel
     }
     fun redoEdit() {
         val target = editHistory.redo() ?: return
         applyProjectEdit(target)
-        notice = "إعادة — " + editHistory.currentLabel
+        notice = tr("إعادة — ", "Redo - ") + editHistory.currentLabel
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -2650,8 +2650,8 @@ fun StudioApp() {
                             .toByteArray(Charsets.UTF_8))
                     } ?: error("no stream")
                 }.isSuccess
-                notice = if (ok) "تم تصدير بيانات المشروع JSON"
-                    else "تعذر تصدير بيانات المشروع"
+                notice = if (ok) tr("تم تصدير بيانات المشروع JSON", "The project JSON was exported")
+                    else tr("تعذر تصدير بيانات المشروع", "The project JSON could not be exported")
             }
         }
     }
@@ -2666,8 +2666,8 @@ fun StudioApp() {
                 } ?: error("no stream")
             }.isSuccess
             if (ok) ux.lastBackupMs = System.currentTimeMillis()
-            notice = if (ok) "تم حفظ النسخة الاحتياطية (${projects.size} مشروع)"
-                     else "تعذر حفظ النسخة الاحتياطية"
+            notice = if (ok) tr("تم حفظ النسخة الاحتياطية (${projects.size} مشروع)", "Backup saved (${projects.size} projects)")
+                     else tr("تعذر حفظ النسخة الاحتياطية", "The backup could not be saved")
         }
     }
     val restoreLauncher = rememberLauncherForActivityResult(
@@ -2688,12 +2688,12 @@ fun StudioApp() {
                 }
                 persist(sanitizeProjects41(fresh + projects))
                 val linked = fresh.sumOf { mediaBinEntries(it).size }
-                notice = "تمت استعادة ${fresh.size} مشروع" +
-                    if (linked > 0) "؛ فيها $linked رابط وسيط — " +
-                        "تحقق منها في مكتبة وسائط كل مشروع وأعد " +
-                        "ربط ما نُقل أو حُذف" else ""
+                notice = tr("تمت استعادة ${fresh.size} مشروع", "Restored ${fresh.size} projects") +
+                    if (linked > 0) tr("؛ فيها $linked رابط وسيط — ", "; $linked of them hold a media link - ") +
+                        tr("تحقق منها في مكتبة وسائط كل مشروع وأعد ", "check them in each project's media library and ") +
+                        tr("ربط ما نُقل أو حُذف", "re-link whatever was moved or deleted") else ""
             }.onFailure {
-                notice = "تعذرت الاستعادة: الملف غير صالح"
+                notice = tr("تعذرت الاستعادة: الملف غير صالح", "Restore failed: the file is not valid")
             }
         }
     }
@@ -2757,7 +2757,7 @@ fun StudioApp() {
                         overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         if (selected != null) IconButton(onClick = { selectedId = null }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "رجوع")
+                            Icon(Icons.Default.ArrowBack, contentDescription = tr("رجوع", "Back"))
                         } else GoldMedallion(Icons.Default.Movie,
                             tr("استوديو الفيديو العربي", "Arabic Video Studio"), size = 40.dp,
                             modifier = Modifier.padding(start = 12.dp))
@@ -2776,7 +2776,7 @@ fun StudioApp() {
                             Icon(if (useDark) Icons.Default.LightMode
                                 else Icons.Default.DarkMode,
                                 contentDescription = if (useDark)
-                                    "الوضع الفاتح" else "الوضع الداكن")
+                                    tr("الوضع الفاتح", "Light mode") else tr("الوضع الداكن", "Dark mode"))
                         }
                         if (selected != null) {
                             // Real undo/redo of editor edits.
@@ -2799,7 +2799,7 @@ fun StudioApp() {
                         }
                         if (selected != null) IconButton(onClick = {
                             exportLauncher.safeLaunch("${selected.title.replace(" ", "_")}.json")
-                        }) { Icon(Icons.Default.FileDownload, contentDescription = "تصدير بيانات المشروع JSON") }
+                        }) { Icon(Icons.Default.FileDownload, contentDescription = tr("تصدير بيانات المشروع JSON", "Export the project JSON")) }
                     }
                 )
                 LatticeStrip(heightDp = 10)
@@ -2899,7 +2899,7 @@ fun StudioApp() {
                         persist(projects.filterNot { it.id == id })
                         if (deleted != null) scope.launch {
                             val result = snackbarHost.showSnackbar(
-                                "حُذف «${deleted.title}»", actionLabel = "تراجع",
+                                tr("حُذف «${deleted.title}»", "Deleted \"${deleted.title}\""), actionLabel = tr("تراجع", "Undo"),
                                 duration = SnackbarDuration.Long)
                             if (result == SnackbarResult.ActionPerformed)
                                 persist(before)
@@ -2909,9 +2909,12 @@ fun StudioApp() {
                         val src = projects.firstOrNull { it.id == id }
                         if (src != null) {
                             persist(listOf(cloneProject(src)) + projects)
-                            notice = "نُسخ المشروع؛ روابط الوسائط مشتركة " +
+                            notice = tr("نُسخ المشروع؛ روابط الوسائط مشتركة " +
                                 "بين النسختين وقد تحتاج إعادة ربط إن " +
-                                "نُقلت الملفات الأصلية"
+                                "نُقلت الملفات الأصلية",
+                                "Project duplicated; the media links are shared " +
+                                    "between both copies and may need re-linking " +
+                                    "if the original files were moved")
                         }
                     },
                     onToggleArchive = { id ->
@@ -2946,7 +2949,7 @@ fun StudioApp() {
                                 editHistory.reset(previous)
                                 historyProjectId = changed.id
                             }
-                            editHistory.recordCoalesced("تعديل", changed)
+                            editHistory.recordCoalesced(tr("تعديل", "Edit"), changed)
                         }
                         applyProjectEdit(changed)
                     },
@@ -2960,7 +2963,7 @@ fun StudioApp() {
                     onUndoNotice = { message, undo ->
                         scope.launch {
                             val result = snackbarHost.showSnackbar(message,
-                                actionLabel = "تراجع",
+                                actionLabel = tr("تراجع", "Undo"),
                                 duration = SnackbarDuration.Long)
                             if (result == SnackbarResult.ActionPerformed) undo()
                         }
@@ -2994,13 +2997,17 @@ fun StudioApp() {
                 runCatching { CrashRecovery.crashFile(context).delete() }
                 crashInfo = "" },
             icon = { Icon(Icons.Default.Warning,
-                contentDescription = "استرداد بعد عطل") },
-            title = { StudioDialogTitle(Icons.Default.Warning, "استرداد بعد إغلاق غير متوقع") },
+                contentDescription = tr("استرداد بعد عطل", "Crash recovery")) },
+            title = { StudioDialogTitle(Icons.Default.Warning, tr("استرداد بعد إغلاق غير متوقع", "Recovery after an unexpected close")) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("أُغلق التطبيق فجأة في المرة الماضية. مشاريعك " +
-                "محفوظة محليًا بحفظ ذري مع نسخة احتياطية، ولم يُفقد شيء " +
-                "بإذن الله.\n\n" + crashInfo.lineSequence().take(12)
-                    .joinToString("\n")) } },
+                Text(tr("أُغلق التطبيق فجأة في المرة الماضية. مشاريعك " +
+                    "محفوظة محليًا بحفظ ذري مع نسخة احتياطية، ولم يُفقد شيء " +
+                    "بإذن الله.\n\n",
+                    "The app closed abruptly last time. Your projects are " +
+                        "stored locally with atomic writes and a backup, so " +
+                        "nothing was lost.\n\n") +
+                    crashInfo.lineSequence().take(12)
+                        .joinToString("\n")) } },
             confirmButton = {
                 val lastId = ux.lastProjectId
                 if (projects.any { it.id == lastId }) TextButton(onClick = {
@@ -3008,12 +3015,12 @@ fun StudioApp() {
                     runCatching { CrashRecovery.crashFile(context).delete() }
                     crashInfo = "" },
                     modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("فتح آخر مشروع") }
+                    Text(tr("فتح آخر مشروع", "Open the last project")) }
             },
             dismissButton = { TextButton(onClick = {
                 runCatching { CrashRecovery.crashFile(context).delete() }
                 crashInfo = "" },
-                modifier = Modifier.heightIn(min = 48.dp)) { Text("حسنًا") } })
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("حسنًا", "OK")) } })
         if (showProTools && selected != null) {
             val current = selected!!
             StudioProToolsDialog(
@@ -3023,7 +3030,7 @@ fun StudioApp() {
                         editHistory.reset(changed)
                         historyProjectId = changed.id
                     } else {
-                        editHistory.recordCoalesced("أدوات احترافية", changed)
+                        editHistory.recordCoalesced(tr("أدوات احترافية", "Pro tools"), changed)
                     }
                     applyProjectEdit(changed)
                 },
@@ -3043,25 +3050,25 @@ fun StudioApp() {
                 queueStatus = queueStatus,
                 onQueueAdd = {
                     persistQueueState(enqueueProject(exportQueue, current))
-                    queueStatus = "أُضيف «${current.title}» إلى الطابور"
+                    queueStatus = tr("أُضيف «${current.title}» إلى الطابور", "Added "${current.title}" to the queue")
                 },
                 onQueueNext = {
                     val next = exportQueue.nextPending()
-                    if (next == null) queueStatus = "لا عنصر في الانتظار"
+                    if (next == null) queueStatus = tr("لا عنصر في الانتظار", "No item is pending")
                     else runQueueItemAudio(next)
                 },
                 onQueueRetry = {
                     val (retried, count) = retryFailedQueue(exportQueue)
                     persistQueueState(retried)
-                    queueStatus = "أُعيدت $count محاولة إلى الانتظار"
+                    queueStatus = tr("أُعيدت $count محاولة إلى الانتظار", "$count attempts were reset to pending")
                 },
                 onQueueClearFinished = {
                     persistQueueState(dropFinishedQueue(exportQueue))
-                    queueStatus = "أُفرغت العناصر المنتهية"
+                    queueStatus = tr("أُفرغت العناصر المنتهية", "Finished items were cleared")
                 },
                 onQueueRemove = { projectId ->
                     persistQueueState(removeQueueItem(exportQueue, projectId))
-                    queueStatus = "أُزيل عنصر من الطابور"
+                    queueStatus = tr("أُزيل عنصر من الطابور", "An item was removed from the queue")
                 })
         }
         if (showSettings) SettingsControlCenter(ux, appSettings, useDark,
@@ -3120,7 +3127,7 @@ fun OnboardingDialog(onFinish: () -> Unit) {
         },
         dismissButton = {
             TextButton(onClick = onFinish,
-                modifier = Modifier.heightIn(min = 48.dp)) { Text("تخطي") }
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("تخطي", "Skip")) }
         })
 }
 
@@ -3166,7 +3173,7 @@ fun Dashboard(
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     GoldMedallion(Icons.Default.Movie,
-                        "استوديو الفيديو العربي", size = 58.dp)
+                        tr("استوديو الفيديو العربي", "Arabic Video Studio"), size = 58.dp)
                     Column {
                         Text(tr("مساحة إنتاجك", "Your production space"),
                             style = MaterialTheme.typography.headlineSmall,
@@ -3177,14 +3184,16 @@ fun Dashboard(
                             color = StudioGoldBright)
                     }
                 }
-                Text("خطّط، اكتب، قسّم المشاهد، ثم صدّر فيديو MP4 " +
+                Text(tr("خطّط، اكتب، قسّم المشاهد، ثم صدّر فيديو MP4 " +
                     "من هاتفك دون خادم ودون إنفاق.",
+                    "Plan, write, split the scenes and export an MP4 on your " +
+                        "phone - no server and no spend."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFC9C2DE))
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetaChip("${projects.size} مشروع", Icons.Default.VideoLibrary)
-                    MetaChip("$totalScenes مشهد",
+                    MetaChip(tr("${projects.size} مشروع", "${projects.size} projects"), Icons.Default.VideoLibrary)
+                    MetaChip(tr("$totalScenes مشهد", "$totalScenes scenes"),
                         Icons.Default.Timeline)
                     MetaChip(formatDuration(totalDurationSec),
                         Icons.Default.Speed)
@@ -3209,12 +3218,12 @@ fun Dashboard(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBackup, enabled = projects.isNotEmpty(),
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Default.Backup, contentDescription = "نسخة احتياطية")
+                Icon(Icons.Default.Backup, contentDescription = tr("نسخة احتياطية", "Backup"))
                 Spacer(Modifier.width(6.dp)); Text(tr("نسخة احتياطية", "Backup"))
             }
             OutlinedButton(onClick = onRestore,
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Default.Restore, contentDescription = "استعادة نسخة")
+                Icon(Icons.Default.Restore, contentDescription = tr("استعادة نسخة", "Restore a copy"))
                 Spacer(Modifier.width(6.dp)); Text(tr("استعادة نسخة", "Restore"))
             }
             Button(onClick = onNew,
@@ -3268,12 +3277,16 @@ fun Dashboard(
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Backup,
-                        contentDescription = "تذكير النسخ الاحتياطي",
+                        contentDescription = tr("تذكير النسخ الاحتياطي", "Backup reminder"),
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("حان وقت النسخة الاحتياطية (فترتك: كل " +
+                    Text(tr("حان وقت النسخة الاحتياطية (فترتك: كل " +
                         "$backupIntervalDays يوم؛ أو لم تأخذ واحدة " +
                         "بعد). احفظ نسخة JSON الآن — روابط الوسائط " +
                         "تُحفظ ولا تُنسخ الملفات نفسها.",
+                        "Time for a backup (your interval: every " +
+                            "$backupIntervalDays days, or none taken yet). " +
+                            "Save a JSON copy now - the media links are stored " +
+                            "but the files themselves are not copied."),
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold)
@@ -3281,9 +3294,9 @@ fun Dashboard(
                 OutlinedButton(onClick = onBackup,
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.Backup,
-                        contentDescription = "نسخة احتياطية الآن")
+                        contentDescription = tr("نسخة احتياطية الآن", "Back up now"))
                     Spacer(Modifier.width(6.dp))
-                    Text("نسخة احتياطية الآن")
+                    Text(tr("نسخة احتياطية الآن", "Back up now"))
                 }
             }
         }
@@ -3293,7 +3306,7 @@ fun Dashboard(
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Default.History, contentDescription = "المشاريع الأخيرة",
+                Icon(Icons.Default.History, contentDescription = tr("المشاريع الأخيرة", "Recent projects"),
                     modifier = Modifier.size(20.dp))
                 Text(tr("أكمل من حيث توقفت", "Continue where you left off"), fontWeight = FontWeight.Bold)
             }
@@ -3315,7 +3328,7 @@ fun Dashboard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
                             Text("${formatDuration(rp.scenes.sumOf { it.duration })}" +
-                                " • ${rp.scenes.size} مشاهد • ${rp.platform}",
+                                tr(" • ${rp.scenes.size} مشاهد • ${rp.platform}", " • ${rp.scenes.size} scenes • ${rp.platform}"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -3328,32 +3341,32 @@ fun Dashboard(
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(query, { query = it },
             label = { Text(tr("بحث في المشاريع", "Search projects")) }, singleLine = true,
-            placeholder = { Text("ابحث بالعنوان أو الأسلوب…") },
+            placeholder = { Text(tr("ابحث بالعنوان أو الأسلوب…", "Search by title or style…")) },
             leadingIcon = { Icon(Icons.Default.Search,
-                contentDescription = "بحث") },
+                contentDescription = tr("بحث", "Search")) },
             trailingIcon = if (query.isNotEmpty()) {
                 { IconButton(onClick = { query = "" },
                     modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Close,
-                        contentDescription = "مسح البحث") } }
+                        contentDescription = tr("مسح البحث", "Clear the search")) } }
             } else null,
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = showArchived,
                 onClick = { showArchived = !showArchived },
-                label = { Text("المؤرشفة (${projects.count { it.archived }})") },
+                label = { Text(tr("المؤرشفة (${projects.count { it.archived }})", "Archived (${projects.count { it.archived }})")) },
                 leadingIcon = { Icon(Icons.Default.Archive,
-                    contentDescription = "إظهار المؤرشفة",
+                    contentDescription = tr("إظهار المؤرشفة", "Show archived"),
                     modifier = Modifier.size(18.dp)) },
                 modifier = Modifier.heightIn(min = 48.dp),
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = StudioGoldBright,
                     selectedLabelColor = StudioCharcoal,
                     selectedLeadingIconColor = StudioCharcoal))
-            listOf("recent" to "الأحدث", "title" to "الاسم",
-                "scenes" to "الأكثر مشاهد",
-                "ready" to "الأقرب للإنتاج").forEach { (mode, label) ->
+            listOf("recent" to tr("الأحدث", "Newest"), "title" to tr("الاسم", "Name"),
+                "scenes" to tr("الأكثر مشاهد", "Most scenes"),
+                "ready" to tr("الأقرب للإنتاج", "Closest to production")).forEach { (mode, label) ->
                 FilterChip(selected = sortMode == mode,
                     onClick = { sortMode = mode }, label = { Text(label) },
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -3365,12 +3378,12 @@ fun Dashboard(
         Spacer(Modifier.height(14.dp))
         if (visible.isEmpty()) {
             EmptyState(Icons.Default.Movie,
-                if (projects.isEmpty()) "لا توجد مشاريع بعد"
-                else "لا نتائج مطابقة للبحث",
+                if (projects.isEmpty()) tr("لا توجد مشاريع بعد", "No projects yet")
+                else tr("لا نتائج مطابقة للبحث", "No results match the search"),
                 if (projects.isEmpty())
-                    "أنشئ مشروعك الأول أو ابدأ من قالب عام جاهز."
-                else "جرّب كلمة بحث أخرى أو امسح البحث.",
-                actionLabel = if (projects.isEmpty()) "إنشاء مشروع" else "مسح البحث",
+                    tr("أنشئ مشروعك الأول أو ابدأ من قالب عام جاهز.", "Create your first project or start from a ready general template.")
+                else tr("جرّب كلمة بحث أخرى أو امسح البحث.", "Try another keyword or clear the search."),
+                actionLabel = if (projects.isEmpty()) tr("إنشاء مشروع", "Create a project") else tr("مسح البحث", "Clear the search"),
                 onAction = if (projects.isEmpty()) onNew else ({ query = "" }))
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3399,14 +3412,14 @@ fun Dashboard(
                                     MetaChip(formatDuration(
                                         p.scenes.sumOf { it.duration }),
                                         Icons.Default.Speed)
-                                    MetaChip("${p.scenes.size} مشاهد",
+                                    MetaChip(tr("${p.scenes.size} مشاهد", "${p.scenes.size} scenes"),
                                         Icons.Default.Timeline)
                                     MetaChip(p.platform,
                                         Icons.Default.AspectRatio)
                                     MetaChip("${p.scenes.count {
                                         it.imageUri.isNotBlank() ||
                                             it.videoUri.isNotBlank() }}" +
-                                        "/${p.scenes.size} وسائط جاهزة",
+                                        tr("/${p.scenes.size} وسائط جاهزة", "/${p.scenes.size} media ready"),
                                         Icons.Default.CheckCircle)
                                 }
                                 Spacer(Modifier.height(4.dp))
@@ -3422,7 +3435,7 @@ fun Dashboard(
                                             rememberScrollState()),
                                         horizontalArrangement =
                                             Arrangement.spacedBy(6.dp)) {
-                                        if (p.archived) MetaChip("مؤرشف",
+                                        if (p.archived) MetaChip(tr("مؤرشف", "Archived"),
                                             Icons.Default.Archive)
                                         parseTags(p.tags).forEach { tag ->
                                             MetaChip("#$tag",
@@ -3449,31 +3462,31 @@ fun Dashboard(
                                 modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.PlayArrow,
                                     contentDescription =
-                                        "فتح محرر ${p.title}",
+                                        tr("فتح محرر ${p.title}", "Open the editor for ${p.title}"),
                                     tint = MaterialTheme
                                         .colorScheme.primary)
                             }
                             IconButton(onClick = { onDuplicate(p.id) },
                                 modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.ContentCopy,
-                                    contentDescription = "تكرار المشروع")
+                                    contentDescription = tr("تكرار المشروع", "Duplicate the project"))
                             }
                             IconButton(onClick = { statsProject = p },
                                 modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.Info,
                                     contentDescription =
-                                        "إحصاءات المشروع")
+                                        tr("إحصاءات المشروع", "Project statistics"))
                             }
                             IconButton(onClick = { onToggleArchive(p.id) },
                                 modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.Archive,
                                     contentDescription = if (p.archived)
-                                        "إلغاء أرشفة المشروع"
-                                        else "أرشفة المشروع")
+                                        tr("إلغاء أرشفة المشروع", "Unarchive the project")
+                                        else tr("أرشفة المشروع", "Archive the project"))
                             }
                             IconButton(onClick = { pendingDelete = p },
                                 modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "حذف")
+                                Icon(Icons.Default.Delete, contentDescription = tr("حذف", "Delete"))
                             }
                         }
                     }
@@ -3487,45 +3500,47 @@ fun Dashboard(
         AlertDialog(
             onDismissRequest = { statsProject = null },
             icon = { Icon(Icons.Default.Info,
-                contentDescription = "إحصاءات المشروع") },
+                contentDescription = tr("إحصاءات المشروع", "Project statistics")) },
             title = { StudioDialogTitle(Icons.Default.Info,
-                "إحصاءات: ${target.title}") },
+                tr("إحصاءات: ${target.title}", "Statistics: ${target.title}")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SummaryRow("المشاهد", "${stats.scenes}")
-                    SummaryRow("وسائط جاهزة",
+                    SummaryRow(tr("المشاهد", "Scenes"), "${stats.scenes}")
+                    SummaryRow(tr("وسائط جاهزة", "Media ready"),
                         "${stats.readyMedia}/${stats.scenes}")
-                    SummaryRow("مشاهد بلا وسائط", "${stats.missingMedia}")
-                    SummaryRow("المدة الإجمالية",
+                    SummaryRow(tr("مشاهد بلا وسائط", "Scenes without media"), "${stats.missingMedia}")
+                    SummaryRow(tr("المدة الإجمالية", "Total duration"),
                         formatDuration(stats.durationSec))
-                    SummaryRow("أسطر الترجمة", "${stats.subtitleCues}")
-                    SummaryRow("مرات التصدير المسجلة",
+                    SummaryRow(tr("أسطر الترجمة", "Caption cues"), "${stats.subtitleCues}")
+                    SummaryRow(tr("مرات التصدير المسجلة", "Recorded exports"),
                         "${stats.exportsCount}")
-                    SummaryRow("الوسوم",
-                        parseTags(target.tags).joinToString("، ")
-                            .ifBlank { "لا وسوم" })
-                    SummaryRow("الحالة",
-                        if (target.archived) "مؤرشف" else "نشط")
+                    SummaryRow(tr("الوسوم", "Tags"),
+                        parseTags(target.tags).joinToString(tr("، ", ", "))
+                            .ifBlank { tr("لا وسوم", "No tags") })
+                    SummaryRow(tr("الحالة", "Status"),
+                        if (target.archived) tr("مؤرشف", "Archived") else tr("نشط", "Active"))
                 }
             },
             confirmButton = { Button(onClick = { statsProject = null },
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("حسنًا") } })
+                Text(tr("حسنًا", "OK")) } })
     }
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             icon = { Icon(Icons.Default.Warning,
-                contentDescription = "تأكيد الحذف") },
-            title = { StudioDialogTitle(Icons.Default.Warning, "حذف المشروع؟") },
-            text = { Text("سيُحذف «${target.title}» من التطبيق. " +
-                "ملفات الوسائط الأصلية على هاتفك لا تُمس.") },
+                contentDescription = tr("تأكيد الحذف", "Confirm deletion")) },
+            title = { StudioDialogTitle(Icons.Default.Warning, tr("حذف المشروع؟", "Delete the project?")) },
+            text = { Text(tr("سيُحذف «${target.title}» من التطبيق. " +
+                "ملفات الوسائط الأصلية على هاتفك لا تُمس.",
+                "\"${target.title}\" will be deleted from the app. The " +
+                    "original media files on your phone are untouched.")) },
             confirmButton = { TextButton(onClick = {
                 onDelete(target.id); pendingDelete = null },
-                modifier = Modifier.heightIn(min = 48.dp)) { Text("حذف") } },
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("حذف", "Delete")) } },
             dismissButton = { TextButton(onClick = { pendingDelete = null },
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("إلغاء") } })
+                Text(tr("إلغاء", "Cancel")) } })
     }
 }
 
@@ -3551,7 +3566,7 @@ fun ProjectThumbnail(project: VideoProject) {
             .border(1.dp, StudioGold.copy(alpha = 0.55f),
                 RoundedCornerShape(16.dp))) {
             Image(bmp.asImageBitmap(),
-                contentDescription = "صورة مصغرة لمشروع ${project.title}",
+                contentDescription = tr("صورة مصغرة لمشروع ${project.title}", "Thumbnail of the project ${project.title}"),
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
@@ -3570,7 +3585,7 @@ fun ProjectThumbnail(project: VideoProject) {
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             } else {
                 Icon(Icons.Default.Movie,
-                    contentDescription = "مشروع بلا صورة مصغرة",
+                    contentDescription = tr("مشروع بلا صورة مصغرة", "Project without a thumbnail"),
                     tint = StudioGoldBright, modifier = Modifier.size(28.dp))
             }
         }
@@ -3601,14 +3616,14 @@ fun SceneThumbnail(scene: Scene) {
             RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center) {
         if (bmp != null) Image(bmp.asImageBitmap(),
-            contentDescription = "صورة مصغرة للمشهد ${scene.title}",
+            contentDescription = tr("صورة مصغرة للمشهد ${scene.title}", "Thumbnail of the scene ${scene.title}"),
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop)
         else Icon(
             if (scene.videoUri.isNotBlank()) Icons.Default.VideoLibrary
             else Icons.Default.Movie,
             contentDescription = if (scene.videoUri.isNotBlank())
-                "مشهد فيديو" else "مشهد بلا صورة بعد",
+                tr("مشهد فيديو", "Video scene") else tr("مشهد بلا صورة بعد", "Scene without an image yet"),
             tint = StudioGoldBright, modifier = Modifier.size(26.dp))
     }
 }
@@ -3665,7 +3680,7 @@ fun NewProjectDialog(
                         templateProject(template, "") }
                     Row(Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MetaChip("${preview.scenes.size} مشهدًا",
+                        MetaChip(tr("${preview.scenes.size} مشهدًا", "${preview.scenes.size} scenes"),
                             Icons.Default.Timeline)
                         MetaChip(formatDuration(
                             preview.scenes.sumOf { it.duration }),
@@ -3673,13 +3688,13 @@ fun NewProjectDialog(
                         MetaChip(preview.platform,
                             Icons.Default.AspectRatio)
                         if (preview.subtitlesSrt.isNotBlank()) MetaChip(
-                            "ترجمة موقوتة جاهزة", Icons.Default.Subtitles)
+                            tr("ترجمة موقوتة جاهزة", "Timed captions included"), Icons.Default.Subtitles)
                         if (preview.narration.isNotBlank()) MetaChip(
-                            "نص تعليق جاهز", Icons.Default.LibraryMusic)
+                            tr("نص تعليق جاهز", "Narration text included"), Icons.Default.LibraryMusic)
                     }
                 }
                 if (template == "blank") {
-                Text("المنصة")
+                Text(tr("المنصة", "Platform"))
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = platform == "YouTube 16:9",
@@ -3706,7 +3721,7 @@ fun NewProjectDialog(
         confirmButton = {
             Button(onClick = {
                 val project = if (template == "blank")
-                    VideoProject(title = title.trim().ifBlank { "مشروع جديد" },
+                    VideoProject(title = title.trim().ifBlank { tr("مشروع جديد", "New project") },
                         platform = platform, style = style)
                 else templateProject(template, title.trim())
                 onCreate(project)
@@ -3717,7 +3732,7 @@ fun NewProjectDialog(
                     Text(tr("إنشاء", "Create")) }
         },
         dismissButton = { TextButton(onClick = onDismiss,
-            modifier = Modifier.heightIn(min = 48.dp)) { Text("إلغاء") } }
+            modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("إلغاء", "Cancel")) } }
     )
 }
 
@@ -4272,7 +4287,7 @@ fun ProjectEditorContent(
                 dismissButton = { TextButton(
                     onClick = { pendingScalePercent = null },
                     modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("إلغاء") } })
+                    Text(tr("إلغاء", "Cancel")) } })
         }
         val savedTime = remember(project.updatedAt) {
             if (project.updatedAt > 0) SimpleDateFormat("HH:mm:ss", Locale.US)
@@ -4288,8 +4303,8 @@ fun ProjectEditorContent(
             TextButton(onClick = { undoScenes() },
                 enabled = undoStack.isNotEmpty(),
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Default.Restore, contentDescription = "تراجع")
-                Text("تراجع") }
+                Icon(Icons.Default.Restore, contentDescription = tr("تراجع", "Undo"))
+                Text(tr("تراجع", "Undo")) }
             TextButton(onClick = { redoScenes() },
                 enabled = redoStack.isNotEmpty(),
                 modifier = Modifier.heightIn(min = 48.dp)) {
@@ -4299,7 +4314,7 @@ fun ProjectEditorContent(
         OutlinedTextField(project.title, { onChange(project.copy(title = it)) },
             label = { Text("اسم المشروع") }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        ChoiceRow("المنصة",
+        ChoiceRow(tr("المنصة", "Platform"),
             listOf("YouTube 16:9" to "YouTube 16:9",
                 "Shorts 9:16" to "Shorts 9:16",
                 "TikTok 9:16" to "TikTok 9:16",
@@ -4313,7 +4328,7 @@ fun ProjectEditorContent(
         Spacer(Modifier.height(8.dp))
         if (showMore51) {
         OutlinedTextField(project.style, { onChange(project.copy(style = it)) },
-            label = { Text("الأسلوب البصري") }, modifier = Modifier.fillMaxWidth())
+            label = { Text(tr("الأسلوب البصري", "Visual style")) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(project.tags, { onChange(project.copy(tags = it)) },
             label = { Text("وسوم المشروع (افصل بفاصلة)") },
@@ -4324,7 +4339,7 @@ fun ProjectEditorContent(
                 .clickable {
                     onChange(project.copy(archived = !project.archived)) }) {
             Icon(Icons.Default.Archive,
-                contentDescription = "أرشفة المشروع",
+                contentDescription = tr("أرشفة المشروع", "Archive the project"),
                 tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
             Text(if (project.archived)
@@ -5037,7 +5052,7 @@ fun ProjectEditorContent(
                 confirmButton = {
                     TextButton(onClick = { qcReport = null },
                         modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("حسنًا") }
+                        Text(tr("حسنًا", "OK")) }
                 },
                 dismissButton = {
                     TextButton(onClick = {
@@ -5897,7 +5912,7 @@ fun ProjectEditorContent(
                     fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("المدة الإجمالية", style = MaterialTheme.typography.labelSmall,
+                        Text(tr("المدة الإجمالية", "Total duration"), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(formatDuration(totalSeconds),
                             style = MaterialTheme.typography.titleMedium,
@@ -6992,7 +7007,7 @@ fun SubtitleSection(
                 onChange(project.copy(subtitlesSrt = formatSrt(
                     cues.filterIndexed { i, _ -> i != cueIndex })))
                 pendingCueDelete = null },
-                modifier = Modifier.heightIn(min = 48.dp)) { Text("حذف") } },
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("حذف", "Delete")) } },
             dismissButton = { TextButton(onClick = { pendingCueDelete = null },
                 modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(tr("إلغاء", "Cancel")) } })
@@ -7199,7 +7214,7 @@ fun SceneCard(
                             MetaChip("بارالاكس", Icons.Default.Timeline)
                         if (scene.imageUri.isNotBlank() ||
                             scene.videoUri.isNotBlank())
-                            MetaChip("وسائط جاهزة", Icons.Default.CheckCircle)
+                            MetaChip(tr("وسائط جاهزة", "Media ready"), Icons.Default.CheckCircle)
                         else MetaChip("بلا وسائط", Icons.Default.Warning)
                         MetaChip("يبدأ ${formatDuration(startSec)}",
                             Icons.Default.Timeline)
@@ -7283,9 +7298,9 @@ fun SceneCard(
                     "ويمكن التراجع فورًا من شريط الإشعار.") },
                 confirmButton = { TextButton(onClick = {
                     confirmDelete = false; onDelete() },
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text("حذف") } },
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("حذف", "Delete")) } },
                 dismissButton = { TextButton(onClick = { confirmDelete = false },
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text("إلغاء") } })
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("إلغاء", "Cancel")) } })
             if (expanded) {
                 SubHeader(Icons.Default.Tune, "بيانات المشهد ومدته")
                 OutlinedTextField(scene.title, { onChange(scene.copy(title = it)) },
@@ -7367,7 +7382,7 @@ fun SceneCard(
                         dismissButton = { TextButton(
                             onClick = { confirmMerge = false },
                             modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("إلغاء") } })
+                            Text(tr("إلغاء", "Cancel")) } })
                 }
                 ChoiceRow("لون تمييز المشهد",
                     listOf("none" to "بلا لون", "gold" to "ذهبي",
@@ -8071,7 +8086,7 @@ fun validateExport(context: Context, project: VideoProject): ExportValidation {
     val missingRefs = scenesMissingCharacterReference(project)
     if (missingRefs.isNotEmpty()) {
         warnings += "مراجع: ${missingRefs.size} مشهد شخصية بلا صورة مرجعية " +
-            "(المشاهد ${missingRefs.joinToString("، ") { (it + 1).toString() }})؛ " +
+            "(المشاهد ${missingRefs.joinToString(tr("، ", ", ")) { (it + 1).toString() }})؛ " +
             "أرفق مرجع شخصية لثبات المظهر قبل التوليد."
     }
     scenesWithFailedQuality(project).forEach { index ->
@@ -8108,7 +8123,7 @@ fun buildQcReport(context: Context, project: VideoProject): String {
     sb.appendLine("التوليد: ${generationProgressLabel(project.scenes)} — " +
         generationCounts(project.scenes).entries
             .filter { it.value > 0 }
-            .joinToString("، ") { "${genStateLabel(it.key)} ${it.value}" })
+            .joinToString(tr("، ", ", ")) { "${genStateLabel(it.key)} ${it.value}" })
     sb.appendLine(recipeSummaryLabel(project))
     sb.appendLine(qualityCountsLabel(project))
     sb.appendLine(genStatsLabel(project))
@@ -8858,7 +8873,7 @@ class ExportService : Service() {
         } else {
             @Suppress("DEPRECATION") Notification.Builder(this)
         }
-        builder.setContentTitle("استوديو الفيديو العربي")
+        builder.setContentTitle(tr("استوديو الفيديو العربي", "Arabic Video Studio"))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentIntent(openIntent)
