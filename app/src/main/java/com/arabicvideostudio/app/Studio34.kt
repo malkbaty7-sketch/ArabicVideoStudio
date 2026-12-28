@@ -61,11 +61,24 @@ val genStates: List<Pair<String, String>> = listOf(
     "imported" to "مقطع مستورد",
     "checked" to "مفحوص",
     "approved" to "معتمد",
-    "redo" to "يحتاج إعادة"
+    "redo" to tr("يحتاج إعادة", "Needs redo")
 )
 
-fun genStateLabel(state: String): String =
-    genStates.firstOrNull { it.first == state }?.second ?: "فكرة"
+/** English rendering per state id; the ids themselves stay the logic keys. */
+private val genStateLabelsEn: Map<String, String> = mapOf(
+    "idea" to "Idea",
+    "prompt_ready" to "Prompt ready",
+    "awaiting" to "Awaiting generation",
+    "imported" to "Clip imported",
+    "checked" to "Checked",
+    "approved" to "Approved",
+    "redo" to "Needs redo"
+)
+
+fun genStateLabel(state: String): String {
+    val arabic = genStates.firstOrNull { it.first == state }?.second ?: "فكرة"
+    return tr(arabic, genStateLabelsEn[state] ?: "Idea")
+}
 
 fun isValidGenState(state: String): Boolean =
     genStates.any { it.first == state }
@@ -101,7 +114,7 @@ fun effectiveGenState(scene: Scene): String {
         status.contains("انتظار") || status.contains("أُرسل") ||
             status.contains("ارسل") -> "awaiting"
         status.contains("إعادة") || status.contains("اعادة") -> "redo"
-        status.contains("برومبت") -> "prompt_ready"
+        status.contains(tr("برومبت", "Prompt")) -> "prompt_ready"
         scene.videoUri.isNotBlank() -> "imported"
         scene.imagePrompt.isNotBlank() || scene.videoPrompt.isNotBlank() ->
             "prompt_ready"
@@ -144,7 +157,7 @@ fun approvedSceneCount(scenes: List<Scene>): Int =
     scenes.count { effectiveGenState(it) == "approved" }
 
 fun generationProgressLabel(scenes: List<Scene>): String =
-    "${approvedSceneCount(scenes)}/${scenes.size} مشهد معتمد"
+    tr("${approvedSceneCount(scenes)}/${scenes.size} مشهد معتمد", "${approvedSceneCount(scenes)}/${scenes.size} scenes approved")
 
 /** First scene not yet approved, or null when the board is complete. */
 fun nextIncompleteSceneIndex(scenes: List<Scene>): Int? =
@@ -209,7 +222,7 @@ fun assignImportedClips(scenes: List<Scene>, uris: List<String>):
                 updated[target], "video", uri)
             assigned++
         } else {
-            updated += Scene(title = "مشهد ${updated.size + 1}",
+            updated += Scene(title = tr("مشهد ${updated.size + 1}", "Scene ${updated.size + 1}"),
                 videoUri = uri, preferredMedia = "video",
                 genState = "imported", status = genStateLabel("imported"))
         }
@@ -222,44 +235,44 @@ fun pendingPromptsText(project: VideoProject): String {
     val pending = pendingPromptScenes(project.scenes)
     if (pending.isEmpty()) return ""
     val sb = StringBuilder()
-    sb.appendLine("برومبتات معلّقة: ${project.title} " +
+    sb.appendLine(tr("برومبتات معلّقة: ${project.title} ", "Pending prompts: ${project.title} ") +
         "(${pending.size} مشهد)")
     val sheet = characterSheetText(project)
     if (sheet.isNotBlank()) {
-        sb.appendLine("== ورقة ثبات الشخصية ==")
+        sb.appendLine(tr("== ورقة ثبات الشخصية ==", "== Character consistency sheet =="))
         sb.appendLine(sheet)
     }
     val lockText = styleLockText(project)
     if (lockText.isNotBlank()) {
-        sb.appendLine("== قفل الأسلوب ==")
+        sb.appendLine(tr("== قفل الأسلوب ==", "== Style lock =="))
         sb.appendLine(lockText)
     }
     val refList = referenceListText(project)
     if (refList.isNotBlank()) {
-        sb.appendLine("== الصور المرجعية (ارفعها للمنصة) ==")
+        sb.appendLine(tr("== الصور المرجعية (ارفعها للمنصة) ==", "== Reference images (upload them to the platform) =="))
         sb.appendLine(refList)
     }
     pending.forEach { index ->
         val scene = project.scenes[index]
         sb.appendLine()
-        sb.appendLine("== المشهد ${index + 1}: ${scene.title} " +
+        sb.appendLine(tr("== المشهد ${index + 1}: ${scene.title} ", "== Scene ${index + 1}: ${scene.title} ") +
             "(${scene.duration}ث، ${genStateLabel(effectiveGenState(scene))}) ==")
-        sb.appendLine("برومبت الصورة:")
+        sb.appendLine(tr("برومبت الصورة:", "Image prompt:"))
         sb.appendLine(withStyleLock(scene.imagePrompt.ifBlank {
             buildImagePrompt(project, scene) }, project))
-        sb.appendLine("برومبت الفيديو:")
+        sb.appendLine(tr("برومبت الفيديو:", "Video prompt:"))
         sb.appendLine(withStyleLock(scene.videoPrompt.ifBlank {
             buildVideoPrompt(project, scene) }, project))
-        sb.appendLine("إعدادات التوليد: " +
+        sb.appendLine(tr("إعدادات التوليد: ", "Generation settings: ") +
             generationSettingsText(project, scene))
         val sceneRefs = sceneReferenceText(project, scene)
         if (sceneRefs.isNotBlank())
-            sb.appendLine("مراجع هذا المشهد: $sceneRefs")
-        sb.appendLine("البرومبت السلبي: " + negativePromptText(project))
+            sb.appendLine(tr("مراجع هذا المشهد: $sceneRefs", "References for this scene: $sceneRefs"))
+        sb.appendLine(tr("البرومبت السلبي: ", "Negative prompt: ") + negativePromptText(project))
         if (regenReasonText(scene).isNotBlank())
-            sb.appendLine("سبب إعادة التوليد: " + regenReasonText(scene))
+            sb.appendLine(tr("سبب إعادة التوليد: ", "Regeneration reason: ") + regenReasonText(scene))
         sceneClipQuality(scene)?.let {
-            sb.appendLine("جودة المقطع الحالي: " + clipQualitySummary(it)) }
+            sb.appendLine(tr("جودة المقطع الحالي: ", "Current clip quality: ") + clipQualitySummary(it)) }
     }
     return sb.toString()
 }
@@ -303,9 +316,9 @@ fun GenerationBoard(
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.AutoAwesome,
-                contentDescription = "لوحة توليد المشاهد",
+                contentDescription = tr("لوحة توليد المشاهد", "Scene generation board"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("لوحة توليد المشاهد",
+            Text(tr("لوحة توليد المشاهد", "Scene generation board"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f))
@@ -316,7 +329,7 @@ fun GenerationBoard(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(if (scenesMissingCharacterReference(project).isEmpty())
                     Icons.Default.CheckCircle else Icons.Default.Warning,
-                contentDescription = "جاهزية المراجع",
+                contentDescription = tr("جاهزية المراجع", "Reference readiness"),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp))
             Text(referenceReadinessLabel(project),
@@ -328,7 +341,7 @@ fun GenerationBoard(
                 progress = { approved.toFloat() / project.scenes.size },
                 modifier = Modifier.fillMaxWidth().height(8.dp))
         }
-        Text("خط إنتاج كل مشهد: فكرة ← برومبت جاهز ← بانتظار توليد " +
+        Text(tr("خط إنتاج كل مشهد: فكرة ← برومبت جاهز ← بانتظار توليد ", "Every scene's pipeline: idea -> prompt ready -> awaiting generation ") +
             "← مقطع مستورد ← مفحوص ← معتمد. التوليد نفسه خارجي، " +
             "والتطبيق يتتبع ويربط ويفحص هنا دون إنترنت.",
             style = MaterialTheme.typography.bodySmall,
@@ -337,7 +350,7 @@ fun GenerationBoard(
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = filter == "all",
                 onClick = { filter = "all" },
-                label = { Text("الكل (${tasks.size})") },
+                label = { Text(tr("الكل (${tasks.size})", "All (${tasks.size})")) },
                 modifier = Modifier.heightIn(min = 48.dp))
             genStates.forEach { (key, label) ->
                 FilterChip(selected = filter == key,
@@ -370,16 +383,16 @@ fun GenerationBoard(
             OutlinedButton(onClick = {
                     val text = pendingPromptsText(project)
                     if (text.isBlank()) onMessage(
-                        "لا برومبتات معلّقة؛ كل المشاهد أُرسلت أو اعتُمدت")
+                        tr("لا برومبتات معلّقة؛ كل المشاهد أُرسلت أو اعتُمدت", "No pending prompts; every scene was sent or approved"))
                     else {
                         copyGenText(context, "برومبتات معلّقة", text)
-                        onMessage("نُسخت برومبتات المشاهد المعلّقة")
+                        onMessage(tr("نُسخت برومبتات المشاهد المعلّقة", "The pending scenes' prompts were copied"))
                     }
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.ContentCopy,
-                    contentDescription = "نسخ برومبتات المعلّقة")
+                    contentDescription = tr("نسخ برومبتات المعلّقة", "Copy the pending prompts"))
                 Spacer(Modifier.width(6.dp))
-                Text("نسخ برومبتات المعلّقة")
+                Text(tr("نسخ برومبتات المعلّقة", "Copy the pending prompts"))
             }
             OutlinedButton(onClick = {
                     val sentIds = project.scenes.filter {
@@ -388,45 +401,45 @@ fun GenerationBoard(
                     val (scenes, changed) =
                         markPromptReadySent(project.scenes)
                     if (changed == 0) onMessage(
-                        "لا مشاهد «برومبت جاهز» لتعليمها مُرسلة")
+                        tr("لا مشاهد «برومبت جاهز» لتعليمها مُرسلة", "No scene is in 'prompt ready' to be marked as sent"))
                     else {
                         onChange(logGenSent(
                             project.copy(scenes = scenes), sentIds))
-                        onMessage("عُلّم $changed مشهد «بانتظار توليد»")
+                        onMessage(tr("عُلّم $changed مشهد «بانتظار توليد»", "$changed scene(s) marked as awaiting generation"))
                     }
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.Send,
-                    contentDescription = "تعليم الجاهز مُرسلًا")
+                    contentDescription = tr("تعليم الجاهز مُرسلًا", "Mark the ready ones as sent"))
                 Spacer(Modifier.width(6.dp))
-                Text("تعليم الجاهز مُرسلًا")
+                Text(tr("تعليم الجاهز مُرسلًا", "Mark the ready ones as sent"))
             }
             SmartImportButton(project, onChange, onMessage)
             OutlinedButton(onClick = {
                     val next = nextIncompleteSceneIndex(project.scenes)
                     if (next == null) onMessage(
-                        "كل المشاهد معتمدة؛ لوحة التوليد مكتملة")
+                        tr("كل المشاهد معتمدة؛ لوحة التوليد مكتملة", "Every scene is approved; the generation board is complete"))
                     else onOpenScene(next)
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.SkipNext,
-                    contentDescription = "المشهد التالي الناقص")
+                    contentDescription = tr("المشهد التالي الناقص", "Next incomplete scene"))
                 Spacer(Modifier.width(6.dp))
-                Text("المشهد التالي الناقص")
+                Text(tr("المشهد التالي الناقص", "Next incomplete scene"))
             }
         }
         if (project.scenes.isEmpty()) {
-            Text("أضف مشاهد أولًا، وستظهر مهام توليدها هنا مرتبة.",
+            Text(tr("أضف مشاهد أولًا، وستظهر مهام توليدها هنا مرتبة.", "Add scenes first and their generation tasks will appear here in order."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (visibleTasks.isEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.CheckCircle,
-                    contentDescription = "لا مهام في هذه الحالة",
+                    contentDescription = tr("لا مهام في هذه الحالة", "No tasks in this state"),
                     tint = MaterialTheme.colorScheme.primary)
                 Text(if (qualityFilter != "all")
-                    "لا مقاطع بجودة «${clipQualityLabel(qualityFilter)}»."
+                    tr("لا مقاطع بجودة «${clipQualityLabel(qualityFilter)}».", "No clips with quality '${clipQualityLabel(qualityFilter)}'.")
                     else if (filter == "all")
-                        "كل المشاهد معتمدة؛ جاهز للإنتاج النهائي."
+                        tr("كل المشاهد معتمدة؛ جاهز للإنتاج النهائي.", "Every scene is approved; ready for the final production.")
                     else "لا مشاهد في حالة «${genStateLabel(filter)}».",
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -441,16 +454,16 @@ fun GenerationBoard(
                         Text("${task.sceneIndex + 1}. ${scene.title}",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodyMedium)
-                        Text("${genStateLabel(task.state)} · مهمة ${task.kind}" +
+                        Text(tr("${genStateLabel(task.state)} · مهمة ${task.kind}", "${genStateLabel(task.state)} · ${task.kind} task") +
                             if (scene.genPlatform.isNotBlank())
                                 " · ${scene.genPlatform}" else "" +
                             if (scene.videoUri.isNotBlank())
-                                " · جودة: " + clipQualityLabel(
+                                tr(" · جودة: ", " · quality: ") + clipQualityLabel(
                                     sceneQualityVerdict(scene)) else "" +
                             if (regenReasonText(scene).isNotBlank())
-                                " · إعادة: ${regenReasonText(scene)}" else "" +
+                                tr(" · إعادة: ${regenReasonText(scene)}", " · redo: ${regenReasonText(scene)}") else "" +
                             if (!sceneReferenceReady(project, scene))
-                                " · مرجع شخصية ناقص" else "",
+                                tr(" · مرجع شخصية ناقص", " · character reference missing") else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant)
@@ -464,22 +477,22 @@ fun GenerationBoard(
                                     else scene.videoPrompt.ifBlank {
                                         buildVideoPrompt(project, scene) },
                                     project))
-                            onMessage("نُسخ برومبت المشهد " +
+                            onMessage(tr("نُسخ برومبت المشهد ", "Scene prompt copied for ") +
                                 "${task.sceneIndex + 1}")
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.ContentCopy,
-                            contentDescription = "نسخ برومبت المشهد",
+                            contentDescription = tr("نسخ برومبت المشهد", "Copy the scene prompt"),
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("برومبت")
+                        Text(tr("برومبت", "Prompt"))
                     }
                     TextButton(onClick = { onOpenScene(task.sceneIndex) },
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.PlayArrow,
-                            contentDescription = "فتح المشهد",
+                            contentDescription = tr("فتح المشهد", "Open the scene"),
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("فتح")
+                        Text(tr("فتح", "Open"))
                     }
                 }
             }
@@ -504,21 +517,21 @@ fun GenerationScenePanel(
             Icon(if (state == "approved") Icons.Default.CheckCircle
                 else if (state == "redo") Icons.Default.Warning
                 else Icons.Default.AutoAwesome,
-                contentDescription = "حالة توليد المشهد",
+                contentDescription = tr("حالة توليد المشهد", "Scene generation state"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("حالة التوليد: ${genStateLabel(state)}",
+            Text(tr("حالة التوليد: ${genStateLabel(state)}", "Generation state: ${genStateLabel(state)}"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f))
             if (scene.genSentAt > 0) Text(
-                "أُرسل " + SimpleDateFormat("dd/MM HH:mm", Locale.US)
+                tr("أُرسل ", "Sent ") + SimpleDateFormat("dd/MM HH:mm", Locale.US)
                     .format(Date(scene.genSentAt)),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         OutlinedTextField(scene.genPlatform,
             { onChange(scene.copy(genPlatform = it)) },
-            label = { Text("منصة التوليد المقصودة (اختياري)") },
+            label = { Text(tr("منصة التوليد المقصودة (اختياري)", "Target generation platform (optional)")) },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -531,15 +544,15 @@ fun GenerationScenePanel(
                 OutlinedButton(onClick = {
                         when {
                             needsClip -> onMessage(
-                                "اربط مقطع فيديو بالمشهد أولًا " +
+                                tr("اربط مقطع فيديو بالمشهد أولًا ", "Link a video clip to the scene first ") +
                                     "ليصير «مقطع مستورد»")
                             needsPrompt -> onMessage(
-                                "اكتب برومبت صورة أو فيديو أولًا " +
+                                tr("اكتب برومبت صورة أو فيديو أولًا ", "Write an image or video prompt first ") +
                                     "ليصير «برومبت جاهز»")
                             else -> {
                                 val moved = transitionSceneGen(scene, target)
                                 if (moved == null) onMessage(
-                                    "انتقال غير مسموح من " +
+                                    tr("انتقال غير مسموح من ", "Transition not allowed from ") +
                                         "«${genStateLabel(state)}»")
                                 else {
                                     // 3.7: log the attempt lifecycle.
@@ -564,16 +577,16 @@ fun GenerationScenePanel(
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                     if (target == "redo") {
                         Icon(Icons.Default.Refresh,
-                            contentDescription = "يحتاج إعادة",
+                            contentDescription = tr("يحتاج إعادة", "Needs redo"),
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    Text("إلى: ${genStateLabel(target)}")
+                    Text(tr("إلى: ${genStateLabel(target)}", "To: ${genStateLabel(target)}"))
                 }
             }
         }
         if (state == "approved") Text(
-            "مشهد معتمد؛ «يحتاج إعادة» يعيده لخط التوليد دون مس بقية المشاهد.",
+            tr("مشهد معتمد؛ «يحتاج إعادة» يعيده لخط التوليد دون مس بقية المشاهد.", "The scene is approved; 'needs redo' sends it back to the pipeline without touching the other scenes."),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
