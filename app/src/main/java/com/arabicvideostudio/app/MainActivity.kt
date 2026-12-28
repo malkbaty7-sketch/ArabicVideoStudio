@@ -3050,7 +3050,7 @@ fun StudioApp() {
                 queueStatus = queueStatus,
                 onQueueAdd = {
                     persistQueueState(enqueueProject(exportQueue, current))
-                    queueStatus = tr("أُضيف «${current.title}» إلى الطابور", "Added "${current.title}" to the queue")
+                    queueStatus = tr("أُضيف «${current.title}» إلى الطابور", "Added \"${current.title}\" to the queue")
                 },
                 onQueueNext = {
                     val next = exportQueue.nextPending()
