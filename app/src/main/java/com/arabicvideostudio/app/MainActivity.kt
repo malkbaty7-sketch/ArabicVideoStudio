@@ -4240,7 +4240,7 @@ fun ProjectEditorContent(
       }
       if (section == EditorSection.SCENES) {
         SectionHeader(Icons.Default.Tune, tr("إعدادات المشروع والمشاهد", "Project & scenes"),
-            "الاسم والمنصة والأسلوب ونص التعليق، ثم الخط الزمني والمشاهد")
+            tr("الاسم والمنصة والأسلوب ونص التعليق، ثم الخط الزمني والمشاهد", "Name, platform and style plus the narration text, then the timeline and scenes"))
         Deep3SummaryCard(tr("الخط الزمني", "Timeline"),
             remember(project) { runCatching { listOf(
                 deep3TimelineSummary(project),
@@ -4269,18 +4269,18 @@ fun ProjectEditorContent(
                 }.getOrDefault(project.scenes.map { it.duration }) }
             AlertDialog(
                 onDismissRequest = { pendingScalePercent = null },
-                title = { Text("مدد المشاهد جماعيًا") },
+                title = { Text(tr("مدد المشاهد جماعيًا", "Scale the scene durations together")) },
                 text = { Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("المشاهد المقفلة تحتفظ بمدتها. " +
-                        "المدة الكلية: ${project.scenes.sumOf { it.duration }} " +
-                        "← ${scaled.sum()} ثانية. التراجع متاح بعد التطبيق.")
+                    Text(tr("المشاهد المقفلة تحتفظ بمدتها. ", "Locked scenes keep their duration. ") +
+                        tr("المدة الكلية: ${project.scenes.sumOf { it.duration }} ", "Total duration: ${project.scenes.sumOf { it.duration }} ") +
+                        tr("← ${scaled.sum()} ثانية. التراجع متاح بعد التطبيق.", "→ ${scaled.sum()} seconds. Undo is available after applying."))
                     Row(Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(50, 75, 125, 150, 200).forEach { pct ->
                             FilterChip(selected = scalePercent == pct,
                                 onClick = { pendingScalePercent = pct },
-                                label = { Text("$pct٪") },
+                                label = { Text(tr("$pct٪", "$pct%")) },
                                 modifier = Modifier.heightIn(min = 48.dp))
                         }
                     }
@@ -4291,10 +4291,10 @@ fun ProjectEditorContent(
                         else s.copy(duration = scaled.getOrElse(i) {
                             s.duration }) })
                     exportMessage =
-                        "طُبّق تكبير المدد $scalePercent٪ (المقفل لم يتغير)"
+                        tr("طُبّق تكبير المدد $scalePercent٪ (المقفل لم يتغير)", "Duration scaling applied at $scalePercent% (locked scenes unchanged)")
                     pendingScalePercent = null
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("تطبيق") } },
+                    Text(tr("تطبيق", "Apply")) } },
                 dismissButton = { TextButton(
                     onClick = { pendingScalePercent = null },
                     modifier = Modifier.heightIn(min = 48.dp)) {
@@ -4306,8 +4306,8 @@ fun ProjectEditorContent(
         }
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("حُفظ تلقائيًا على الهاتف" +
-                if (savedTime.isNotBlank()) " • آخر حفظ $savedTime" else "",
+            Text(tr("حُفظ تلقائيًا على الهاتف", "Autosaved on the phone") +
+                if (savedTime.isNotBlank()) tr(" • آخر حفظ $savedTime", " • last save $savedTime") else "",
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary, maxLines = 2)
@@ -4319,11 +4319,11 @@ fun ProjectEditorContent(
             TextButton(onClick = { redoScenes() },
                 enabled = redoStack.isNotEmpty(),
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Default.RestartAlt, contentDescription = "إعادة")
-                Text("إعادة") }
+                Icon(Icons.Default.RestartAlt, contentDescription = tr("إعادة", "Redo"))
+                Text(tr("إعادة", "Redo")) }
         }
         OutlinedTextField(project.title, { onChange(project.copy(title = it)) },
-            label = { Text("اسم المشروع") }, modifier = Modifier.fillMaxWidth())
+            label = { Text(tr("اسم المشروع", "Project name")) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         ChoiceRow(tr("المنصة", "Platform"),
             listOf("YouTube 16:9" to "YouTube 16:9",
@@ -4342,7 +4342,7 @@ fun ProjectEditorContent(
             label = { Text(tr("الأسلوب البصري", "Visual style")) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(project.tags, { onChange(project.copy(tags = it)) },
-            label = { Text("وسوم المشروع (افصل بفاصلة)") },
+            label = { Text(tr("وسوم المشروع (افصل بفاصلة)", "Project tags (separate with a comma)")) },
             placeholder = { Text(tr("وثائقي، سفر، تعليم","documentary, travel, education")) },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(verticalAlignment = Alignment.CenterVertically,
@@ -4354,8 +4354,8 @@ fun ProjectEditorContent(
                 tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
             Text(if (project.archived)
-                    "المشروع مؤرشف (مخفي من الرئيسية)"
-                else "أرشفة المشروع (إخفاؤه من الرئيسية)",
+                    tr("المشروع مؤرشف (مخفي من الرئيسية)", "The project is archived (hidden from home)")
+                else tr("أرشفة المشروع (إخفاؤه من الرئيسية)", "Archive the project (hide it from home)"),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall)
             Switch(checked = project.archived,
@@ -4367,30 +4367,30 @@ fun ProjectEditorContent(
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.AutoAwesome,
-                    contentDescription = "ورقة ثبات الشخصية",
+                    contentDescription = tr("ورقة ثبات الشخصية", "Character consistency sheet"),
                     tint = MaterialTheme.colorScheme.primary)
-                Text("ورقة ثبات الشخصية",
+                Text(tr("ورقة ثبات الشخصية", "Character consistency sheet"),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium)
             }
-            Text("تُرفق بحزمة البرومبتات لتبقى الشخصية ثابتة في كل مشهد.",
+            Text(tr("تُرفق بحزمة البرومبتات لتبقى الشخصية ثابتة في كل مشهد.", "Attached to the prompt pack so the character stays consistent in every scene."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(project.characterName,
                 { onChange(project.copy(characterName = it)) },
-                label = { Text("اسم الشخصية") },
+                label = { Text(tr("اسم الشخصية", "Character name")) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(project.characterAppearance,
                 { onChange(project.copy(characterAppearance = it)) },
-                label = { Text("المظهر (وجه، شعر، عمر)") },
+                label = { Text(tr("المظهر (وجه، شعر، عمر)", "Appearance (face, hair, age)")) },
                 modifier = Modifier.fillMaxWidth(), minLines = 2)
             OutlinedTextField(project.characterClothing,
                 { onChange(project.copy(characterClothing = it)) },
-                label = { Text("الملابس والألوان") },
+                label = { Text(tr("الملابس والألوان", "Clothing and colours")) },
                 modifier = Modifier.fillMaxWidth(), minLines = 2)
             OutlinedTextField(project.characterVoiceNotes,
                 { onChange(project.copy(characterVoiceNotes = it)) },
-                label = { Text("ملاحظات الصوت") },
+                label = { Text(tr("ملاحظات الصوت", "Voice notes")) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
             CharacterReferencesRow(project, onChange,
                 onMessage = { exportMessage = it })
@@ -4406,15 +4406,15 @@ fun ProjectEditorContent(
         Spacer(Modifier.height(8.dp))
         }
         OutlinedTextField(project.narration, { onChange(project.copy(narration = it)) },
-            label = { Text("نص التعليق الصوتي") }, modifier = Modifier.fillMaxWidth(),
+            label = { Text(tr("نص التعليق الصوتي", "Voice-over script")) }, modifier = Modifier.fillMaxWidth(),
             minLines = 4)
         OutlinedButton(onClick = {
             onChange(project.copy(narration = buildNarrationDraft(project)))
         }, enabled = project.scenes.isNotEmpty(),
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(Icons.Default.AutoAwesome, contentDescription = "مسودة تعليق")
+            Icon(Icons.Default.AutoAwesome, contentDescription = tr("مسودة تعليق", "Draft a narration"))
             Spacer(Modifier.width(6.dp))
-            Text("مسودة تعليق من المشاهد (محلي)")
+            Text(tr("مسودة تعليق من المشاهد (محلي)", "Draft a narration from the scenes (offline)"))
         }
         // 2.0 narration tools: word count, speaking estimate, teleprompter,
         // find/replace in the script.
@@ -4424,9 +4424,9 @@ fun ProjectEditorContent(
             estimateSpeakingSeconds(project.narration) }
         val scenesSec = remember(project.scenes) {
             project.scenes.sumOf { it.duration } }
-        Text("نص التعليق: $narrationWords كلمة • قراءته نحو " +
-            "${formatDuration(speakingSec)} بسرعة وثائقية" +
-            if (scenesSec > 0) " • مدة المشاهد ${formatDuration(scenesSec)}"
+        Text(tr("نص التعليق: $narrationWords كلمة • قراءته نحو ", "Narration: $narrationWords words • about ") +
+            tr("${formatDuration(speakingSec)} بسرعة وثائقية", "${formatDuration(speakingSec)} at a documentary pace") +
+            if (scenesSec > 0) tr(" • مدة المشاهد ${formatDuration(scenesSec)}", " • scenes ${formatDuration(scenesSec)}")
             else "",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -4436,8 +4436,8 @@ fun ProjectEditorContent(
                 enabled = project.narration.isNotBlank(),
                 modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.RecordVoiceOver,
-                    contentDescription = "ملقّن القراءة")
-                Spacer(Modifier.width(6.dp)); Text("ملقّن القراءة للتسجيل")
+                    contentDescription = tr("ملقّن القراءة", "Teleprompter"))
+                Spacer(Modifier.width(6.dp)); Text(tr("ملقّن القراءة للتسجيل", "Teleprompter for recording"))
             }
         }
         if (showTeleprompter) TeleprompterDialog(
@@ -4447,7 +4447,7 @@ fun ProjectEditorContent(
         var scriptReplace by remember { mutableStateOf("") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(scriptFind, { scriptFind = it },
-                label = { Text("بحث في النص") },
+                label = { Text(tr("بحث في النص", "Search the text")) },
                 modifier = Modifier.weight(1f), singleLine = true)
             OutlinedTextField(scriptReplace, { scriptReplace = it },
                 label = { Text(tr("استبدال بـ", "Replace with")) },
@@ -5096,14 +5096,14 @@ fun ProjectEditorContent(
       }
       if (section == EditorSection.PREVIEW) {
         SectionHeader(Icons.Default.Visibility, tr("المعاينة", "Preview"),
-            "اللوحة القصصية قبل الإنتاج وآخر فيديو مُنتج")
+            tr("اللوحة القصصية قبل الإنتاج وآخر فيديو مُنتج", "The storyboard before production and the latest produced video"))
         StoryboardPreview(project,
             onEditScene = { index -> openSceneAt(index) },
             onNavigate = onNavigate)
         Spacer(Modifier.height(14.dp))
         if (lastExportPath == null || !File(lastExportPath!!).exists()) {
-            EmptyState(Icons.Default.SmartDisplay, "لا فيديو للمعاينة بعد",
-                "صدّر المشروع أولًا وستظهر المعاينة هنا مباشرة.",
+            EmptyState(Icons.Default.SmartDisplay, tr("لا فيديو للمعاينة بعد", "No video to preview yet"),
+                tr("صدّر المشروع أولًا وستظهر المعاينة هنا مباشرة.", "Export the project first and the preview appears here right away."),
                 actionLabel = tr("إلى التصدير", "To the export"),
                 onAction = { onNavigate(EditorSection.EXPORT) })
         }
@@ -5158,7 +5158,7 @@ fun ProjectEditorContent(
             )
             }
             }
-            Text("اضغط على الفيديو للتشغيل والإيقاف.",
+            Text(tr("اضغط على الفيديو للتشغيل والإيقاف.", "Tap the video to play or pause."),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -5167,7 +5167,7 @@ fun ProjectEditorContent(
                     if (!shareVideoFile(context, File(previewPath), project.title))
                         exportMessage = tr("تعذّرت المشاركة", "Sharing failed")
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
-                    Icon(Icons.Default.Share, contentDescription = "مشاركة الفيديو")
+                    Icon(Icons.Default.Share, contentDescription = tr("مشاركة الفيديو", "Share the video"))
                     Spacer(Modifier.width(6.dp)); Text(tr("مشاركة", "Share"))
                 }
                 OutlinedButton(onClick = {
@@ -5178,8 +5178,8 @@ fun ProjectEditorContent(
                             .format(Date())) + ".mp4")
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.Save,
-                        contentDescription = "حفظ نسخة بمكان آخر")
-                    Spacer(Modifier.width(6.dp)); Text("حفظ نسخة...")
+                        contentDescription = tr("حفظ نسخة بمكان آخر", "Save a copy somewhere else"))
+                    Spacer(Modifier.width(6.dp)); Text(tr("حفظ نسخة...", "Save a copy…"))
                 }
                 OutlinedButton(onClick = {
                     val (pw, ph) = outputSizeFor(
@@ -5191,8 +5191,8 @@ fun ProjectEditorContent(
                         }.sumOf { it.duration }, pw, ph)
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.FactCheck,
-                        contentDescription = "فحص الملف المُصدَّر")
-                    Spacer(Modifier.width(6.dp)); Text("فحص الملف")
+                        contentDescription = tr("فحص الملف المُصدَّر", "Inspect the exported file"))
+                    Spacer(Modifier.width(6.dp)); Text(tr("فحص الملف", "Inspect the file"))
                 }
             }
             if (probeLines.isNotEmpty()) {
@@ -5201,7 +5201,7 @@ fun ProjectEditorContent(
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
                     Column(Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("قائمة فحص الملف المُصدَّر فعليًا",
+                        Text(tr("قائمة فحص الملف المُصدَّر فعليًا", "The actual inspection list of the exported file"),
                             fontWeight = FontWeight.Bold)
                         probeLines.forEach { QcLineRow(it) }
                     }
@@ -5214,14 +5214,14 @@ fun ProjectEditorContent(
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Share,
-                    contentDescription = "نص النشر",
+                    contentDescription = tr("نص النشر", "Publishing text"),
                     tint = MaterialTheme.colorScheme.primary)
-                Text("نص النشر الجاهز",
+                Text(tr("نص النشر الجاهز", "Ready publishing text"),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium)
             }
-            Text("عنوان ووصف وهاشتاقات من عنوان المشروع ووسومه " +
-                "ومشاهده؛ انسخه والصقه عند النشر.",
+            Text(tr("عنوان ووصف وهاشتاقات من عنوان المشروع ووسومه ", "A title, description and hashtags from the project title and tags ") +
+                tr("ومشاهده؛ انسخه والصقه عند النشر.", "and scenes; copy it and paste it when you publish."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             val publishingText = remember(project.title, project.tags,
@@ -5235,34 +5235,34 @@ fun ProjectEditorContent(
                     val clipboard = context.getSystemService(
                         ClipboardManager::class.java)
                     clipboard?.setPrimaryClip(ClipData.newPlainText(
-                        "نص نشر ${project.title}", publishingText))
-                    exportMessage = "نُسخ نص النشر كاملًا"
+                        tr("نص نشر ${project.title}", "Publishing text for ${project.title}"), publishingText))
+                    exportMessage = tr("نُسخ نص النشر كاملًا", "The full publishing text was copied")
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.ContentPaste,
-                        contentDescription = "نسخ نص النشر")
-                    Spacer(Modifier.width(6.dp)); Text("نسخ نص النشر")
+                        contentDescription = tr("نسخ نص النشر", "Copy the publishing text"))
+                    Spacer(Modifier.width(6.dp)); Text(tr("نسخ نص النشر", "Copy the publishing text"))
                 }
                 OutlinedButton(onClick = {
-                    exportMessage = "جارٍ حفظ صورة الغلاف في المعرض..."
+                    exportMessage = tr("جارٍ حفظ صورة الغلاف في المعرض...", "Saving the cover image to the gallery…")
                     Thread {
                         val ok = saveCoverImage(context, project)
                         exportMessage = if (ok)
-                            "حُفظت صورة الغلاف في " +
+                            tr("حُفظت صورة الغلاف في ", "The cover image was saved to ") +
                                 "Pictures/ArabicVideoStudio"
-                        else "تعذر حفظ الغلاف: أرفق صورة لمشهد " +
-                            "واحد على الأقل (ويتطلب أندرويد 10+)"
+                        else tr("تعذر حفظ الغلاف: أرفق صورة لمشهد ", "Could not save the cover: attach an image to at least ") +
+                            tr("واحد على الأقل (ويتطلب أندرويد 10+)", "one scene (requires Android 10+)")
                     }.start()
                 }, enabled = project.scenes.any {
                         it.imageUri.isNotBlank() },
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.AddPhotoAlternate,
-                        contentDescription = "حفظ صورة غلاف")
+                        contentDescription = tr("حفظ صورة غلاف", "Save a cover image"))
                     Spacer(Modifier.width(6.dp))
-                    Text("صورة غلاف من أول مشهد")
+                    Text(tr("صورة غلاف من أول مشهد", "Cover image from the first scene"))
                 }
             }
-            Text("الغلاف صورة أول مشهد مرفق، وليس لقطة من إطار " +
-                "الفيديو نفسه.",
+            Text(tr("الغلاف صورة أول مشهد مرفق، وليس لقطة من إطار ", "The cover is the first attached scene image, not a frame grab ") +
+                tr("الفيديو نفسه.", "from the video itself."),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -5270,14 +5270,14 @@ fun ProjectEditorContent(
         Spacer(Modifier.height(10.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CrossLinkButton(Icons.Default.Timeline, "تعديل المشاهد",
+            CrossLinkButton(Icons.Default.Timeline, tr("تعديل المشاهد", "Edit the scenes"),
                 onClick = { onNavigate(EditorSection.SCENES) })
-            CrossLinkButton(Icons.Default.LibraryMusic, "تعديل الصوت",
+            CrossLinkButton(Icons.Default.LibraryMusic, tr("تعديل الصوت", "Edit the audio"),
                 onClick = { onNavigate(EditorSection.AUDIO) })
-            CrossLinkButton(Icons.Default.Subtitles, "تعديل الترجمة",
+            CrossLinkButton(Icons.Default.Subtitles, tr("تعديل الترجمة", "Edit the captions"),
                 onClick = { onNavigate(EditorSection.SUBTITLES) })
             CrossLinkButton(Icons.Default.SmartDisplay,
-                "تصدير نسخة أخرى",
+                tr("تصدير نسخة أخرى", "Export another version"),
                 onClick = { onNavigate(EditorSection.EXPORT) })
         }
         // 2.0 export history (persisted, real files)
@@ -5298,19 +5298,19 @@ fun ProjectEditorContent(
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = !showAllHistory,
                 onClick = { showAllHistory = false },
-                label = { Text("هذا المشروع (" +
+                label = { Text(tr("هذا المشروع (", "This project (") +
                     "${exportHistoryForProject(exportHistory, project.title).size})") },
                 modifier = Modifier.heightIn(min = 48.dp))
             FilterChip(selected = showAllHistory,
                 onClick = { showAllHistory = true },
-                label = { Text("كل المشاريع (${exportHistory.size})") },
+                label = { Text(tr("كل المشاريع (${exportHistory.size})", "All projects (${exportHistory.size})")) },
                 modifier = Modifier.heightIn(min = 48.dp))
         }
         if (visibleHistory.isEmpty()) Text(
             if (showAllHistory)
-                "لا صادرات بعد؛ كل فيديو تنتجه يُسجَّل هنا بحجمه وأبعاده."
-            else "لا صادرات لهذا المشروع بعد؛ صدّره وستظهر هنا، " +
-                "أو اعرض سجل كل المشاريع.",
+                tr("لا صادرات بعد؛ كل فيديو تنتجه يُسجَّل هنا بحجمه وأبعاده.", "No exports yet; every video you produce is recorded here with its size and dimensions.")
+            else tr("لا صادرات لهذا المشروع بعد؛ صدّره وستظهر هنا، ", "No exports for this project yet; export it and they appear here, ") +
+                tr("أو اعرض سجل كل المشاريع.", "or show the history of all projects."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         visibleHistory.forEach { record ->
@@ -5333,7 +5333,7 @@ fun ProjectEditorContent(
                         MetaChip(formatBytes(record.sizeBytes),
                             Icons.Default.Storage)
                         MetaChip(if (record.mediaUri.isNotBlank())
-                                "في المعرض" else "نسخة التطبيق فقط",
+                                tr("في المعرض", "In the gallery") else tr("نسخة التطبيق فقط", "App copy only"),
                             Icons.Default.CheckCircle)
                     }
                     Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
@@ -5348,7 +5348,7 @@ fun ProjectEditorContent(
                                     record.projectTitle)
                             else shareVideoFile(context,
                                 File(record.filePath), record.projectTitle)
-                            if (!ok) exportMessage = "تعذّرت مشاركة هذا الفيديو"
+                            if (!ok) exportMessage = tr("تعذّرت مشاركة هذا الفيديو", "This video could not be shared")
                         }, enabled = exists,
                             modifier = Modifier.heightIn(min = 48.dp)) {
                             Icon(Icons.Default.Share,
@@ -5363,20 +5363,20 @@ fun ProjectEditorContent(
                                     record.width, record.height)
                             }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Icon(Icons.Default.Visibility,
-                                    contentDescription = "معاينة وفحص")
+                                    contentDescription = tr("معاينة وفحص", "Preview and inspect"))
                                 Spacer(Modifier.width(4.dp))
-                                Text("معاينة وفحص")
+                                Text(tr("معاينة وفحص", "Preview and inspect"))
                             }
                         IconButton(onClick = {
                             runCatching { File(record.filePath).delete() }
                             exportHistory = historyStore.remove(record)
                         }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Delete,
-                                contentDescription = "حذف من السجل ونسخة التطبيق")
+                                contentDescription = tr("حذف من السجل ونسخة التطبيق", "Delete from the history and the app copy"))
                         }
                     }
                     if (!exists) Text(
-                        "الملف لم يعد موجودًا على الهاتف.",
+                        tr("الملف لم يعد موجودًا على الهاتف.", "The file is no longer on the phone."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error)
                 }
@@ -5940,7 +5940,7 @@ fun ProjectEditorContent(
             border = BorderStroke(1.dp,
                 MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("الخط الزمني", style = MaterialTheme.typography.titleLarge,
+                Text(tr("الخط الزمني", "Timeline"), style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f)) {
@@ -7837,7 +7837,7 @@ fun shareVideoFile(context: Context, file: File, title: String): Boolean =
             putExtra(Intent.EXTRA_TITLE, title)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "مشاركة الفيديو"))
+        context.startActivity(Intent.createChooser(intent, tr("مشاركة الفيديو", "Share the video")))
         true
     }.getOrDefault(false)
 
@@ -7849,7 +7849,7 @@ fun shareVideoUri(context: Context, uriString: String, title: String): Boolean =
             putExtra(Intent.EXTRA_TITLE, title)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "مشاركة الفيديو"))
+        context.startActivity(Intent.createChooser(intent, tr("مشاركة الفيديو", "Share the video")))
         true
     }.getOrDefault(false)
 
