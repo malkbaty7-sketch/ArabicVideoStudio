@@ -1525,7 +1525,7 @@ fun TipBanner(text: String, onDismiss: () -> Unit) {
 // it is unit-testable without a device.
 // ---------------------------------------------------------------------------
 enum class EditorSection(val label: String) {
-    SCENES("المشاهد"), AUDIO("الصوت"), SUBTITLES("الترجمة"),
+    SCENES("المشاهد"), AUDIO(tr("الصوت", "Audio")), SUBTITLES("الترجمة"),
     EXPORT("التصدير"), PREVIEW("المعاينة")
 }
 val editorSections: List<EditorSection> = EditorSection.entries
@@ -1651,6 +1651,13 @@ fun templateDescription(kind: String): String = when (kind) {
 // platform presets, history stats, filename template, QC score, publishing
 // text, backup reminder, cache sizing. No Android APIs here.
 // ---------------------------------------------------------------------------
+
+/** True when an export message reports success (Arabic or English UI). */
+fun exportMessageIsSuccess(message: String): Boolean {
+    if (message.isBlank()) return false
+    val markers = listOf("بنجاح", "تم حفظ", "success", "saved")
+    return markers.any { message.contains(it, ignoreCase = true) }
+}
 
 /** Comma-separated tags (Latin or Arabic comma), trimmed + de-duplicated. */
 fun parseTags(tags: String): List<String> =
@@ -3856,7 +3863,8 @@ fun ProjectEditorContent(
             runCatching { context.contentResolver.takePersistableUriPermission(
                 uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             onChange(relinkMediaEntry(project, entry, uri.toString()))
-            exportMessage = "أُعيد ربط ${entry.label} بنجاح"
+            exportMessage = tr("أُعيد ربط ${entry.label} بنجاح",
+                "${entry.label} was re-linked successfully")
         }
     }
     val promptFileSaver = rememberLauncherForActivityResult(
@@ -3993,7 +4001,10 @@ fun ProjectEditorContent(
                         input.copyTo(output)
                     } ?: error("تعذر فتح ملف الحفظ")
                 }
-            }.onSuccess { exportMessage = "تم حفظ الفيديو MP4 على الهاتف" }
+            }.onSuccess {
+                exportMessage = tr("تم حفظ الفيديو MP4 على الهاتف",
+                    "The MP4 video was saved to the phone")
+            }
              .onFailure { exportMessage = "فشل نسخ الفيديو: ${it.localizedMessage}" }
         }
         completedExportPath = null
@@ -4446,8 +4457,8 @@ fun ProjectEditorContent(
                     project.narration, scriptFind, scriptReplace)
                 if (count > 0) {
                     onChange(project.copy(narration = newText))
-                    exportMessage = "استُبدل $count موضع في نص التعليق"
-                } else exportMessage = "لم يُعثر على النص المطلوب"
+                    exportMessage = tr("استُبدل $count موضع في نص التعليق", "Replaced $count occurrence(s) in the narration text")
+                } else exportMessage = tr("لم يُعثر على النص المطلوب", "The requested text was not found")
             }, enabled = scriptFind.isNotEmpty(),
                 modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(tr("استبدال الكل", "Replace all"))
@@ -4458,7 +4469,7 @@ fun ProjectEditorContent(
       }
       if (section == EditorSection.EXPORT) {
         SectionHeader(Icons.Default.SmartDisplay, tr("التصدير", "Export"),
-            "إعدادات الإخراج وإنتاج MP4 وتقرير الجودة")
+            tr("إعدادات الإخراج وإنتاج MP4 وتقرير الجودة", "Output settings, MP4 production and the quality report"))
         // 5.2 deepening pack: project health + next steps (محمد's code).
         val deepenReport = remember(project) {
             runCatching { analyzeProjectDeepen(project) }.getOrNull() }
@@ -4527,7 +4538,7 @@ fun ProjectEditorContent(
                 currentMode = project.renderMode,
                 adviceReason = deepAdvice.reason) { mode ->
                 onChange(applyRenderMode(project, mode))
-                exportMessage = "وضع الإنتاج: ${renderModeLabel(mode)}"
+                exportMessage = tr("وضع الإنتاج: ${renderModeLabel(mode)}", "Production mode: ${renderModeLabel(mode)}")
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -4594,8 +4605,8 @@ fun ProjectEditorContent(
                                 it.videoUri.isNotBlank()
                         }.sumOf { it.duration }, cw, ch)
                     exportMessage =
-                        "أُعيد استخدام النسخة الجاهزة دون ترميز؛ " +
-                            "عاينها من قسم المعاينة"
+                        tr("أُعيد استخدام النسخة الجاهزة دون ترميز؛ ", "The ready copy was reused without re-encoding; ") +
+                            tr("عاينها من قسم المعاينة", "preview it from the preview section")
                     onNavigate(EditorSection.PREVIEW)
                 }
             }
@@ -4605,7 +4616,7 @@ fun ProjectEditorContent(
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.4f))) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("إنتاج الفيديو محلياً", style = MaterialTheme.typography.titleMedium,
+                Text(tr("إنتاج الفيديو محلياً", "Produce the video locally"), style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold)
                 val (outW, outH) = outputSizeFor(project.platform, project.resolution)
                 val preflight = remember(project.platform, project.resolution,
@@ -4614,7 +4625,7 @@ fun ProjectEditorContent(
                     runCatching { preflightExport(context, project) }
                         .getOrElse { ExportPreflight(0L, -1L, null,
                             project, listOf(
-                                "تعذر فحص جهاز التصدير")) } }
+                                tr("تعذر فحص جهاز التصدير", "The export device could not be checked"))) } }
                 // 2.1 export summary card (existing computed values only).
                 Card(Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
@@ -4626,37 +4637,37 @@ fun ProjectEditorContent(
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.Storage,
-                                contentDescription = "ملخص التصدير",
+                                contentDescription = tr("ملخص التصدير", "Export summary"),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp))
-                            Text("ملخص الإخراج",
+                            Text(tr("ملخص الإخراج", "Output summary"),
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleMedium)
                         }
-                        SummaryRow("الأبعاد", "$outW×$outH")
-                        SummaryRow("الإطارات", "${project.fps} إطار/ثانية")
-                        SummaryRow("معدل البت",
-                            if (project.bitrateMbps == 0) "تلقائي"
+                        SummaryRow(tr("الأبعاد", "Dimensions"), "$outW×$outH")
+                        SummaryRow(tr("الإطارات", "Frames"), tr("${project.fps} إطار/ثانية", "${project.fps} fps"))
+                        SummaryRow(tr("معدل البت", "Bitrate"),
+                            if (project.bitrateMbps == 0) tr("تلقائي", "Automatic")
                             else "${project.bitrateMbps} Mbps")
-                        SummaryRow("مدة المشاهد الجاهزة",
+                        SummaryRow(tr("مدة المشاهد الجاهزة", "Duration of the ready scenes"),
                             formatDuration(project.scenes.filter {
                                 it.imageUri.isNotBlank() ||
                                     it.videoUri.isNotBlank()
                             }.sumOf { it.duration }))
-                        SummaryRow("الحجم التقديري",
+                        SummaryRow(tr("الحجم التقديري", "Estimated size"),
                             formatBytes(preflight.estimatedBytes))
-                        SummaryRow("المساحة الحرة",
+                        SummaryRow(tr("المساحة الحرة", "Free space"),
                             formatBytes(preflight.availableBytes))
-                        SummaryRow("مرمّز H.264",
-                            preflight.encoderName ?: "غير مؤكد الدعم")
+                        SummaryRow(tr("مرمّز H.264", "H.264 encoder"),
+                            preflight.encoderName ?: tr("غير مؤكد الدعم", "Support not confirmed"))
                     }
                 }
                 preflight.notes.forEach { note ->
                     Text("⚠ $note", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error)
                 }
-                Text("إخراج MP4 بأبعاد $outW×$outH و${project.fps} إطار/ثانية، " +
-                    "مع حركة المشاهد وانتقالاتها والصوت والترجمة حسب إعداداتك.",
+                Text(tr("إخراج MP4 بأبعاد $outW×$outH و${project.fps} إطار/ثانية، ", "MP4 output at $outW×$outH and ${project.fps} fps, ") +
+                    tr("مع حركة المشاهد وانتقالاتها والصوت والترجمة حسب إعداداتك.", "with scene motion, transitions, audio and captions as configured."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 VideoEngine24Card(project, onChange,
@@ -4671,55 +4682,60 @@ fun ProjectEditorContent(
                             }.sumOf { it.duration },
                             outW, outH)
                         exportMessage =
-                            "أُعيد استخدام النسخة الجاهزة دون ترميز؛ " +
-                                "عاينها من قسم المعاينة"
+                            tr("أُعيد استخدام النسخة الجاهزة دون ترميز؛ ", "The ready copy was reused without re-encoding; ") +
+                                tr("عاينها من قسم المعاينة", "preview it from the preview section")
                         onNavigate(EditorSection.PREVIEW)
                     },
                     onSavePromptPack = {
                         promptFileSaver.safeLaunch(
                             "prompt-pack-${project.title}.txt") })
-                Text("إعدادات منصة جاهزة",
+                Text(tr("إعدادات منصة جاهزة", "Ready platform presets"),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold)
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("youtube" to "يوتيوب 16:9 ‏1080p30",
-                        "shorts" to "شورتس 9:16 ‏1080p30",
-                        "tiktok" to "تيك توك 9:16 ‏1080p30",
-                        "facebook" to "فيسبوك 16:9 ‏720p30")
+                    listOf("youtube" to tr("يوتيوب 16:9 ‏1080p30",
+                            "YouTube 16:9 1080p30"),
+                        "shorts" to tr("شورتس 9:16 ‏1080p30",
+                            "Shorts 9:16 1080p30"),
+                        "tiktok" to tr("تيك توك 9:16 ‏1080p30",
+                            "TikTok 9:16 1080p30"),
+                        "facebook" to tr("فيسبوك 16:9 ‏720p30",
+                            "Facebook 16:9 720p30"))
                         .forEach { (preset, label) ->
                         OutlinedButton(onClick = {
                             onChange(applyPlatformPreset(project, preset))
-                            exportMessage = "طُبّق إعداد المنصة: $label"
+                            exportMessage = tr("طُبّق إعداد المنصة: $label", "Platform preset applied: $label")
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(label)
                         }
                     }
                 }
-                ChoiceRow("الدقة",
-                    listOf("1080" to "1080p", "720" to "720p أخف"),
+                ChoiceRow(tr("الدقة", "Resolution"),
+                    listOf("1080" to "1080p", "720" to tr("720p أخف", "720p (lighter)")),
                     project.resolution) { onChange(project.copy(resolution = it)) }
-                ChoiceRow("الإطارات",
+                ChoiceRow(tr("الإطارات", "Frames"),
                     listOf("24" to "24", "30" to "30"),
                     project.fps.toString()) {
                         onChange(project.copy(fps = it.toIntOrNull() ?: 30)) }
-                ChoiceRow("الجودة (معدل البت)",
-                    listOf("0" to "تلقائي", "4" to "4 Mbps", "8" to "8 Mbps",
+                ChoiceRow(tr("الجودة (معدل البت)", "Quality (bitrate)"),
+                    listOf("0" to tr("تلقائي", "Automatic"), "4" to "4 Mbps", "8" to "8 Mbps",
                         "16" to "16 Mbps"),
                     project.bitrateMbps.toString()) {
                         onChange(project.copy(bitrateMbps = it.toIntOrNull() ?: 0)) }
-                ChoiceRow("ملاءمة الإطار",
-                    listOf("crop" to "ملء وقصّ", "fit" to "احتواء كامل",
-                        "stretch" to "تمديد"),
+                ChoiceRow(tr("ملاءمة الإطار", "Frame fitting"),
+                    listOf("crop" to tr("ملء وقصّ", "Fill and crop"), "fit" to tr("احتواء كامل", "Fit whole frame"),
+                        "stretch" to tr("تمديد", "Stretch")),
                     project.frameLayout) { onChange(project.copy(frameLayout = it)) }
-                ChoiceRow("قالب اسم ملف التصدير",
-                    listOf("project_date" to "المشروع_التاريخ",
-                        "project" to "المشروع فقط",
-                        "date_project" to "التاريخ_المشروع",
-                        "project_platform" to "المشروع_الأبعاد"),
+                ChoiceRow(tr("قالب اسم ملف التصدير", "Export file name template"),
+                    listOf("project_date" to tr("المشروع_التاريخ", "Project_Date"),
+                        "project" to tr("المشروع فقط", "Project only"),
+                        "date_project" to tr("التاريخ_المشروع", "Date_Project"),
+                        "project_platform" to tr("المشروع_الأبعاد", "Project_Size")),
                     project.filenameTemplate) {
                         onChange(project.copy(filenameTemplate = it)) }
-                Text("اسم الملف عند الحفظ في المعرض: " +
+                Text(tr("اسم الملف عند الحفظ في المعرض: ",
+                    "File name saved to the gallery: ") +
                     exportFileName(project, project.filenameTemplate,
                         SimpleDateFormat("yyyyMMdd", Locale.US)
                             .format(Date())) + ".mp4",
@@ -4729,18 +4745,19 @@ fun ProjectEditorContent(
                 val qcChecks = remember(project) { qcCheckResults(project) }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MetaChip("نتيجة الجودة " +
-                        "${qcScorePercent(qcChecks)}٪ " +
+                    MetaChip(tr("نتيجة الجودة ",
+                        "Quality score ") +
+                        tr("${qcScorePercent(qcChecks)}٪ ", "${qcScorePercent(qcChecks)}% ") +
                         "(${qcChecks.count { it.second }}/" +
                         "${qcChecks.size})", Icons.Default.FactCheck)
                     val historyStats = exportHistoryStats(exportHistory)
-                    MetaChip("صادرات مسجلة ${historyStats.count}",
+                    MetaChip(tr("صادرات مسجلة ${historyStats.count}", "Recorded exports ${historyStats.count}"),
                         Icons.Default.History)
-                    MetaChip("حجمها الكلي " +
+                    MetaChip(tr("حجمها الكلي ", "Total size ") +
                         formatBytes(historyStats.totalBytes),
                         Icons.Default.Storage)
                     if (historyStats.lastTimestampMs > 0) MetaChip(
-                        "آخر تصدير " + SimpleDateFormat(
+                        tr("آخر تصدير ", "Last export ") + SimpleDateFormat(
                             "yyyy-MM-dd HH:mm", Locale.US)
                             .format(Date(historyStats.lastTimestampMs)),
                         Icons.Default.Speed)
@@ -4755,11 +4772,11 @@ fun ProjectEditorContent(
                         else onNavigate(target)
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Warning,
-                            contentDescription = "إصلاح: $label",
+                            contentDescription = tr("إصلاح: $label", "Fix: $label"),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("ينقص: $label — اضغط للإصلاح",
+                        Text(tr("ينقص: $label — اضغط للإصلاح", "Missing: $label - tap to fix"),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelSmall)
                     }
@@ -4773,19 +4790,21 @@ fun ProjectEditorContent(
                         TextButton(onClick = {
                             onNavigate(EditorSection.AUDIO) },
                             modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("الصوت") }
+                            Text(tr("الصوت", "Audio")) }
                     }
                 }
                 if (!exporting && project.scenes.none {
                         it.imageUri.isNotBlank() ||
                             it.videoUri.isNotBlank() })
-                    Text("أزرار الإنتاج معطّلة: أرفق صورة أو فيديو " +
+                    Text(tr("أزرار الإنتاج معطّلة: أرفق صورة أو فيديو " +
                         "لمشهد واحد على الأقل أولًا.",
+                        "Production is disabled: attach an image or a video " +
+                            "to at least one scene first."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error)
                 PremiereButton(
-                    label = if (exporting) "جارٍ الإنتاج..."
-                        else "إنتاج وتصدير MP4",
+                    label = if (exporting) tr("جارٍ الإنتاج...", "Producing…")
+                        else tr("إنتاج وتصدير MP4", "Produce and export MP4"),
                     icon = Icons.Default.Movie,
                     enabled = !exporting && project.scenes.any {
                         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
@@ -4820,15 +4839,19 @@ fun ProjectEditorContent(
                             }.sumOf { it.duration })
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MetaChip("الترميز $progress٪",
+                            MetaChip(tr("الترميز $progress٪", "Encoding $progress%"),
                                 Icons.Default.Speed)
                             Text(if (etaSmoothSec != null)
-                                    "المتبقي نحو $etaSmoothSec ثانية • " +
-                                        "المنقضي ${elapsedMs / 1000} ثانية" +
+                                    tr("المتبقي نحو $etaSmoothSec ثانية • ",
+                                        "About $etaSmoothSec s left • ") +
+                                        tr("المنقضي ${elapsedMs / 1000} ثانية",
+                                            "elapsed ${elapsedMs / 1000} s") +
                                         if (speedFactor != null)
-                                            " • السرعة ×${"%.2f".format(speedFactor)}"
+                                            tr(" • السرعة ×${"%.2f".format(speedFactor)}",
+                                                " • speed ×${"%.2f".format(speedFactor)}")
                                         else ""
-                                else "جارٍ حساب الوقت المتبقي…",
+                                else tr("جارٍ حساب الوقت المتبقي…",
+                                    "Estimating the remaining time…"),
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold)
@@ -4840,7 +4863,7 @@ fun ProjectEditorContent(
                             color = StudioGold,
                             trackColor = MaterialTheme.colorScheme
                                 .surfaceVariant)
-                        Text("جارٍ تجهيز الترميز…",
+                        Text(tr("جارٍ تجهيز الترميز…", "Preparing the encoder…"),
                             style = MaterialTheme.typography.bodySmall)
                     }
                     // 5.5 DeepExport progress/ETA card (smoothed ETA from
@@ -4858,7 +4881,7 @@ fun ProjectEditorContent(
                         ).copy(etaSec = etaSmoothSec)
                     ) {
                         cancelRequested = true
-                        exportMessage = "جارٍ إلغاء الإنتاج..."
+                        exportMessage = tr("جارٍ إلغاء الإنتاج...", "Cancelling production…")
                         ExportState.cancelRequested = true
                         runCatching { ExportState.transformer?.cancel() }
                     }
@@ -4881,9 +4904,9 @@ fun ProjectEditorContent(
                         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
-                    Icon(Icons.Default.AspectRatio, contentDescription = "تصدير النسختين")
+                    Icon(Icons.Default.AspectRatio, contentDescription = tr("تصدير النسختين", "Export both versions"))
                     Spacer(Modifier.width(6.dp))
-                    Text("تصدير النسختين: 16:9 و9:16 بالتسلسل")
+                    Text(tr("تصدير النسختين: 16:9 و9:16 بالتسلسل", "Export both versions: 16:9 and 9:16 in sequence"))
                 }
                 OutlinedButton(
                     onClick = {
@@ -4904,13 +4927,13 @@ fun ProjectEditorContent(
                         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
-                    Icon(Icons.Default.Speed, contentDescription = "تصدير سريع")
+                    Icon(Icons.Default.Speed, contentDescription = tr("تصدير سريع", "Fast export"))
                     Spacer(Modifier.width(6.dp))
-                    Text("تصدير سريع 720p (أخف على البطارية والحرارة)")
+                    Text(tr("تصدير سريع 720p (أخف على البطارية والحرارة)", "Fast 720p export (easier on battery and heat)"))
                 }
                 if (exporting) {
-                    Text("يُصدَّر الآن: $exportingTitle — يمكنك مغادرة التطبيق، " +
-                        "ويظهر التقدم في الإشعارات مع زر إلغاء.",
+                    Text(tr("يُصدَّر الآن: $exportingTitle — يمكنك مغادرة التطبيق، ", "Exporting now: $exportingTitle - you can leave the app, ") +
+                        tr("ويظهر التقدم في الإشعارات مع زر إلغاء.", "the progress shows in the notifications with a cancel button."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -4919,18 +4942,18 @@ fun ProjectEditorContent(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
                     Icon(Icons.Default.FactCheck,
-                        contentDescription = "تقرير ضبط الجودة")
+                        contentDescription = tr("تقرير ضبط الجودة", "Quality control report"))
                     Spacer(Modifier.width(6.dp))
-                    Text("تقرير ضبط الجودة قبل التصدير")
+                    Text(tr("تقرير ضبط الجودة قبل التصدير", "Quality control report before export"))
                 }
                 val donePath = lastExportPath
                 if (donePath != null) StudioCard(highlighted = true) {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.CheckCircle,
-                            contentDescription = "آخر إنتاج جاهز",
+                            contentDescription = tr("آخر إنتاج جاهز", "Latest production ready"),
                             tint = MaterialTheme.colorScheme.primary)
-                        Text("آخر فيديو مُنتج جاهز للمعاينة والمشاركة",
+                        Text(tr("آخر فيديو مُنتج جاهز للمعاينة والمشاركة", "The latest produced video is ready to preview and share"),
                             Modifier.weight(1f),
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodySmall)
@@ -4944,17 +4967,17 @@ fun ProjectEditorContent(
                                 containerColor = StudioGoldBright,
                                 contentColor = StudioCharcoal)) {
                             Icon(Icons.Default.Visibility,
-                                contentDescription = "معاينة آخر فيديو")
+                                contentDescription = tr("معاينة آخر فيديو", "Preview the latest video"))
                             Spacer(Modifier.width(6.dp))
-                            Text("معاينة آخر فيديو")
+                            Text(tr("معاينة آخر فيديو", "Preview the latest video"))
                         }
-                        CrossLinkButton(Icons.Default.Share, "مشاركة",
+                        CrossLinkButton(Icons.Default.Share, tr("مشاركة", "Share"),
                             onClick = {
                                 if (!shareVideoFile(context,
                                         File(donePath), project.title))
-                                    exportMessage = "تعذّرت المشاركة"
+                                    exportMessage = tr("تعذّرت المشاركة", "Sharing failed")
                             })
-                        CrossLinkButton(Icons.Default.History, "سجل التصدير",
+                        CrossLinkButton(Icons.Default.History, tr("سجل التصدير", "Export history"),
                             onClick = {
                                 onNavigate(EditorSection.PREVIEW) })
                     }
@@ -4962,10 +4985,9 @@ fun ProjectEditorContent(
                 if (exportMessage.isNotBlank()) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (exportMessage.contains("بنجاح") ||
-                        exportMessage.contains("تم حفظ"))
+                    if (exportMessageIsSuccess(exportMessage))
                         Icon(Icons.Default.CheckCircle,
-                            contentDescription = "نجاح",
+                            contentDescription = tr("نجاح", "Success"),
                             tint = MaterialTheme.colorScheme.primary)
                     Text(exportMessage, Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall)
@@ -4976,8 +4998,8 @@ fun ProjectEditorContent(
             AlertDialog(
                 onDismissRequest = { pendingValidation = null },
                 icon = { Icon(Icons.Default.FactCheck,
-                    contentDescription = "فحص ما قبل التصدير") },
-                title = { StudioDialogTitle(Icons.Default.FactCheck, "فحص ما قبل التصدير") },
+                    contentDescription = tr("فحص ما قبل التصدير", "Pre-export check")) },
+                title = { StudioDialogTitle(Icons.Default.FactCheck, tr("فحص ما قبل التصدير", "Pre-export check")) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -5003,10 +5025,10 @@ fun ProjectEditorContent(
                                     else onNavigate(target)
                                 }, modifier = Modifier
                                     .heightIn(min = 48.dp)) {
-                                    Text("إصلاح") }
+                                    Text(tr("إصلاح", "Fix")) }
                             }
                         }
-                        Text("يمكن المتابعة، وسيُتخطى ما لا يمكن قراءته.")
+                        Text(tr("يمكن المتابعة، وسيُتخطى ما لا يمكن قراءته.", "You can continue; anything unreadable will be skipped."))
                     }
                 },
                 confirmButton = {
@@ -5021,7 +5043,7 @@ fun ProjectEditorContent(
                             else -> beginExport()
                         }
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("متابعة التصدير") }
+                        Text(tr("متابعة التصدير", "Continue the export")) }
                 },
                 dismissButton = {
                     TextButton(onClick = {
@@ -5034,7 +5056,7 @@ fun ProjectEditorContent(
                             sceneIndex != null) openSceneAt(sceneIndex)
                         else onNavigate(target)
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("إصلاح الآن") }
+                        Text(tr("إصلاح الآن", "Fix now")) }
                 }
             )
         }
@@ -5042,8 +5064,8 @@ fun ProjectEditorContent(
             AlertDialog(
                 onDismissRequest = { qcReport = null },
                 icon = { Icon(Icons.Default.FactCheck,
-                    contentDescription = "تقرير ضبط الجودة") },
-                title = { StudioDialogTitle(Icons.Default.FactCheck, "تقرير ضبط الجودة") },
+                    contentDescription = tr("تقرير ضبط الجودة", "Quality control report")) },
+                title = { StudioDialogTitle(Icons.Default.FactCheck, tr("تقرير ضبط الجودة", "Quality control report")) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text(report, style = MaterialTheme.typography.bodySmall)
@@ -5066,7 +5088,7 @@ fun ProjectEditorContent(
                             sceneIndex != null) openSceneAt(sceneIndex)
                         else onNavigate(target)
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("إصلاح أول مشكلة") }
+                        Text(tr("إصلاح أول مشكلة", "Fix the first problem")) }
                 }
             )
         }
@@ -5143,10 +5165,10 @@ fun ProjectEditorContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     if (!shareVideoFile(context, File(previewPath), project.title))
-                        exportMessage = "تعذّرت المشاركة"
+                        exportMessage = tr("تعذّرت المشاركة", "Sharing failed")
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                     Icon(Icons.Default.Share, contentDescription = "مشاركة الفيديو")
-                    Spacer(Modifier.width(6.dp)); Text("مشاركة")
+                    Spacer(Modifier.width(6.dp)); Text(tr("مشاركة", "Share"))
                 }
                 OutlinedButton(onClick = {
                     completedExportPath = previewPath
@@ -5262,9 +5284,9 @@ fun ProjectEditorContent(
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Default.History, contentDescription = "سجل التصدير",
+            Icon(Icons.Default.History, contentDescription = tr("سجل التصدير", "Export history"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("سجل التصدير",
+            Text(tr("سجل التصدير", "Export history"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold)
         }
@@ -5330,8 +5352,8 @@ fun ProjectEditorContent(
                         }, enabled = exists,
                             modifier = Modifier.heightIn(min = 48.dp)) {
                             Icon(Icons.Default.Share,
-                                contentDescription = "مشاركة")
-                            Spacer(Modifier.width(4.dp)); Text("مشاركة")
+                                contentDescription = tr("مشاركة", "Share"))
+                            Spacer(Modifier.width(4.dp)); Text(tr("مشاركة", "Share"))
                         }
                         if (File(record.filePath).exists())
                             OutlinedButton(onClick = {
@@ -6553,7 +6575,7 @@ fun ProjectEditorContent(
                             else onNavigate(sectionForMediaKind(entry.kind))
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(if (entry.sceneId != null)
-                                tr("المشهد", "Scene") else "الصوت")
+                                tr("المشهد", "Scene") else tr("الصوت", "Audio"))
                         }
                         TextButton(onClick = {
                             pendingRelink = entry
@@ -8166,7 +8188,7 @@ fun buildQcReport(context: Context, project: VideoProject): String {
     sb.appendLine("فحص الجهاز: الحجم التقديري " +
         "${formatBytes(preflight.estimatedBytes)}، الحر " +
         "${formatBytes(preflight.availableBytes)}، المرمّز: " +
-        (preflight.encoderName ?: "غير مؤكد الدعم"))
+        (preflight.encoderName ?: tr("غير مؤكد الدعم", "Support not confirmed")))
     preflight.notes.forEach { sb.appendLine("• $it") }
     val integrity = projectsIntegrityProblems(serializeProjects(listOf(project)))
     sb.appendLine("سلامة بيانات المشروع: " +
@@ -8965,7 +8987,7 @@ class ExportService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             ExportState.cancelRequested = true
-            ExportState.status = "جارٍ إلغاء الإنتاج..."
+            ExportState.status = tr("جارٍ إلغاء الإنتاج...", "Cancelling production…")
             runCatching { ExportState.transformer?.cancel() }
             return START_NOT_STICKY
         }
