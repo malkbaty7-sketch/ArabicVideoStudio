@@ -118,20 +118,20 @@ fun deepenAudioSessionPlan(project: VideoProject): DeepAudioSessionPlan {
     else chunkTextForTts(project.narration).size
 
     val lines = mutableListOf<String>()
-    lines += "مدة المشاهد: ${formatDuration(totalSec)} • " +
-        "تقدير قراءة النصوص: ${formatDuration(totalEstimate)}"
-    lines += "نص جاهز للتلقين: ${scripts.count { it.text.isNotBlank() }} من ${scripts.size} مشهد"
-    lines += "لقطات مسجلة مرتبطة: ${scripts.count { it.hasTake }} من ${scripts.size} مشهد"
+    lines += tr("مدة المشاهد: ${formatDuration(totalSec)} • ", "Scene duration: ${formatDuration(totalSec)} • ") +
+        tr("تقدير قراءة النصوص: ${formatDuration(totalEstimate)}", "Estimated reading time: ${formatDuration(totalEstimate)}")
+    lines += tr("نص جاهز للتلقين: ${scripts.count { it.text.isNotBlank() }} من ${scripts.size} مشهد", "Teleprompter-ready scripts: ${scripts.count { it.text.isNotBlank() }} of ${scripts.size} scenes")
+    lines += tr("لقطات مسجلة مرتبطة: ${scripts.count { it.hasTake }} من ${scripts.size} مشهد", "Recorded takes attached: ${scripts.count { it.hasTake }} of ${scripts.size} scenes")
     if (tooLong.isNotEmpty()) {
-        lines += "نص أطول من مدة المشهد: ${deepenAudioNumbers(tooLong)} — " +
-            "خفف النص أو أطل المشهد قبل التسجيل."
+        lines += tr("نص أطول من مدة المشهد: ${deepenAudioNumbers(tooLong)} — ", "Text longer than the scene: ${deepenAudioNumbers(tooLong)} - ") +
+            tr("خفف النص أو أطل المشهد قبل التسجيل.", "shorten the text or lengthen the scene before recording.")
     }
     if (tooShort.isNotEmpty()) {
-        lines += "نص قصير على مدة المشهد: ${deepenAudioNumbers(tooShort)} — " +
-            "ستظهر فجوات صمت إن قُرئ بسرعة طبيعية."
+        lines += tr("نص قصير على مدة المشهد: ${deepenAudioNumbers(tooShort)} — ", "Text shorter than the scene: ${deepenAudioNumbers(tooShort)} - ") +
+            tr("ستظهر فجوات صمت إن قُرئ بسرعة طبيعية.", "silence gaps will appear at a natural reading speed.")
     }
     if (withoutText.isNotEmpty()) {
-        lines += "مشاهد بلا نص بعد: ${deepenAudioNumbers(withoutText)}."
+        lines += tr("مشاهد بلا نص بعد: ${deepenAudioNumbers(withoutText)}.", "Scenes without text yet: ${deepenAudioNumbers(withoutText)}.")
     }
 
     return DeepAudioSessionPlan(
@@ -196,17 +196,17 @@ fun deepenAudioTakeAudit(
     }
 
     val lines = mutableListOf<String>()
-    lines += "مقاطع صوتية مسجلة: ${segments.size} • " +
-        "مرتبطة بمشاهد: ${attached.size} من ${project.scenes.size}"
+    lines += tr("مقاطع صوتية مسجلة: ${segments.size} • ", "Recorded audio clips: ${segments.size} • ") +
+        tr("مرتبطة بمشاهد: ${attached.size} من ${project.scenes.size}", "attached to scenes: ${attached.size} of ${project.scenes.size}")
     if (duplicates.isNotEmpty()) {
-        lines += "مشاهد لها أكثر من لقطة: ${deepenAudioNumbers(duplicates)} — " +
-            "اختر لقطة واحدة لكل مشهد قبل التصدير لتفادي الازدواج."
+        lines += tr("مشاهد لها أكثر من لقطة: ${deepenAudioNumbers(duplicates)} — ", "Scenes with more than one take: ${deepenAudioNumbers(duplicates)} - ") +
+            tr("اختر لقطة واحدة لكل مشهد قبل التصدير لتفادي الازدواج.", "pick one take per scene before export to avoid duplicates.")
     }
     if (missing.isNotEmpty()) {
-        lines += "مشاهد بلا لقطة صوتية: ${deepenAudioNumbers(missing)}."
+        lines += tr("مشاهد بلا لقطة صوتية: ${deepenAudioNumbers(missing)}.", "Scenes without an audio take: ${deepenAudioNumbers(missing)}.")
     }
     if (orphans > 0) {
-        lines += "مقاطع يتيمة (مشهدها حُذف): $orphans — ستُحذف عند توحيد اللقطات."
+        lines += tr("مقاطع يتيمة (مشهدها حُذف): $orphans — ستُحذف عند توحيد اللقطات.", "Orphan clips (their scene was deleted): $orphans - they are removed when takes are unified.")
     }
 
     return DeepAudioTakeAudit(
@@ -264,26 +264,36 @@ fun deepenAudioDspAudit(project: VideoProject): DeepAudioDspAudit {
 
     val warnings = mutableListOf<String>()
     if (settings.reverb > 0.6f) {
-        warnings += "التردد (${settings.reverb}) عالٍ وقد يطمس وضوح الكلمات — " +
-            "خفّضه للسرد الوثائقي."
+        warnings += tr("التردد (${settings.reverb}) عالٍ وقد يطمس وضوح الكلمات — ", "Reverb (${settings.reverb}) is high and may blur word clarity - ") +
+            tr("خفّضه للسرد الوثائقي.", "lower it for documentary narration.")
     }
     if (settings.echo > 0.35f) {
-        warnings += "الصدى (${settings.echo}) قوي وقد يشتت الانتباه في المشاهد القصيرة."
+        warnings += tr("الصدى (${settings.echo}) قوي وقد يشتت الانتباه في المشاهد القصيرة.", "Echo (${settings.echo}) is strong and may distract in short scenes.")
     }
     if (settings.eq !in listOf("none", "clarity", "warm", "radio", "cinematic")) {
-        warnings += "معادل الصوت (${settings.eq}) غير معروف — سيعمل بلا نطاقات."
+        warnings += tr("معادل الصوت (${settings.eq}) غير معروف — سيعمل بلا نطاقات.", "The EQ (${settings.eq}) is unknown - it will run without bands.")
     }
     if (settings.echo < 0f || settings.reverb < 0f) {
-        warnings += "قيم صدى/تردد سالبة خارج النطاق المتوقع."
+        warnings += tr("قيم صدى/تردد سالبة خارج النطاق المتوقع.", "Negative echo/reverb values are outside the expected range.")
     }
 
     val lines = listOf(
-        "الشخصية: ${preset.label} • المعادل: ${settings.eq} ($bands نطاقات)",
-        "بوابة الضوضاء: ${if (settings.gate) "مفعّلة" else "معطّلة"} • " +
-            "الضاغط: ${if (settings.compress) "مفعّل" else "معطّل"} • " +
-            "تخفيف الصفير: ${if (settings.deEss) "مفعّل" else "معطّل"}",
-        "صدى ${settings.echo} • تردد ${settings.reverb}" +
-            (if (settings.isIdentity) " • السلسلة محايدة (بلا معالجة)" else "")
+        tr("الشخصية: ${preset.label} • المعادل: ${settings.eq} ($bands نطاقات)",
+            "Voice: ${preset.label} • EQ: ${settings.eq} ($bands bands)"),
+        tr("بوابة الضوضاء: ", "Noise gate: ") +
+            tr(if (settings.gate) "مفعّلة" else "معطّلة",
+                if (settings.gate) "on" else "off") +
+            tr(" • الضاغط: ", " • Compressor: ") +
+            tr(if (settings.compress) "مفعّل" else "معطّل",
+                if (settings.compress) "on" else "off") +
+            tr(" • تخفيف الصفير: ", " • De-esser: ") +
+            tr(if (settings.deEss) "مفعّل" else "معطّل",
+                if (settings.deEss) "on" else "off"),
+        tr("صدى ${settings.echo} • تردد ${settings.reverb}",
+            "Echo ${settings.echo} • Reverb ${settings.reverb}") +
+            (if (settings.isIdentity)
+                tr(" • السلسلة محايدة (بلا معالجة)", " • chain is neutral (no processing)")
+            else "")
     )
 
     return DeepAudioDspAudit(
@@ -326,32 +336,40 @@ fun deepenAudioLevelAdvice(
     val gain = normalizeGain(analysis.peakDb, targetPeakDb)
     val warnings = mutableListOf<String>()
     if (analysis.clippingSamples > 0) {
-        warnings += "يوجد قصّ/تشويش في ${analysis.clippingSamples} عينة — " +
-            "أعد التسجيل أبعد عن المؤثرات أو بمستوى أدنى."
+        warnings += tr("يوجد قصّ/تشويش في ${analysis.clippingSamples} عينة — ", "Clipping on ${analysis.clippingSamples} samples - ") +
+            tr("أعد التسجيل أبعد عن المؤثرات أو بمستوى أدنى.", "re-record further from the effects or at a lower level.")
     }
     if (analysis.durationMs <= 0L || analysis.peakDb <= -95.0) {
-        warnings += "الملف صامت عمليًا أو فارغ — لا تطبيع ممكن."
+        warnings += tr("الملف صامت عمليًا أو فارغ — لا تطبيع ممكن.", "The file is practically silent or empty - normalisation is not possible.")
     }
     if (analysis.leadingSilenceMs > 1_500L) {
-        warnings += "بداية صامتة طويلة (${analysis.leadingSilenceMs}ms) — " +
-            "قصّها قبل الرفع أو فعّل قص الصمت."
+        warnings += tr("بداية صامتة طويلة (${analysis.leadingSilenceMs}ms) — ", "Long leading silence (${analysis.leadingSilenceMs}ms) - ") +
+            tr("قصّها قبل الرفع أو فعّل قص الصمت.", "trim it before uploading or enable silence trimming.")
     }
     if (analysis.trailingSilenceMs > 1_500L) {
-        warnings += "نهاية صامتة طويلة (${analysis.trailingSilenceMs}ms)."
+        warnings += tr("نهاية صامتة طويلة (${analysis.trailingSilenceMs}ms).", "Long trailing silence (${analysis.trailingSilenceMs}ms).")
     }
     val crest = analysis.peakDb - analysis.rmsDb
     if (crest > 18.0 && analysis.clippingSamples == 0) {
-        warnings += "مدى ديناميكي واسع (قمة أعلى من الجذر بـ${"%.0f".format(crest)}dB) — " +
-            "الضاغط سيساعد على تماسك المستوى."
+        warnings += tr("مدى ديناميكي واسع (قمة أعلى من الجذر بـ${"%.0f".format(crest)}dB) — ",
+            "Wide dynamic range (peak ${"%.0f".format(crest)}dB above RMS) - ") +
+            tr("الضاغط سيساعد على تماسك المستوى.",
+                "the compressor will help hold the level together.")
     }
 
     val lines = listOf(
-        "المدة: ${formatDuration((analysis.durationMs / 1000L).toInt())} • " +
-            "الذروة: ${"%.1f".format(analysis.peakDb)}dBFS • " +
-            "الجذر: ${"%.1f".format(analysis.rmsDb)}dBFS",
-        "الكسب المقترح نحو ${targetPeakDb}dB: ×${"%.2f".format(gain)}",
-        "مقاطع صمت مكتشفة: ${analysis.silenceSegments.size} • " +
-            "عينات: ${analysis.sampleRate}Hz • قنوات: ${analysis.channels}"
+        tr("المدة: ${formatDuration((analysis.durationMs / 1000L).toInt())} • ",
+            "Duration: ${formatDuration((analysis.durationMs / 1000L).toInt())} • ") +
+            tr("الذروة: ${"%.1f".format(analysis.peakDb)}dBFS • ",
+                "Peak: ${"%.1f".format(analysis.peakDb)}dBFS • ") +
+            tr("الجذر: ${"%.1f".format(analysis.rmsDb)}dBFS",
+                "RMS: ${"%.1f".format(analysis.rmsDb)}dBFS"),
+        tr("الكسب المقترح نحو ${targetPeakDb}dB: ×${"%.2f".format(gain)}",
+            "Suggested gain towards ${targetPeakDb}dB: ×${"%.2f".format(gain)}"),
+        tr("مقاطع صمت مكتشفة: ${analysis.silenceSegments.size} • ",
+            "Silence segments found: ${analysis.silenceSegments.size} • ") +
+            tr("عينات: ${analysis.sampleRate}Hz • قنوات: ${analysis.channels}",
+                "samples: ${analysis.sampleRate}Hz • channels: ${analysis.channels}")
     )
 
     return DeepAudioLevelAdvice(
@@ -408,61 +426,61 @@ fun deepenAudioMixPlan(project: VideoProject): DeepAudioMixPlan {
     val lines = mutableListOf<String>()
     lines += when {
         hasFull && hasSegments ->
-            "مصدر التعليق: كامل + مقاطع مشاهد (سيُسمع الاثنان — راجع التحذير)"
-        hasFull -> "مصدر التعليق: ملف راوٍ واحد كامل"
-        hasSegments -> "مصدر التعليق: مقاطع صوتية لكل مشهد"
-        else -> "مصدر التعليق: لا يوجد — سيخرج الفيديو بلا راوٍ"
+            tr("مصدر التعليق: كامل + مقاطع مشاهد (سيُسمع الاثنان — راجع التحذير)", "Narration source: full track + per-scene clips (both will play - see the warning)")
+        hasFull -> tr("مصدر التعليق: ملف راوٍ واحد كامل", "Narration source: one full narration file")
+        hasSegments -> tr("مصدر التعليق: مقاطع صوتية لكل مشهد", "Narration source: audio clips per scene")
+        else -> tr("مصدر التعليق: لا يوجد — سيخرج الفيديو بلا راوٍ", "Narration source: none - the video will render without narration")
     }
-    lines += "مستوى الراوي: $narrationPercent٪" +
+    lines += tr("مستوى الراوي: $narrationPercent٪", "Narration level: $narrationPercent%") +
         (if (hasSegments && !hasFull) {
-            " (مستوى كل مقطع من ضبطه الخاص)"
+            tr(" (مستوى كل مقطع من ضبطه الخاص)", " (each clip keeps its own level)")
         } else {
             ""
         })
-    lines += "الموسيقى: " + (if (hasMusic) {
-        "$musicPercent٪ — وتحت التعليق: $musicUnder٪" +
-            (if (project.ducking) " (خفض تلقائي مفعّل)" else " (بلا خفض)")
+    lines += tr("الموسيقى: ", "Music: ") + (if (hasMusic) {
+        tr("$musicPercent٪ — وتحت التعليق: $musicUnder٪", "$musicPercent% - ducked under narration: $musicUnder%") +
+            (if (project.ducking) tr(" (خفض تلقائي مفعّل)", " (auto ducking on)") else tr(" (بلا خفض)", " (no ducking)"))
     } else {
-        "غير مرفقة"
+        tr("غير مرفقة", "Not attached")
     })
     if (hasMusic) {
-        lines += "مستوى مقدمة الموسيقى ${project.musicIntroLevelPercent}٪ • " +
-            "خاتمتها ${project.musicOutroLevelPercent}٪ • " +
-            "قص من ${project.musicTrimStartSec} ثانية"
+        lines += tr("مستوى مقدمة الموسيقى ${project.musicIntroLevelPercent}٪ • ", "Music intro level ${project.musicIntroLevelPercent}% • ") +
+            tr("خاتمتها ${project.musicOutroLevelPercent}٪ • ", "outro ${project.musicOutroLevelPercent}% • ") +
+            tr("قص من ${project.musicTrimStartSec} ثانية", "trimmed from ${project.musicTrimStartSec} seconds")
     }
-    lines += "إزاحة الراوي: ${project.narrationOffsetSec} ثانية • " +
-        "إزاحة الموسيقى: ${project.musicOffsetSec} ثانية"
-    lines += "تلاشي الراوي دخول ${project.narrationFadeInSec} ثانية / " +
-        "خروج ${project.narrationFadeOutSec} ثانية • " +
-        "الموسيقى دخول ${project.musicFadeInSec} / خروج ${project.musicFadeOutSec}"
+    lines += tr("إزاحة الراوي: ${project.narrationOffsetSec} ثانية • ", "Narration offset: ${project.narrationOffsetSec} seconds • ") +
+        tr("إزاحة الموسيقى: ${project.musicOffsetSec} ثانية", "music offset: ${project.musicOffsetSec} seconds")
+    lines += tr("تلاشي الراوي دخول ${project.narrationFadeInSec} ثانية / ", "Narration fade in ${project.narrationFadeInSec} seconds / ") +
+        tr("خروج ${project.narrationFadeOutSec} ثانية • ", "out ${project.narrationFadeOutSec} seconds • ") +
+        tr("الموسيقى دخول ${project.musicFadeInSec} / خروج ${project.musicFadeOutSec}", "music in ${project.musicFadeInSec} / out ${project.musicFadeOutSec}")
     if (videoAudioScenes > 0) {
-        lines += "مشاهد يظهر صوت فيديوها الأصلي في المزيج: $videoAudioScenes " +
-            "(ما لم تكتُمها من بطاقة المشهد)"
+        lines += tr("مشاهد يظهر صوت فيديوها الأصلي في المزيج: $videoAudioScenes ", "Scenes whose original video audio plays in the mix: $videoAudioScenes ") +
+            tr("(ما لم تكتُمها من بطاقة المشهد)", "(unless you muted it from the scene card)")
     }
 
     val warnings = mutableListOf<String>()
     warnings += exportAudioWarnings(project)
     if (project.narrationOffsetSec > totalSec && totalSec > 0) {
-        warnings += "إزاحة الراوي (${project.narrationOffsetSec}ث) تتجاوز مدة الفيديو (${totalSec}ث) — سيبدأ بعد النهاية."
+        warnings += tr("إزاحة الراوي (${project.narrationOffsetSec}ث) تتجاوز مدة الفيديو (${totalSec}ث) — سيبدأ بعد النهاية.", "The narration offset (${project.narrationOffsetSec}s) exceeds the video length (${totalSec}s) - it would start after the end.")
     }
     if (project.musicOffsetSec > totalSec && totalSec > 0) {
-        warnings += "إزاحة الموسيقى (${project.musicOffsetSec}ث) تتجاوز مدة الفيديو (${totalSec}ث)."
+        warnings += tr("إزاحة الموسيقى (${project.musicOffsetSec}ث) تتجاوز مدة الفيديو (${totalSec}ث).", "The music offset (${project.musicOffsetSec}s) exceeds the video length (${totalSec}s).")
     }
     if (narrationEst > 0 &&
         project.narrationFadeOutSec > narrationEst.toFloat()
     ) {
-        warnings += "تلاشي خروج الراوي أطول من التعليق التقديري كله."
+        warnings += tr("تلاشي خروج الراوي أطول من التعليق التقديري كله.", "The narration fade-out is longer than the whole estimated narration.")
     }
     if (project.musicTrimEndSec in 1..project.musicTrimStartSec) {
-        warnings += "نهاية قص الموسيقى قبل بدايتها — راجع قص الموسيقى."
+        warnings += tr("نهاية قص الموسيقى قبل بدايتها — راجع قص الموسيقى.", "The music trim end is before its start - review the music trim.")
     }
     if (narrationPercent > 150 || musicPercent > 150) {
-        warnings += "مستوى فوق 150٪ سيُسوَّى تلقائيًا نحو ذروة -1dBFS عند الإنتاج."
+        warnings += tr("مستوى فوق 150٪ سيُسوَّى تلقائيًا نحو ذروة -1dBFS عند الإنتاج.", "A level above 150% is normalised automatically towards a -1dBFS peak on production.")
     }
     if (hasMusic && totalSec > 0 &&
         project.musicTrimStartSec >= totalSec
     ) {
-        warnings += "قص بداية الموسيقى يتجاوز مدة الفيديو — لن يُسمع منها شيء."
+        warnings += tr("قص بداية الموسيقى يتجاوز مدة الفيديو — لن يُسمع منها شيء.", "The music trim start exceeds the video length - nothing of it will be heard.")
     }
 
     return DeepAudioMixPlan(
@@ -502,17 +520,17 @@ fun deepenAudioTtsPlan(project: VideoProject): DeepAudioTtsPlan {
     }
     val warnings = mutableListOf<String>()
     if (project.narration.isBlank()) {
-        warnings += "لا نص تعليق — لا شيء ليُولَّد. اكتب التعليق أولًا."
+        warnings += tr("لا نص تعليق — لا شيء ليُولَّد. اكتب التعليق أولًا.", "No narration text - nothing to generate. Write the narration first.")
     }
     if (chunkTexts.size > 12) {
-        warnings += "النص طويل وسيُولَّد على ${chunkTexts.size} دفعة — " +
-            "توقع زمنًا أطول وتحقق من كل دفعة بعد التوليد."
+        warnings += tr("النص طويل وسيُولَّد على ${chunkTexts.size} دفعة — ", "The text is long and will be generated in ${chunkTexts.size} batches - ") +
+            tr("توقع زمنًا أطول وتحقق من كل دفعة بعد التوليد.", "expect a longer wait and check every batch after generating.")
     }
     if (project.voiceRate !in 0.5f..2f) {
-        warnings += "سرعة الصوت (${project.voiceRate}) خارج النطاق الآمن 0.5–2.0."
+        warnings += tr("سرعة الصوت (${project.voiceRate}) خارج النطاق الآمن 0.5–2.0.", "The voice rate (${project.voiceRate}) is outside the safe 0.5-2.0 range.")
     }
     if (project.voicePitch !in 0.5f..2f) {
-        warnings += "طبقة الصوت (${project.voicePitch}) خارج النطاق الآمن 0.5–2.0."
+        warnings += tr("طبقة الصوت (${project.voicePitch}) خارج النطاق الآمن 0.5–2.0.", "The voice pitch (${project.voicePitch}) is outside the safe 0.5-2.0 range.")
     }
     return DeepAudioTtsPlan(
         presetId = preset.id,
@@ -545,34 +563,34 @@ fun deepenAudioSessionSteps(project: VideoProject): List<DeepAudioStep> {
 
     return listOf(
         DeepAudioStep(
-            title = "جهّز نص كل مشهد",
+            title = tr("جهّز نص كل مشهد", "Prepare the text for every scene"),
             detail = if (session.scenesWithoutText.isEmpty() &&
                 project.scenes.isNotEmpty()
             ) {
-                "كل المشاهد لها نص للتلقين."
+                tr("كل المشاهد لها نص للتلقين.", "Every scene has teleprompter text.")
             } else {
-                "مشاهد بلا نص: ${deepenAudioNumbers(session.scenesWithoutText)} — " +
-                    "اكتب نص المشهد أو نص التعليق الكلي أولًا."
+                tr("مشاهد بلا نص: ${deepenAudioNumbers(session.scenesWithoutText)} — ", "Scenes without text: ${deepenAudioNumbers(session.scenesWithoutText)} - ") +
+                    tr("اكتب نص المشهد أو نص التعليق الكلي أولًا.", "write the scene text or the overall narration first.")
             },
             sceneIndex = session.scenesWithoutText.firstOrNull(),
             done = project.scenes.isNotEmpty() &&
                 session.scenesWithoutText.isEmpty()
         ),
         DeepAudioStep(
-            title = "راجع إيقاع النص مقابل المدد",
+            title = tr("راجع إيقاع النص مقابل المدد", "Check the text pace against the durations"),
             detail = buildString {
                 if (session.tooLongScenes.isNotEmpty()) {
-                    append("نص أطول من المشهد في: " +
+                    append(tr("نص أطول من المشهد في: ", "Text longer than the scene in: ") +
                         "${deepenAudioNumbers(session.tooLongScenes)}. ")
                 }
                 if (session.tooShortScenes.isNotEmpty()) {
-                    append("نص قصير على المشهد في: " +
+                    append(tr("نص قصير على المشهد في: ", "Text short for the scene in: ") +
                         "${deepenAudioNumbers(session.tooShortScenes)}.")
                 }
                 if (session.tooLongScenes.isEmpty() &&
                     session.tooShortScenes.isEmpty()
                 ) {
-                    append("الإيقاع متوازن مع مدد المشاهد.")
+                    append(tr("الإيقاع متوازن مع مدد المشاهد.", "The pace is balanced with the scene durations."))
                 }
             }.trim(),
             sceneIndex = (session.tooLongScenes +
@@ -582,45 +600,45 @@ fun deepenAudioSessionSteps(project: VideoProject): List<DeepAudioStep> {
                 project.scenes.isNotEmpty()
         ),
         DeepAudioStep(
-            title = "سجّل لقطة لكل مشهد",
-            detail = "مرتبط الآن: ${takes.attachedSceneCount} من ${project.scenes.size} مشهد.",
+            title = tr("سجّل لقطة لكل مشهد", "Record a take for every scene"),
+            detail = tr("مرتبط الآن: ${takes.attachedSceneCount} من ${project.scenes.size} مشهد.", "Attached now: ${takes.attachedSceneCount} of ${project.scenes.size} scenes."),
             sceneIndex = takes.missingScenes.firstOrNull(),
             done = project.scenes.isNotEmpty() &&
                 takes.missingScenes.isEmpty()
         ),
         DeepAudioStep(
-            title = "اختر لقطة واحدة نهائية لكل مشهد",
+            title = tr("اختر لقطة واحدة نهائية لكل مشهد", "Pick one final take per scene"),
             detail = if (takes.duplicateScenes.isEmpty()) {
-                "لا ازدواج في اللقطات."
+                tr("لا ازدواج في اللقطات.", "No duplicate takes.")
             } else {
-                "لقطات مكررة في: ${deepenAudioNumbers(takes.duplicateScenes)} — " +
-                    "توحيد اللقطات سيبقي الأحدث لكل مشهد."
+                tr("لقطات مكررة في: ${deepenAudioNumbers(takes.duplicateScenes)} — ", "Duplicate takes in: ${deepenAudioNumbers(takes.duplicateScenes)} - ") +
+                    tr("توحيد اللقطات سيبقي الأحدث لكل مشهد.", "unifying the takes keeps the newest one per scene.")
             },
             sceneIndex = takes.duplicateScenes.firstOrNull(),
             done = takes.duplicateScenes.isEmpty()
         ),
         DeepAudioStep(
-            title = "جهّز مصدر التعليق النهائي",
+            title = tr("جهّز مصدر التعليق النهائي", "Prepare the final narration source"),
             detail = if (mix.hasNarration) {
-                "يوجد صوت راوٍ جاهز للمزج."
+                tr("يوجد صوت راوٍ جاهز للمزج.", "There is narration audio ready to mix.")
             } else {
-                "ولّد التعليق الكامل بـTTS أو سجّل مقاطع المشاهد."
+                tr("ولّد التعليق الكامل بـTTS أو سجّل مقاطع المشاهد.", "generate the full narration with TTS or record the scene clips.")
             },
             done = mix.hasNarration
         ),
         DeepAudioStep(
-            title = "راجع تحذيرات المزج قبل التصدير",
+            title = tr("راجع تحذيرات المزج قبل التصدير", "Review the mix warnings before export"),
             detail = if (mix.warnings.isEmpty()) {
-                "لا تحذيرات مزج ظاهرة."
+                tr("لا تحذيرات مزج ظاهرة.", "No mix warnings shown.")
             } else {
-                "${mix.warnings.size} تحذير: ${mix.warnings.first()}"
+                tr("${mix.warnings.size} تحذير: ${mix.warnings.first()}", "${mix.warnings.size} warning(s): ${mix.warnings.first()}")
             },
             done = mix.warnings.isEmpty()
         ),
         DeepAudioStep(
-            title = "صدّر الفيديو واستمع للناتج",
-            detail = "مدة الفيديو التقديرية: ${formatDuration(totalSec)} — " +
-                "استمع للناتج كاملًا وتأكد من مستويات الراوي والموسيقى.",
+            title = tr("صدّر الفيديو واستمع للناتج", "Export the video and listen to the result"),
+            detail = tr("مدة الفيديو التقديرية: ${formatDuration(totalSec)} — ", "Estimated video length: ${formatDuration(totalSec)} - ") +
+                tr("استمع للناتج كاملًا وتأكد من مستويات الراوي والموسيقى.", "listen to the whole result and check the narration and music levels."),
             done = mix.hasNarration &&
                 project.scenes.isNotEmpty() &&
                 takes.missingScenes.isEmpty()
