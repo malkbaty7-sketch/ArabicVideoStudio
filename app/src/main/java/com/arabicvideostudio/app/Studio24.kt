@@ -102,9 +102,9 @@ fun applyRenderMode(project: VideoProject, mode: String): VideoProject =
     }
 
 fun renderModeLabel(mode: String): String = when (mode) {
-    "fast" -> "سريع"
-    "max" -> "أقصى جودة"
-    else -> "متوازن"
+    "fast" -> tr("سريع", "Fast")
+    "max" -> tr("أقصى جودة", "Max quality")
+    else -> tr("متوازن", "Balanced")
 }
 
 /** Heuristic render-time estimate (seconds). Honest estimate only: real
@@ -133,15 +133,18 @@ fun renderInputHash(project: VideoProject, mediaSizes: List<Long>): String {
 
 /** Human summary of what changed between two scene lists. */
 fun sceneChangeSummary(old: List<Scene>, new: List<Scene>): String {
-    if (old == new) return "لا تغيير في المشاهد منذ آخر إنتاج"
+    if (old == new) return tr("لا تغيير في المشاهد منذ آخر إنتاج",
+        "No scene changes since the last production")
     val parts = mutableListOf<String>()
-    if (new.size > old.size) parts += "أُضيف ${new.size - old.size} مشهد"
-    if (new.size < old.size) parts += "حُذف ${old.size - new.size} مشهد"
+    if (new.size > old.size) parts += tr("أُضيف ${new.size - old.size} مشهد",
+        "${new.size - old.size} scene(s) added")
+    if (new.size < old.size) parts += tr("حُذف ${old.size - new.size} مشهد",
+        "${old.size - new.size} scene(s) removed")
     val changed = new.count { scene ->
         old.firstOrNull { it.id == scene.id }?.let { it != scene } == true }
-    if (changed > 0) parts += "تغيّر $changed مشهد"
-    if (parts.isEmpty()) parts += "تغيّر ترتيب المشاهد"
-    return parts.joinToString("، ")
+    if (changed > 0) parts += tr("تغيّر $changed مشهد", "$changed scene(s) changed")
+    if (parts.isEmpty()) parts += tr("تغيّر ترتيب المشاهد", "The scene order changed")
+    return parts.joinToString(tr("، ", ", "))
 }
 
 /** Smoothed ETA: exponential blend so the displayed number stops jumping. */
@@ -532,45 +535,47 @@ fun VideoEngine24Card(
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.Speed,
-                contentDescription = "محرك إنتاج الفيديو",
+                contentDescription = tr("محرك إنتاج الفيديو", "Video production engine"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("محرك الإنتاج المحلي 2.4",
+            Text(tr("محرك الإنتاج المحلي 2.4", "Local engine 2.4"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium)
         }
-        Text("الإنتاج كله على هاتفك دون خادم. التوليد بالذكاء " +
-            "الاصطناعي خارجي فقط عبر حزمة البرومبتات بالأسفل.",
+        Text(tr("الإنتاج كله على هاتفك دون خادم. التوليد بالذكاء ", "Everything renders on your phone without a server. AI generation is ") +
+            tr("الاصطناعي خارجي فقط عبر حزمة البرومبتات بالأسفل.", "external only, through the prompt pack below."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ChoiceRow("وضع الإنتاج",
-            listOf("fast" to "سريع", "balanced" to "متوازن",
-                "max" to "أقصى جودة"),
+        ChoiceRow(tr("وضع الإنتاج", "Production mode"),
+            listOf("fast" to tr("سريع", "Fast"),
+                "balanced" to tr("متوازن", "Balanced"),
+                "max" to tr("أقصى جودة", "Max quality")),
             project.renderMode) { mode ->
                 onChange(applyRenderMode(project, mode))
-                onMessage("وضع الإنتاج: ${renderModeLabel(mode)}")
+                onMessage(tr("وضع الإنتاج: ${renderModeLabel(mode)}",
+                    "Production mode: ${renderModeLabel(mode)}"))
             }
-        SummaryRow("الوقت التقديري للإنتاج",
-            "نحو ${estimateRenderSeconds(durationSec, outW, outH, project.fps, project.renderMode)} ثانية (تقدير يختلف حسب الهاتف)")
+        SummaryRow(tr("الوقت التقديري للإنتاج", "Estimated production time"),
+            tr("نحو ${estimateRenderSeconds(durationSec, outW, outH, project.fps, project.renderMode)} ثانية (تقدير يختلف حسب الهاتف)", "About ${estimateRenderSeconds(durationSec, outW, outH, project.fps, project.renderMode)} seconds (the estimate varies by phone)"))
         val preferred = encoders.firstOrNull()
-        SummaryRow("مرمّز H.264 المفضل",
+        SummaryRow(tr("مرمّز H.264 المفضل", "Preferred H.264 encoder"),
             preferred?.let {
-                it.name + if (it.hardware) " (عتادي)" else " (برمجي)"
-            } ?: "لا مرمّز يدعم $outW×$outH")
+                it.name + if (it.hardware) tr(" (عتادي)", " (hardware)") else tr(" (برمجي)", " (software)")
+            } ?: tr("لا مرمّز يدعم $outW×$outH", "No encoder supports $outW×$outH"))
         if (encoders.size > 1) Text(
-            "مرمّزات بديلة عند الفشل: " +
+            tr("مرمّزات بديلة عند الفشل: ", "Fallback encoders: ") +
                 encoders.drop(1).joinToString("، ") {
-                    it.name + if (it.hardware) " (عتادي)" else " (برمجي)" } +
-                " — وعند فشل الترميز تُعاد المحاولة تلقائيًا بدقة 720p مرة واحدة.",
+                    it.name + if (it.hardware) tr(" (عتادي)", " (hardware)") else tr(" (برمجي)", " (software)") } +
+                tr(" — وعند فشل الترميز تُعاد المحاولة تلقائيًا بدقة 720p مرة واحدة.", " - if encoding fails it retries once at 720p automatically."),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (cachedPath != null) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.CheckCircle,
-                    contentDescription = "نسخة مخزنة مطابقة",
+                    contentDescription = tr("نسخة مخزنة مطابقة", "Matching cached copy"),
                     tint = MaterialTheme.colorScheme.primary)
-                Text("مدخلات الإنتاج لم تتغير منذ آخر إنتاج؛ " +
-                    "يمكن إعادة استخدام النسخة الجاهزة دون ترميز.",
+                Text(tr("مدخلات الإنتاج لم تتغير منذ آخر إنتاج؛ ", "The production inputs are unchanged since the last render; ") +
+                    tr("يمكن إعادة استخدام النسخة الجاهزة دون ترميز.", "the ready copy can be reused without re-encoding."),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -578,41 +583,41 @@ fun VideoEngine24Card(
                 modifier = Modifier.fillMaxWidth()
                     .heightIn(min = 52.dp)) {
                 Icon(Icons.Default.Refresh,
-                    contentDescription = "إعادة استخدام النسخة الجاهزة")
+                    contentDescription = tr("إعادة استخدام النسخة الجاهزة", "Reuse the ready copy"))
                 Spacer(Modifier.width(6.dp))
-                Text("إعادة استخدام النسخة الجاهزة")
+                Text(tr("إعادة استخدام النسخة الجاهزة", "Reuse the ready copy"))
             }
         }
         OutlinedButton(onClick = {
                 Thread { runCatching { warmMediaCaches(context, project) } }.start()
-                onMessage("جارٍ تجهيز ذاكرة الوسائط في الخلفية")
+                onMessage(tr("جارٍ تجهيز ذاكرة الوسائط في الخلفية", "Preparing the media cache in the background"))
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
             Icon(Icons.Default.Speed,
-                contentDescription = "تجهيز ذاكرة الوسائط")
+                contentDescription = tr("تجهيز ذاكرة الوسائط", "Media cache warm-up"))
             Spacer(Modifier.width(6.dp))
-            Text("تجهيز الوسائط مسبقًا لتسريع الفحص والإنتاج")
+            Text(tr("تجهيز الوسائط مسبقًا لتسريع الفحص والإنتاج", "Warm up the media ahead of time to speed up checks and production"))
         }
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
-                    copyToClipboard(context, "برومبتات",
+                    copyToClipboard(context, tr("برومبتات", "Prompts"),
                         buildPromptPack(project))
-                    onMessage("نُسخت حزمة البرومبتات كاملة")
+                    onMessage(tr("نُسخت حزمة البرومبتات كاملة", "The full prompt pack was copied"))
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.ContentCopy,
-                    contentDescription = "نسخ حزمة البرومبتات")
-                Spacer(Modifier.width(6.dp)); Text("نسخ الكل")
+                    contentDescription = tr("نسخ حزمة البرومبتات", "Copy the prompt pack"))
+                Spacer(Modifier.width(6.dp)); Text(tr("نسخ الكل", "Copy all"))
             }
             OutlinedButton(onClick = onSavePromptPack,
                 modifier = Modifier.heightIn(min = 52.dp)) {
-                Text("حفظ الحزمة ملفًا")
+                Text(tr("حفظ الحزمة ملفًا", "Save the pack as a file"))
             }
             SmartImportButton(project, onChange, onMessage,
-                label = "استيراد ذكي للمقاطع المولّدة")
+                label = tr("استيراد ذكي للمقاطع المولّدة", "Smart import of generated clips"))
             OutlinedButton(onClick = { promptsOpen = !promptsOpen },
                 modifier = Modifier.heightIn(min = 52.dp)) {
-                Text(if (promptsOpen) "إخفاء برومبتات المشاهد"
-                    else "برومبتات كل مشهد")
+                Text(if (promptsOpen) tr("إخفاء برومبتات المشاهد", "Hide the scene prompts")
+                    else tr("برومبتات كل مشهد", "Every scene's prompts"))
             }
         }
         if (promptsOpen) {
@@ -629,23 +634,23 @@ fun VideoEngine24Card(
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1)
                         OutlinedButton(onClick = {
-                                copyToClipboard(context, "برومبت صورة",
+                                copyToClipboard(context, tr("برومبت صورة", "Image prompt"),
                                     scene.imagePrompt.ifBlank {
                                         buildImagePrompt(project, scene) })
-                                onMessage("نُسخ برومبت صورة المشهد ${index + 1}")
+                                onMessage(tr("نُسخ برومبت صورة المشهد ${index + 1}", "Scene ${index + 1} image prompt copied"))
                             }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("صورة") }
+                            Text(tr("صورة", "Image")) }
                         OutlinedButton(onClick = {
-                                copyToClipboard(context, "برومبت فيديو",
+                                copyToClipboard(context, tr("برومبت فيديو", "Video prompt"),
                                     scene.videoPrompt.ifBlank {
                                         buildVideoPrompt(project, scene) })
-                                onMessage("نُسخ برومبت فيديو المشهد ${index + 1}")
+                                onMessage(tr("نُسخ برومبت فيديو المشهد ${index + 1}", "Scene ${index + 1} video prompt copied"))
                             }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("فيديو") }
+                            Text(tr("فيديو", "Video")) }
                     }
                 }
                 if (project.scenes.isEmpty()) Text(
-                    "لا مشاهد بعد؛ أضف مشاهد لتظهر برومبتاتها.",
+                    tr("لا مشاهد بعد؛ أضف مشاهد لتظهر برومبتاتها.", "No scenes yet; add scenes to see their prompts."),
                     style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -699,17 +704,17 @@ fun AudioMax24Card(
         val uri = if (kind == "narration")
             project.narrationAudioUri else project.musicAudioUri
         if (uri.isBlank()) {
-            onMessage("أرفق الملف الصوتي أولًا"); return
+            onMessage(tr("أرفق الملف الصوتي أولًا", "Attach the audio file first")); return
         }
         analyzing = kind
         Thread {
             val result = runCatching {
-                timed("تحليل الصوت") { analyzeAudioUri(context, uri) }
+                timed(tr("تحليل الصوت", "Audio analysis")) { analyzeAudioUri(context, uri) }
             }.getOrNull()
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 analyzing = ""
                 if (result == null) {
-                    onMessage("تعذّر تحليل الملف الصوتي على هذا الهاتف")
+                    onMessage(tr("تعذّر تحليل الملف الصوتي على هذا الهاتف", "This phone could not analyse the audio file"))
                 } else if (kind == "narration") {
                     narrationAnalysis = result
                 } else {
@@ -729,22 +734,22 @@ fun AudioMax24Card(
         val normalizeKey = kind + "|" + analysis.peakDb + "|" +
             analysis.durationMs
         WaveformView(analysis.peaks)
-        Text("$title: ذروة " +
+        Text(tr("$title: ذروة ", "$title: peak ") +
             "${String.format(Locale.US, "%.1f", analysis.peakDb)} dBFS • " +
-            "جهارة RMS " +
+            tr("جهارة RMS ", "RMS loudness ") +
             "${String.format(Locale.US, "%.1f", analysis.rmsDb)} dBFS • " +
-            "تشويش ${analysis.clippingSamples} عينة • " +
-            "صمت بادئ ${analysis.leadingSilenceMs}ms • " +
-            "خاتم ${analysis.trailingSilenceMs}ms • " +
-            "مقاطع صمت ${analysis.silenceSegments.size}" +
-            if (analysis.sampled) " (تحليل بعينة مختصرة لملف كبير)"
+            tr("تشويش ${analysis.clippingSamples} عينة • ", "clipping on ${analysis.clippingSamples} samples • ") +
+            tr("صمت بادئ ${analysis.leadingSilenceMs}ms • ", "leading silence ${analysis.leadingSilenceMs}ms • ") +
+            tr("خاتم ${analysis.trailingSilenceMs}ms • ", "trailing ${analysis.trailingSilenceMs}ms • ") +
+            tr("مقاطع صمت ${analysis.silenceSegments.size}", "silence segments ${analysis.silenceSegments.size}") +
+            if (analysis.sampled) tr(" (تحليل بعينة مختصرة لملف كبير)", " (sampled analysis of a large file)")
             else "",
             style = MaterialTheme.typography.bodySmall)
         // 5.3 DeepAudio: measured level advice over this analysis.
         runCatching { deepenAudioLevelAdvice(analysis) }.getOrNull()
             ?.let { DeepAudioLevelCard(it) }
         if (analysis.silenceSegments.isNotEmpty()) Text(
-            "مواضع الصمت: " + analysis.silenceSegments.take(8)
+            tr("مواضع الصمت: ", "Silence positions: ") + analysis.silenceSegments.take(8)
                 .joinToString("، ") {
                     "${formatDuration((it.startMs / 1000).toInt())}–" +
                         formatDuration((it.endMs / 1000).toInt()) },
@@ -762,16 +767,19 @@ fun AudioMax24Card(
                     else project.copy(musicVolume =
                         (project.musicVolume * gain)
                             .coerceIn(0.05f, 1.5f)))
-                    onMessage("طُبّق ضبط مستوى $title " +
-                        "(كسب ×${String.format(Locale.US, "%.2f", gain)}، " +
-                        "ذروة مستهدفة ‎-1 dBFS دون تشويش)")
+                    onMessage(tr("طُبّق ضبط مستوى $title ",
+                        "Level normalisation applied to $title ") +
+                        tr("(كسب ×${String.format(Locale.US, "%.2f", gain)}، ",
+                            "(gain ×${String.format(Locale.US, "%.2f", gain)}, ") +
+                        tr("ذروة مستهدفة ‎-1 dBFS دون تشويش)",
+                            "peak target -1 dBFS without clipping)"))
                 }, enabled = normalizeKey !in normalizedKeys,
                 modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.GraphicEq,
-                    contentDescription = "ضبط مستوى الصوت تلقائيًا")
+                    contentDescription = tr("ضبط مستوى الصوت تلقائيًا", "Normalise the level automatically"))
                 Spacer(Modifier.width(6.dp))
                 Text(if (normalizeKey in normalizedKeys)
-                    "ضُبط المستوى" else "ضبط المستوى تلقائيًا")
+                    tr("ضُبط المستوى", "Level normalised") else tr("ضبط المستوى تلقائيًا", "Normalise the level"))
             }
             if (kind == "narration" &&
                 (analysis.leadingSilenceMs > 100 ||
@@ -785,10 +793,10 @@ fun AudioMax24Card(
                             narrationTrimStartSec =
                                 analysis.leadingSilenceMs / 1000f,
                             narrationTrimEndSec = endSec))
-                        onMessage("سيُقصّ صمت بداية ونهاية الراوي " +
-                            "عند التصدير")
+                        onMessage(tr("سيُقصّ صمت بداية ونهاية الراوي ", "The narration's leading and trailing silence will be trimmed ") +
+                            tr("عند التصدير", "on export"))
                     }, modifier = Modifier.heightIn(min = 52.dp)) {
-                    Text("قصّ صمت البداية والنهاية")
+                    Text(tr("قصّ صمت البداية والنهاية", "Trim the leading and trailing silence"))
                 }
             }
         }
@@ -798,19 +806,19 @@ fun AudioMax24Card(
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.GraphicEq,
-                contentDescription = "تحليل الصوت الحقيقي",
+                contentDescription = tr("تحليل الصوت الحقيقي", "Real audio analysis"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("تحليل الصوت الحقيقي 2.4",
+            Text(tr("تحليل الصوت الحقيقي 2.4", "Real audio analysis 2.4"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium)
         }
-        Text("فكّ ترميز فعلي على الهاتف: موجة صوتية وجهارة " +
-            "وتشويش ومقاطع صمت، دون أي اتصال.",
+        Text(tr("فكّ ترميز فعلي على الهاتف: موجة صوتية وجهارة ", "Real on-phone decoding: waveform, loudness, ") +
+            tr("وتشويش ومقاطع صمت، دون أي اتصال.", "clipping and silence segments, with no network."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (analyzing.isNotBlank()) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text("جارٍ تحليل الصوت في الخلفية…",
+            Text(tr("جارٍ تحليل الصوت في الخلفية…", "Analysing the audio in the background…"),
                 style = MaterialTheme.typography.bodySmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -819,28 +827,31 @@ fun AudioMax24Card(
                     project.narrationAudioUri.isNotBlank(),
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                 Icon(Icons.Default.RecordVoiceOver,
-                    contentDescription = "تحليل الراوي")
-                Spacer(Modifier.width(6.dp)); Text("تحليل الراوي")
+                    contentDescription = tr("تحليل الراوي", "Analyse the narration"))
+                Spacer(Modifier.width(6.dp)); Text(tr("تحليل الراوي", "Analyse the narration"))
             }
             OutlinedButton(onClick = { analyze("music") },
                 enabled = analyzing.isBlank() &&
                     project.musicAudioUri.isNotBlank(),
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                 Icon(Icons.Default.LibraryMusic,
-                    contentDescription = "تحليل الموسيقى")
-                Spacer(Modifier.width(6.dp)); Text("تحليل الموسيقى")
+                    contentDescription = tr("تحليل الموسيقى", "Analyse the music"))
+                Spacer(Modifier.width(6.dp)); Text(tr("تحليل الموسيقى", "Analyse the music"))
             }
         }
-        AnalysisBlock("الراوي", narrationAnalysis, "narration")
-        AnalysisBlock("الموسيقى", musicAnalysis, "music")
+        AnalysisBlock(tr("الراوي", "Narration"), narrationAnalysis, "narration")
+        AnalysisBlock(tr("الموسيقى", "Music"), musicAnalysis, "music")
         if (project.narrationTrimStartSec > 0f ||
             project.narrationTrimEndSec > 0f) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("قصّ صمت الراوي مفعّل: من " +
-                    "${String.format(Locale.US, "%.1f", project.narrationTrimStartSec)}ث" +
+                Text(tr("قصّ صمت الراوي مفعّل: من ",
+                        "Narration silence trim is on: from ") +
+                    tr("${String.format(Locale.US, "%.1f", project.narrationTrimStartSec)}ث",
+                        "${String.format(Locale.US, "%.1f", project.narrationTrimStartSec)}s") +
                     if (project.narrationTrimEndSec > 0f)
-                        " إلى ${String.format(Locale.US, "%.1f", project.narrationTrimEndSec)}ث"
+                        tr(" إلى ${String.format(Locale.US, "%.1f", project.narrationTrimEndSec)}ث",
+                            " to ${String.format(Locale.US, "%.1f", project.narrationTrimEndSec)}s")
                     else "",
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall)
@@ -849,28 +860,28 @@ fun AudioMax24Card(
                             narrationTrimStartSec = 0f,
                             narrationTrimEndSec = 0f))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("إلغاء القصّ") }
+                    Text(tr("إلغاء القصّ", "Cancel the trim")) }
             }
         }
-        Text("عمق خفض الموسيقى عند الراوي: " +
-            "${project.duckingLevelPercent}٪ (Sidechain حقيقي أثناء الكلام فقط)",
+        Text(tr("عمق خفض الموسيقى عند الراوي: ", "Music ducking depth under narration: ") +
+            tr("${project.duckingLevelPercent}٪ (Sidechain حقيقي أثناء الكلام فقط)", "${project.duckingLevelPercent}% (real sidechain, only while speaking)"),
             style = MaterialTheme.typography.bodySmall)
         GoldSlider(value = project.duckingLevelPercent / 100f,
             onValueChange = { onChange(project.copy(
                 duckingLevelPercent = (it * 100).toInt()
                     .coerceIn(0, 100))) },
             valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
-        ChoiceRow("منحنى التلاشي",
-            listOf("smooth" to "ناعم", "linear" to "خطي"),
+        ChoiceRow(tr("منحنى التلاشي", "Fade curve"),
+            listOf("smooth" to tr("ناعم", "Smooth"), "linear" to tr("خطي", "Linear")),
             project.fadeCurve) { onChange(project.copy(fadeCurve = it)) }
-        ChoiceRow("معدل بت الصوت AAC",
+        ChoiceRow(tr("معدل بت الصوت AAC", "AAC audio bitrate"),
             listOf("96" to "96 kbps", "128" to "128 kbps",
                 "192" to "192 kbps", "256" to "256 kbps"),
             project.audioBitrateKbps.toString()) {
                 onChange(project.copy(
                     audioBitrateKbps = it.toIntOrNull() ?: 128)) }
-        Text("معدل العينة والقنوات يتبعان ملف المصدر؛ " +
-            "قد يتجاهل المرمّز معدل البت المطلوب لتحسين الجودة.",
+        Text(tr("معدل العينة والقنوات يتبعان ملف المصدر؛ ", "The sample rate and channels follow the source file; ") +
+            tr("قد يتجاهل المرمّز معدل البت المطلوب لتحسين الجودة.", "the encoder may ignore the requested bitrate to improve quality."),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -907,7 +918,7 @@ private fun AudioPreview24Card(
         val uri = if (kind == "narration")
             project.narrationAudioUri else project.musicAudioUri
         if (uri.isBlank()) {
-            onMessage("أرفق الملف الصوتي أولًا"); return
+            onMessage(tr("أرفق الملف الصوتي أولًا", "Attach the audio file first")); return
         }
         val resumeAt = if (keepPosition) positionMs else 0
         val ok = runCatching {
@@ -924,15 +935,15 @@ private fun AudioPreview24Card(
             p.start()
         }.isSuccess
         if (ok) { source = kind; playing = true }
-        else onMessage("تعذّر تشغيل المعاينة الصوتية")
+        else onMessage(tr("تعذّر تشغيل المعاينة الصوتية", "The audio preview could not play"))
     }
     StudioCard {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.PlayArrow,
-                contentDescription = "معاينة صوت متقدمة",
+                contentDescription = tr("معاينة صوت متقدمة", "Advanced audio preview"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("معاينة متقدمة: تقديم وسرعة وتكرار ومقارنة A/B",
+            Text(tr("معاينة متقدمة: تقديم وسرعة وتكرار ومقارنة A/B", "Advanced preview: seek, speed, loop and A/B comparison"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium)
         }
@@ -947,8 +958,8 @@ private fun AudioPreview24Card(
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                 Icon(if (source == "narration" && playing)
                         Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = "تشغيل الراوي")
-                Spacer(Modifier.width(6.dp)); Text("أ: الراوي")
+                    contentDescription = tr("تشغيل الراوي", "Play the narration"))
+                Spacer(Modifier.width(6.dp)); Text(tr("أ: الراوي", "A: narration"))
             }
             OutlinedButton(onClick = {
                     if (source == "music" && playing) {
@@ -960,8 +971,8 @@ private fun AudioPreview24Card(
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                 Icon(if (source == "music" && playing)
                         Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = "تشغيل الموسيقى")
-                Spacer(Modifier.width(6.dp)); Text("ب: الموسيقى")
+                    contentDescription = tr("تشغيل الموسيقى", "Play the music"))
+                Spacer(Modifier.width(6.dp)); Text(tr("ب: الموسيقى", "B: music"))
             }
         }
         if (source.isNotBlank()) {
@@ -994,14 +1005,14 @@ private fun AudioPreview24Card(
                         loop = !loop
                         runCatching { player?.isLooping = loop }
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (loop) "✓ التكرار مفعّل" else "التكرار")
+                    Text(if (loop) tr("✓ التكرار مفعّل", "✓ Loop on") else tr("التكرار", "Loop"))
                 }
                 OutlinedButton(onClick = {
                         // A/B at the same position.
                         load(if (source == "narration")
                             "music" else "narration", keepPosition = true)
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("تبديل A/B بنفس الموضع")
+                    Text(tr("تبديل A/B بنفس الموضع", "Switch A/B at the same position"))
                 }
             }
         }
@@ -1070,7 +1081,7 @@ private fun VoiceRecorder24Card(
             rec
         }.getOrNull()
         if (created == null) {
-            onMessage("تعذّر بدء التسجيل؛ تحقق من إذن الميكروفون")
+            onMessage(tr("تعذّر بدء التسجيل؛ تحقق من إذن الميكروفون", "Recording could not start; check the microphone permission"))
             return
         }
         recorder = created
@@ -1078,12 +1089,12 @@ private fun VoiceRecorder24Card(
         recording = true
         paused = false
         elapsedSec = 0
-        onMessage("بدأ تسجيل التعليق الصوتي")
+        onMessage(tr("بدأ تسجيل التعليق الصوتي", "Narration recording started"))
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecording()
-        else onMessage("لم يُمنح إذن الميكروفون؛ التسجيل يحتاجه")
+        else onMessage(tr("لم يُمنح إذن الميكروفون؛ التسجيل يحتاجه", "The microphone permission was not granted; recording needs it"))
     }
     fun stopRecording() {
         val file = recordingFile
@@ -1095,24 +1106,24 @@ private fun VoiceRecorder24Card(
         if (ok && file != null && file.exists() && file.length() > 0) {
             onChange(project.copy(
                 narrationAudioUri = Uri.fromFile(file).toString()))
-            onMessage("حُفظ التسجيل وأُرفق تعليقًا صوتيًا للمشروع")
+            onMessage(tr("حُفظ التسجيل وأُرفق تعليقًا صوتيًا للمشروع", "The recording was saved and attached as the project narration"))
         } else {
             file?.delete()
-            onMessage("التسجيل قصير جدًا أو تعذّر حفظه؛ جرّب مجددًا")
+            onMessage(tr("التسجيل قصير جدًا أو تعذّر حفظه؛ جرّب مجددًا", "The recording is too short or could not be saved; try again"))
         }
     }
     StudioCard {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.Mic,
-                contentDescription = "تسجيل التعليق الصوتي",
+                contentDescription = tr("تسجيل التعليق الصوتي", "Record the narration"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("تسجيل التعليق داخل التطبيق",
+            Text(tr("تسجيل التعليق داخل التطبيق", "Record the narration inside the app"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium)
         }
-        Text("سجّل بصوتك مع ملقّن يمرّر نص التعليق، " +
-            "ويُحفظ التسجيل على هاتفك ويُرفق مباشرة.",
+        Text(tr("سجّل بصوتك مع ملقّن يمرّر نص التعليق، ", "Record your voice with a teleprompter scrolling the script, ") +
+            tr("ويُحفظ التسجيل على هاتفك ويُرفق مباشرة.", "and the take is saved to your phone and attached directly."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (project.narration.isNotBlank()) {
@@ -1124,14 +1135,14 @@ private fun VoiceRecorder24Card(
             }
         }
         if (recording) {
-            Text("● جارٍ التسجيل ${formatDuration(elapsedSec)}" +
-                if (paused) " (موقوف مؤقتًا)" else "",
+            Text(tr("● جارٍ التسجيل ${formatDuration(elapsedSec)}", "● Recording ${formatDuration(elapsedSec)}") +
+                if (paused) tr(" (موقوف مؤقتًا)", " (paused)") else "",
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.error)
             LinearProgressIndicator(progress = { level },
                 modifier = Modifier.fillMaxWidth().height(10.dp),
                 color = MaterialTheme.colorScheme.primary)
-            Text("مستوى الميكروفون",
+            Text(tr("مستوى الميكروفون", "Microphone level"),
                 style = MaterialTheme.typography.labelSmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1147,8 +1158,8 @@ private fun VoiceRecorder24Card(
                         .heightIn(min = 52.dp),
                     shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Default.Mic,
-                        contentDescription = "بدء التسجيل")
-                    Spacer(Modifier.width(6.dp)); Text("بدء التسجيل")
+                        contentDescription = tr("بدء التسجيل", "Start recording"))
+                    Spacer(Modifier.width(6.dp)); Text(tr("بدء التسجيل", "Start recording"))
                 }
             } else {
                 OutlinedButton(onClick = {
@@ -1163,17 +1174,17 @@ private fun VoiceRecorder24Card(
                         .heightIn(min = 52.dp)) {
                     Icon(if (paused) Icons.Default.PlayArrow
                         else Icons.Default.Pause,
-                        contentDescription = "إيقاف مؤقت أو استئناف")
+                        contentDescription = tr("إيقاف مؤقت أو استئناف", "Pause or resume"))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (paused) "استئناف" else "إيقاف مؤقت")
+                    Text(if (paused) tr("استئناف", "Resume") else tr("إيقاف مؤقت", "Pause"))
                 }
                 Button(onClick = { stopRecording() },
                     modifier = Modifier.weight(1f)
                         .heightIn(min = 52.dp),
                     shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Default.Stop,
-                        contentDescription = "إنهاء التسجيل وحفظه")
-                    Spacer(Modifier.width(6.dp)); Text("إنهاء وحفظ")
+                        contentDescription = tr("إنهاء التسجيل وحفظه", "Finish and save the recording"))
+                    Spacer(Modifier.width(6.dp)); Text(tr("إنهاء وحفظ", "Finish and save"))
                 }
             }
         }
@@ -1182,10 +1193,10 @@ private fun VoiceRecorder24Card(
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.CheckCircle,
-                    contentDescription = "تسجيل مرفق",
+                    contentDescription = tr("تسجيل مرفق", "Recorded take attached"),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp))
-                Text("التعليق الحالي تسجيل من داخل التطبيق",
+                Text(tr("التعليق الحالي تسجيل من داخل التطبيق", "The current narration was recorded inside the app"),
                     style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -1193,14 +1204,14 @@ private fun VoiceRecorder24Card(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Default.Warning,
-                contentDescription = "تنبيه التسجيل",
+                contentDescription = tr("تنبيه التسجيل", "Recording notice"),
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(18.dp))
-            Text("ابقَ داخل التطبيق أثناء التسجيل",
+            Text(tr("ابقَ داخل التطبيق أثناء التسجيل", "Stay inside the app while recording"),
                 style = MaterialTheme.typography.labelSmall)
         }
         Spacer(Modifier.height(2.dp))
-        Text("جودة التسجيل: AAC ‏128 kbps • ‏44.1 kHz • أحادي",
+        Text(tr("جودة التسجيل: AAC ‏128 kbps • ‏44.1 kHz • أحادي", "Recording quality: AAC 128 kbps • 44.1 kHz • mono"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
