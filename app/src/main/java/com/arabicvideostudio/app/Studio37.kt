@@ -78,9 +78,9 @@ data class GenAttempt(
 )
 
 fun genVerdictLabel(verdict: String): String = when (verdict) {
-    "approved" -> "معتمدة"
-    "rejected" -> "مرفوضة"
-    else -> "قيد الانتظار"
+    "approved" -> tr("معتمدة", "Approved")
+    "rejected" -> tr("مرفوضة", "Rejected")
+    else -> tr("قيد الانتظار", "Pending")
 }
 
 fun parseGenHistory(json: String): List<GenAttempt> = try {
@@ -290,7 +290,7 @@ fun generationStats(attempts: List<GenAttempt>): GenStats {
             .groupBy { it.currency.ifBlank { "USD" } }
             .mapValues { (_, list) -> list.sumOf { it.cost } },
         attemptsByPlatform = attempts
-            .groupBy { it.platform.ifBlank { "بلا منصة" } }
+            .groupBy { it.platform.ifBlank { tr("بلا منصة", "No platform") } }
             .mapValues { it.value.size },
         attemptsByScene = attempts.groupBy { it.sceneId }
             .mapValues { it.value.size })
@@ -300,23 +300,26 @@ fun formatCost(amount: Double, currency: String): String =
     String.format(Locale.US, "%.2f %s", amount, currency)
 
 fun formatWaitMs(ms: Long): String = when {
-    ms <= 0 -> "غير معروف"
-    ms < 60_000 -> "${ms / 1000}ث"
-    ms < 3_600_000 -> "${ms / 60_000}د"
+    ms <= 0 -> tr("غير معروف", "Unknown")
+    ms < 60_000 -> tr("${ms / 1000}ث", "${ms / 1000}s")
+    ms < 3_600_000 -> tr("${ms / 60_000}د", "${ms / 60_000}m")
     else -> String.format(Locale.US, "%.1fساعة", ms / 3_600_000.0)
 }
 
 fun genStatsLabel(project: VideoProject): String {
     val stats = generationStats(projectGenHistory(project))
     if (stats.attempts == 0)
-        return "سجل التوليد: لا محاولات مسجلة بعد"
-    val cost = if (stats.costByCurrency.isEmpty()) "بلا كلفة مدخلة"
+        return tr("سجل التوليد: لا محاولات مسجلة بعد", "Generation log: no attempts recorded yet")
+    val cost = if (stats.costByCurrency.isEmpty()) tr("بلا كلفة مدخلة", "no cost entered")
         else stats.costByCurrency.entries.joinToString(" + ") {
             formatCost(it.value, it.key) }
-    return "سجل التوليد: ${stats.attempts} محاولة، " +
-        "معتمدة ${stats.approved}، مرفوضة ${stats.rejected}، " +
-        "نجاح ${stats.successRatePercent}٪، " +
-        "متوسط انتظار ${formatWaitMs(stats.avgWaitMs)}، الكلفة $cost"
+    return tr("سجل التوليد: ${stats.attempts} محاولة، ", "Generation log: ${stats.attempts} attempts, ") +
+        tr("معتمدة ${stats.approved}، مرفوضة ${stats.rejected}، ",
+            "approved ${stats.approved}, rejected ${stats.rejected}, ") +
+        tr("نجاح ${stats.successRatePercent}٪، ",
+            "${stats.successRatePercent}% success, ") +
+        tr("متوسط انتظار ${formatWaitMs(stats.avgWaitMs)}، الكلفة $cost",
+            "average wait ${formatWaitMs(stats.avgWaitMs)}, cost $cost")
 }
 
 /** Full exportable generation report (copy/save). */
@@ -324,34 +327,34 @@ fun generationReportText(project: VideoProject): String {
     val attempts = projectGenHistory(project)
     val stats = generationStats(attempts)
     val sb = StringBuilder()
-    sb.appendLine("تقرير توليد: ${project.title}")
+    sb.appendLine(tr("تقرير توليد: ${project.title}", "Generation report: ${project.title}"))
     sb.appendLine(genStatsLabel(project))
-    sb.appendLine("المشاهد المعتمدة: ${generationProgressLabel(project.scenes)}")
+    sb.appendLine(tr("المشاهد المعتمدة: ${generationProgressLabel(project.scenes)}", "Approved scenes: ${generationProgressLabel(project.scenes)}"))
     if (stats.attemptsByPlatform.isNotEmpty()) {
-        sb.appendLine("المحاولات حسب المنصة: " +
+        sb.appendLine(tr("المحاولات حسب المنصة: ", "Attempts per platform: ") +
             stats.attemptsByPlatform.entries.sortedByDescending { it.value }
-                .joinToString("، ") { "${it.key}: ${it.value}" })
+                .joinToString(tr("، ", ", ")) { "${it.key}: ${it.value}" })
     }
     val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
     project.scenes.forEachIndexed { index, scene ->
         val sceneAttempts = attempts.filter { it.sceneId == scene.id }
         sb.appendLine()
-        sb.appendLine("المشهد ${index + 1}: ${scene.title} — " +
-            "${genStateLabel(effectiveGenState(scene))} — " +
-            "${sceneAttempts.size} محاولة")
+        sb.appendLine(tr("المشهد ${index + 1}: ${scene.title} — ", "Scene ${index + 1}: ${scene.title} - ") +
+            "${genStateLabel(effectiveGenState(scene))} - " +
+            tr("${sceneAttempts.size} محاولة", "${sceneAttempts.size} attempt(s)"))
         sceneAttempts.forEachIndexed { i, a ->
-            sb.appendLine("  ${i + 1}) ${a.platform.ifBlank { "بلا منصة" }}" +
+            sb.appendLine("  ${i + 1}) ${a.platform.ifBlank { tr("بلا منصة", "No platform") }}" +
                 (if (a.model.isNotBlank()) " / ${a.model}" else "") +
-                (if (a.seed.isNotBlank()) " / بذرة ${a.seed}" else "") +
+                (if (a.seed.isNotBlank()) tr(" / بذرة ${a.seed}", " / seed ${a.seed}") else "") +
                 " — ${genVerdictLabel(a.verdict)}" +
                 (if (a.quality.isNotBlank())
-                    " — جودة ${clipQualityLabel(a.quality)}" else "") +
+                    tr(" — جودة ${clipQualityLabel(a.quality)}", " - quality ${clipQualityLabel(a.quality)}") else "") +
                 (if (a.sentAtMs > 0)
-                    " — أُرسل ${fmt.format(Date(a.sentAtMs))}" else "") +
+                    tr(" — أُرسل ${fmt.format(Date(a.sentAtMs))}", " - sent ${fmt.format(Date(a.sentAtMs))}") else "") +
                 (if (a.importedAtMs > 0)
-                    " — استُورد ${fmt.format(Date(a.importedAtMs))}" else "") +
+                    tr(" — استُورد ${fmt.format(Date(a.importedAtMs))}", " - imported ${fmt.format(Date(a.importedAtMs))}") else "") +
                 (if (a.sentAtMs > 0 && a.importedAtMs >= a.sentAtMs)
-                    " — انتظار ${formatWaitMs(a.importedAtMs - a.sentAtMs)}"
+                    tr(" — انتظار ${formatWaitMs(a.importedAtMs - a.sentAtMs)}", " - wait ${formatWaitMs(a.importedAtMs - a.sentAtMs)}")
                  else "") +
                 (if (a.cost > 0)
                     " — ${formatCost(a.cost, a.currency)}" else "") +
@@ -362,17 +365,17 @@ fun generationReportText(project: VideoProject): String {
         project.scenes.none { it.id == a.sceneId } }
     if (orphans.isNotEmpty()) {
         sb.appendLine()
-        sb.appendLine("محاولات لمشاهد محذوفة: ${orphans.size}")
+        sb.appendLine(tr("محاولات لمشاهد محذوفة: ${orphans.size}", "Attempts for deleted scenes: ${orphans.size}"))
         orphans.forEach { a ->
             sb.appendLine("  - ${a.sceneTitle.ifBlank { "مشهد محذوف" }} — " +
-                "${a.platform.ifBlank { "بلا منصة" }} — " +
+                "${a.platform.ifBlank { tr("بلا منصة", "No platform") }} — " +
                 genVerdictLabel(a.verdict) +
                 if (a.cost > 0) " — ${formatCost(a.cost, a.currency)}"
                 else "")
         }
     }
     sb.appendLine()
-    sb.appendLine("ملاحظة: الكلف تقديرية يدخلها المستخدم؛ التطبيق محلي " +
+    sb.appendLine(tr("ملاحظة: الكلف تقديرية يدخلها المستخدم؛ التطبيق محلي ", "Note: the cost is an estimate the user enters; the app is local ") +
         "ولا يدفع ولا يتصل بأي منصة.")
     return sb.toString()
 }
@@ -416,21 +419,21 @@ fun GenerationDashboard(
                         .toByteArray(Charsets.UTF_8))
                 } != null
             }.getOrDefault(false)
-            onMessage(if (ok) "حُفظ تقرير التوليد"
-                else "تعذّر حفظ تقرير التوليد")
+            onMessage(if (ok) tr("حُفظ تقرير التوليد", "The generation report was saved")
+                else tr("تعذّر حفظ تقرير التوليد", "The generation report could not be saved"))
         }
     }
     StudioCard {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.History,
-                contentDescription = "سجل التوليد والكلفة والوقت",
+                contentDescription = tr("سجل التوليد والكلفة والوقت", "Generation log, cost and time"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("سجل التوليد والكلفة والوقت",
+            Text(tr("سجل التوليد والكلفة والوقت", "Generation log, cost and time"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f))
-            MetaChip("${stats.attempts} محاولة", Icons.Default.History)
+            MetaChip(tr("${stats.attempts} محاولة", "${stats.attempts} attempts"), Icons.Default.History)
         }
         Text(genStatsLabel(project),
             style = MaterialTheme.typography.bodySmall,
@@ -438,9 +441,9 @@ fun GenerationDashboard(
         if (stats.attempts > 0) {
             Row(Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MetaChip("نجاح ${stats.successRatePercent}٪",
+                MetaChip(tr("نجاح ${stats.successRatePercent}٪", "success ${stats.successRatePercent}%"),
                     Icons.Default.CheckCircle)
-                MetaChip("متوسط انتظار ${formatWaitMs(stats.avgWaitMs)}",
+                MetaChip(tr("متوسط انتظار ${formatWaitMs(stats.avgWaitMs)}", "average wait ${formatWaitMs(stats.avgWaitMs)}"),
                     Icons.Default.Schedule)
                 stats.costByCurrency.forEach { (currency, total) ->
                     MetaChip(formatCost(total, currency),
@@ -470,21 +473,21 @@ fun GenerationDashboard(
                     TextButton(onClick = { onOpenScene(index) },
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.PlayArrow,
-                            contentDescription = "فتح المشهد",
+                            contentDescription = tr("فتح المشهد", "Open the scene"),
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("فتح")
+                        Text(tr("فتح", "Open"))
                     }
                 }
             }
         } else {
-            Text("تُسجَّل المحاولة تلقائيًا عند تعليم المشهد «بانتظار " +
+            Text(tr("تُسجَّل المحاولة تلقائيًا عند تعليم المشهد «بانتظار ", "The attempt is logged automatically when the scene is marked 'awaiting ") +
                 "توليد» وعند استيراد مقطعه وفحصه واعتماده أو رفضه، " +
                 "ويمكن إضافة محاولة يدويًا من بطاقة المشهد.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("كلفة تقديرية لكل محاولة (يدخلها المستخدم؛ التطبيق لا يدفع)",
+        Text(tr("كلفة تقديرية لكل محاولة (يدخلها المستخدم؛ التطبيق لا يدفع)", "Estimated cost per attempt (entered by the user; the app never pays)"),
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -502,22 +505,22 @@ fun GenerationDashboard(
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(costText, { costText = it },
-                label = { Text("كلفة المحاولة الافتراضية") },
+                label = { Text(tr("كلفة المحاولة الافتراضية", "Default attempt cost")) },
                 modifier = Modifier.weight(1f), singleLine = true)
             OutlinedButton(onClick = {
                     val value = costText.trim().replace(',', '.')
                         .toDoubleOrNull()
                     if (value == null || value < 0) onMessage(
-                        "أدخل رقم كلفة صحيحًا (مثال 0.50) أو صفرًا للإلغاء")
+                        tr("أدخل رقم كلفة صحيحًا (مثال 0.50) أو صفرًا للإلغاء", "Enter a valid cost number (e.g. 0.50) or zero to clear"))
                     else {
                         onChange(project.copy(genCostPerAttempt = value))
-                        onMessage("حُفظت كلفة المحاولة الافتراضية: " +
+                        onMessage(tr("حُفظت كلفة المحاولة الافتراضية: ", "Default attempt cost saved: ") +
                             formatCost(value, project.genCostCurrency))
                     }
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
-                Text("حفظ") }
+                Text(tr("حفظ", "Save")) }
         }
-        Text("كلفة خاصة بمنصة (تتغلب على الافتراضية)",
+        Text(tr("كلفة خاصة بمنصة (تتغلب على الافتراضية)", "Platform-specific cost (overrides the default)"),
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.bodySmall)
         platformCosts.entries.sortedBy { it.key }.forEach { (name, cost) ->
@@ -531,83 +534,83 @@ fun GenerationDashboard(
                 TextButton(onClick = {
                         onChange(project.copy(genPlatformCostsJson =
                             platformCostsToJson(platformCosts - name)))
-                        onMessage("حُذفت كلفة منصة $name")
+                        onMessage(tr("حُذفت كلفة منصة $name", "Platform cost deleted for $name"))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("حذف") }
+                    Text(tr("حذف", "Delete")) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(platformName, { platformName = it },
-                label = { Text("اسم المنصة") },
+                label = { Text(tr("اسم المنصة", "Platform name")) },
                 modifier = Modifier.weight(1f), singleLine = true)
             OutlinedTextField(platformCostText, { platformCostText = it },
-                label = { Text("الكلفة") },
+                label = { Text(tr("الكلفة", "Cost")) },
                 modifier = Modifier.width(110.dp), singleLine = true)
             OutlinedButton(onClick = {
                     val name = platformName.trim()
                     val value = platformCostText.trim().replace(',', '.')
                         .toDoubleOrNull()
                     if (name.isBlank() || value == null || value < 0)
-                        onMessage("أدخل اسم منصة ورقم كلفة صحيحًا")
+                        onMessage(tr("أدخل اسم منصة ورقم كلفة صحيحًا", "Enter a platform name and a valid cost number"))
                     else {
                         onChange(project.copy(genPlatformCostsJson =
                             platformCostsToJson(
                                 platformCosts + (name to value))))
                         platformName = ""
                         platformCostText = ""
-                        onMessage("حُفظت كلفة منصة $name")
+                        onMessage(tr("حُفظت كلفة منصة $name", "Platform cost saved for $name"))
                     }
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
-                Text("إضافة") }
+                Text(tr("إضافة", "Add")) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                     copyGenHistoryText(context, "تقرير توليد",
                         generationReportText(project))
-                    onMessage("نُسخ تقرير التوليد كاملًا")
+                    onMessage(tr("نُسخ تقرير التوليد كاملًا", "The full generation report was copied"))
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.ContentCopy,
-                    contentDescription = "نسخ تقرير التوليد")
+                    contentDescription = tr("نسخ تقرير التوليد", "Copy the generation report"))
                 Spacer(Modifier.width(6.dp))
-                Text("نسخ التقرير")
+                Text(tr("نسخ التقرير", "Copy the report"))
             }
             OutlinedButton(onClick = {
                     reportSaver.safeLaunch(
                         "generation-report-${project.title}.txt")
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.Save,
-                    contentDescription = "حفظ تقرير التوليد ملفًا")
+                    contentDescription = tr("حفظ تقرير التوليد ملفًا", "Save the generation report as a file"))
                 Spacer(Modifier.width(6.dp))
-                Text("حفظ التقرير ملفًا")
+                Text(tr("حفظ التقرير ملفًا", "Save the report as a file"))
             }
             if (attempts.isNotEmpty()) OutlinedButton(onClick = {
                     confirmClearHistory = true
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.Warning,
-                    contentDescription = "مسح سجل التوليد")
+                    contentDescription = tr("مسح سجل التوليد", "Clear the generation log"))
                 Spacer(Modifier.width(6.dp))
-                Text("مسح السجل")
+                Text(tr("مسح السجل", "Clear the log"))
             }
         }
     }
     if (confirmClearHistory) AlertDialog(
         onDismissRequest = { confirmClearHistory = false },
-        title = { Text("مسح سجل التوليد؟") },
-        text = { Text("سيُحذف سجل محاولات هذا المشروع وكلفته " +
+        title = { Text(tr("مسح سجل التوليد؟", "Clear the generation log?")) },
+        text = { Text(tr("سيُحذف سجل محاولات هذا المشروع وكلفته ", "This project's attempts and cost will be deleted ") +
             "المسجلة نهائيًا. المشاهد والمقاطع لا تتأثر.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmClearHistory = false
                 onChange(withGenHistory(project, emptyList()))
-                onMessage("مُسح سجل توليد المشروع")
+                onMessage(tr("مُسح سجل توليد المشروع", "The project's generation log was cleared"))
             }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("مسح نهائي") } },
+                Text(tr("مسح نهائي", "Clear for good")) } },
         dismissButton = {
             TextButton(onClick = { confirmClearHistory = false },
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("إلغاء") } })
+                Text(tr("إلغاء", "Cancel")) } })
     Spacer(Modifier.height(14.dp))
 }
 
@@ -627,35 +630,35 @@ fun GenerationHistoryScenePanel(
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.History,
-                contentDescription = "سجل محاولات توليد المشهد",
+                contentDescription = tr("سجل محاولات توليد المشهد", "Scene generation attempts log"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("سجل محاولات التوليد (${attempts.size})",
+            Text(tr("سجل محاولات التوليد (${attempts.size})", "Generation attempts log (${attempts.size})"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f))
             if (attempts.isNotEmpty()) MetaChip(
-                "كلفة المشهد: " + attempts.filter { it.cost > 0 }
+                tr("كلفة المشهد: ", "Scene cost: ") + attempts.filter { it.cost > 0 }
                     .groupBy { it.currency }
                     .entries.joinToString(" + ") {
                         formatCost(it.value.sumOf { a -> a.cost }, it.key) }
                     .ifBlank { "—" }, Icons.Default.Payments)
         }
         if (attempts.isEmpty()) Text(
-            "لا محاولات مسجلة لهذا المشهد بعد؛ تُسجَّل عند الإرسال " +
+            tr("لا محاولات مسجلة لهذا المشهد بعد؛ تُسجَّل عند الإرسال ", "No attempts recorded for this scene yet; they are logged when sending ") +
                 "والاستيراد والفحص والاعتماد، أو أضف محاولة يدويًا.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         attempts.takeLast(6).reversed().forEach { a ->
-            Text("${a.platform.ifBlank { "بلا منصة" }}" +
+            Text("${a.platform.ifBlank { tr("بلا منصة", "No platform") }}" +
                 (if (a.model.isNotBlank()) " / ${a.model}" else "") +
-                (if (a.seed.isNotBlank()) " / بذرة ${a.seed}" else "") +
+                (if (a.seed.isNotBlank()) tr(" / بذرة ${a.seed}", " / seed ${a.seed}") else "") +
                 " — ${genVerdictLabel(a.verdict)}" +
                 (if (a.quality.isNotBlank())
-                    " — جودة ${clipQualityLabel(a.quality)}" else "") +
+                    tr(" — جودة ${clipQualityLabel(a.quality)}", " - quality ${clipQualityLabel(a.quality)}") else "") +
                 (if (a.sentAtMs > 0)
-                    " — أُرسل ${fmt.format(Date(a.sentAtMs))}" else "") +
+                    tr(" — أُرسل ${fmt.format(Date(a.sentAtMs))}", " - sent ${fmt.format(Date(a.sentAtMs))}") else "") +
                 (if (a.importedAtMs > 0)
-                    " — استُورد ${fmt.format(Date(a.importedAtMs))}" else "") +
+                    tr(" — استُورد ${fmt.format(Date(a.importedAtMs))}", " - imported ${fmt.format(Date(a.importedAtMs))}") else "") +
                 (if (a.cost > 0)
                     " — ${formatCost(a.cost, a.currency)}" else "") +
                 (if (a.reason.isNotBlank()) " — ${a.reason}" else ""),
@@ -666,36 +669,36 @@ fun GenerationHistoryScenePanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(onClick = {
                     onProjectChange(logGenSent(project, listOf(scene.id)))
-                    onMessage("سُجّلت محاولة إرسال جديدة للمشهد")
+                    onMessage(tr("سُجّلت محاولة إرسال جديدة للمشهد", "A new submission attempt was logged for the scene"))
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("تسجيل محاولة إرسال") }
+                Text(tr("تسجيل محاولة إرسال", "Log a submission attempt")) }
             OutlinedButton(onClick = {
                     if (scene.videoUri.isBlank() &&
                         scene.imageUri.isBlank())
-                        onMessage("لا وسائط مرفقة بالمشهد بعد؛ " +
+                        onMessage(tr("لا وسائط مرفقة بالمشهد بعد؛ ", "The scene has no media attached yet; ") +
                             "اربط مقطعًا أو صورة قبل الاعتماد")
                     else {
                         onProjectChange(logGenVerdict(
                             applyGenVerdict(project, scene.id, "approved"),
                             scene.id, "approved"))
-                        onMessage("اعتُمد المشهد وصار «معتمد» " +
+                        onMessage(tr("اعتُمد المشهد وصار «معتمد» ", "The scene was approved and is now 'approved' ") +
                             "في اللوحة وQC")
                     }
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("اعتماد آخر محاولة") }
+                Text(tr("اعتماد آخر محاولة", "Approve the last attempt")) }
             OutlinedButton(onClick = {
                     onProjectChange(logGenVerdict(
                         applyGenVerdict(project, scene.id, "rejected"),
                         scene.id, "rejected", regenReasonText(scene)))
-                    onMessage("رُفضت المحاولة وصار المشهد " +
+                    onMessage(tr("رُفضت المحاولة وصار المشهد ", "The attempt was rejected and the scene is now ") +
                         "«يحتاج إعادة»")
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("رفض آخر محاولة") }
+                Text(tr("رفض آخر محاولة", "Reject the last attempt")) }
         }
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(costText, { costText = it },
-                label = { Text("كلفة آخر محاولة (${project.genCostCurrency})") },
+                label = { Text(tr("كلفة آخر محاولة (${project.genCostCurrency})", "Last attempt cost (${project.genCostCurrency})")) },
                 modifier = Modifier.weight(1f), singleLine = true)
             OutlinedButton(onClick = {
                     val value = costText.trim().replace(',', '.')
@@ -704,9 +707,9 @@ fun GenerationHistoryScenePanel(
                     val index = all.indexOfLast { it.sceneId == scene.id }
                     when {
                         value == null || value < 0 -> onMessage(
-                            "أدخل رقم كلفة صحيحًا")
+                            tr("أدخل رقم كلفة صحيحًا", "Enter a valid cost number"))
                         index < 0 -> onMessage(
-                            "لا محاولة مسجلة بعد لتعديل كلفتها")
+                            tr("لا محاولة مسجلة بعد لتعديل كلفتها", "No attempt is recorded yet to edit its cost"))
                         else -> {
                             val updated = all.toMutableList()
                             updated[index] = updated[index].copy(
@@ -714,12 +717,12 @@ fun GenerationHistoryScenePanel(
                                 currency = project.genCostCurrency)
                             onProjectChange(withGenHistory(project, updated))
                             costText = ""
-                            onMessage("حُدّثت كلفة آخر محاولة: " +
+                            onMessage(tr("حُدّثت كلفة آخر محاولة: ", "Last attempt cost updated: ") +
                                 formatCost(value, project.genCostCurrency))
                         }
                     }
                 }, modifier = Modifier.heightIn(min = 52.dp)) {
-                Text("حفظ الكلفة") }
+                Text(tr("حفظ الكلفة", "Save the cost")) }
         }
     }
 }
