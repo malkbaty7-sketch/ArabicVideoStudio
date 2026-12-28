@@ -551,17 +551,17 @@ fun projectsIntegrityProblems(json: String?): List<String> {
     val projects = try {
         parseProjects(json)
     } catch (_: Exception) {
-        return listOf("ملف المشاريع تالف ولا يمكن قراءته")
+        return listOf(tr("ملف المشاريع تالف ولا يمكن قراءته", "The projects file is corrupt and cannot be read"))
     }
     val ids = projects.map { it.id }
-    if (ids.any { it.isBlank() }) problems += "مشروع بلا معرّف"
-    if (ids.distinct().size != ids.size) problems += "معرّفات مشاريع مكررة"
+    if (ids.any { it.isBlank() }) problems += tr("مشروع بلا معرّف", "A project without an id")
+    if (ids.distinct().size != ids.size) problems += tr("معرّفات مشاريع مكررة", "Duplicate project ids")
     projects.forEach { project ->
         val sceneIds = project.scenes.map { it.id }
         if (sceneIds.distinct().size != sceneIds.size)
-            problems += "مشاهد مكررة المعرّف في «${project.title}»"
+            problems += tr("مشاهد مكررة المعرّف في «${project.title}»", "Duplicate scene ids in '${project.title}'")
         if (project.scenes.any { it.duration !in 1..600 })
-            problems += "مدة مشهد غير صالحة في «${project.title}»"
+            problems += tr("مدة مشهد غير صالحة في «${project.title}»", "Invalid scene duration in '${project.title}'")
     }
     return problems
 }
@@ -854,25 +854,27 @@ fun probeVerdict(expectedDurationSec: Int, expectedWidth: Int, expectedHeight: I
                  actualDurationMs: Long?, actualWidth: Int?, actualHeight: Int?,
                  actualBitrate: Int?): List<String> {
     val lines = mutableListOf<String>()
-    if (actualDurationMs == null) lines += "✗ المدة: تعذّرت قراءتها من الملف"
+    if (actualDurationMs == null) lines += tr("✗ المدة: تعذّرت قراءتها من الملف", "✗ Duration: could not be read from the file")
     else {
         val actualSec = actualDurationMs / 1000.0
         val ok = kotlin.math.abs(actualSec - expectedDurationSec) <= 1.5
         lines += (if (ok) "✓" else "✗") +
-            " المدة: ${String.format(Locale.US, "%.1f", actualSec)}ث" +
-            " (المتوقع ${expectedDurationSec}ث)"
+            tr(" المدة: ${String.format(Locale.US, "%.1f", actualSec)}ث",
+                " Duration: ${String.format(Locale.US, "%.1f", actualSec)}s") +
+            tr(" (المتوقع ${expectedDurationSec}ث)",
+                " (expected ${expectedDurationSec}s)")
     }
     if (actualWidth == null || actualHeight == null)
-        lines += "✗ الأبعاد: تعذّرت قراءتها من الملف"
+        lines += tr("✗ الأبعاد: تعذّرت قراءتها من الملف", "✗ Dimensions: could not be read from the file")
     else {
         val ok = actualWidth == expectedWidth && actualHeight == expectedHeight
         lines += (if (ok) "✓" else "✗") +
-            " الأبعاد: $actualWidth×$actualHeight" +
-            " (المتوقع $expectedWidth×$expectedHeight)"
+            tr(" الأبعاد: $actualWidth×$actualHeight", " Dimensions: $actualWidth×$actualHeight") +
+            tr(" (المتوقع $expectedWidth×$expectedHeight)", " (expected $expectedWidth×$expectedHeight)")
     }
     if (actualBitrate == null || actualBitrate <= 0)
-        lines += "✗ معدل البت: غير موجود/غير مقروء"
-    else lines += "✓ معدل البت: ${actualBitrate / 1000} kbps"
+        lines += tr("✗ معدل البت: غير موجود/غير مقروء", "✗ Bitrate: missing/unreadable")
+    else lines += tr("✓ معدل البت: ${actualBitrate / 1000} kbps", "✓ Bitrate: ${actualBitrate / 1000} kbps")
     return lines
 }
 
@@ -1839,10 +1841,10 @@ fun audioCheckLines(narrationSec: Int?, musicSec: Int?, scenesSec: Int,
         List<String> {
     val lines = mutableListOf<String>()
     lines += "مدة المشاهد: ${formatDuration(scenesSec)}"
-    lines += "الراوي: " + if (narrationSec != null)
+    lines += tr("الراوي: ", "Narration: ") + if (narrationSec != null)
         "${formatDuration(narrationSec)} • المستوى " +
             "${(narrationVolume * 100).toInt()}٪" else tr("غير مرفق", "Not attached")
-    lines += "الموسيقى: " + if (musicSec != null)
+    lines += tr("الموسيقى: ", "Music: ") + if (musicSec != null)
         "${formatDuration(musicSec)} • المستوى " +
             "${(musicVolume * 100).toInt()}٪" else tr("غير مرفقة", "Not attached")
     val mismatch = audioMismatchSeconds(narrationSec, scenesSec)
@@ -2017,6 +2019,25 @@ fun qcCheckResults(project: VideoProject): List<Pair<String, Boolean>> {
             scenesWithFailedQuality(project).isEmpty()
     )
 }
+
+/** English rendering of a QC check label. The Arabic label stays the logic
+ *  key used by sectionForQcIssue/qcSceneIndex, so this only affects display. */
+fun qcLabelEn(labelAr: String): String = when {
+    labelAr.startsWith("يوجد مشهد واحد") -> "At least one scene"
+    labelAr.startsWith("كل المشاهد لها وسائط") -> "Every scene has media"
+    labelAr.startsWith("نص التعليق مكتوب") -> "Narration text written"
+    labelAr.startsWith("التعليق الصوتي مرفق") -> "Voice-over attached"
+    labelAr.startsWith("الموسيقى مرفقة") -> "Music attached"
+    labelAr.startsWith("الترجمة جاهزة") -> "Captions ready for burn-in"
+    labelAr.startsWith("الوسوم مكتوبة") -> "Publishing tags written"
+    labelAr.startsWith("كل المشاهد معتمدة") -> "Every scene approved"
+    labelAr.startsWith("لا مقاطع ضعيفة") -> "No low-quality clips"
+    else -> labelAr
+}
+
+/** QC label in the current UI language (display only). */
+fun qcLabel(labelAr: String): String =
+    if (UiLang.isEnglish) qcLabelEn(labelAr) else labelAr
 
 fun qcScorePercent(checks: List<Pair<String, Boolean>>): Int =
     if (checks.isEmpty()) 0
@@ -4772,11 +4793,13 @@ fun ProjectEditorContent(
                         else onNavigate(target)
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Warning,
-                            contentDescription = tr("إصلاح: $label", "Fix: $label"),
+                            contentDescription = tr("إصلاح: $label",
+                                "Fix: ${qcLabelEn(label)}"),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(tr("ينقص: $label — اضغط للإصلاح", "Missing: $label - tap to fix"),
+                        Text(tr("ينقص: $label — اضغط للإصلاح",
+                            "Missing: ${qcLabelEn(label)} - tap to fix"),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelSmall)
                     }
@@ -8143,17 +8166,17 @@ fun buildQcReport(context: Context, project: VideoProject): String {
     val totalSec = project.scenes.sumOf { it.duration }
     val (cues, errors) = parseSrt(project.subtitlesSrt)
     val sb = StringBuilder()
-    sb.appendLine("المشروع: ${project.title}")
-    sb.appendLine("المنصة: ${project.platform} — الإخراج: $w×$h، ${project.fps} إطار/ث، " +
-        if (project.bitrateMbps == 0) "معدل بت تلقائي" else "${project.bitrateMbps} Mbps")
+    sb.appendLine(tr("المشروع: ${project.title}", "Project: ${project.title}"))
+    sb.appendLine(tr("المنصة: ${project.platform} — الإخراج: $w×$h، ${project.fps} إطار/ث، ", "Platform: ${project.platform} - output: $w×$h, ${project.fps} fps, ") +
+        if (project.bitrateMbps == 0) tr("معدل بت تلقائي", "automatic bitrate") else "${project.bitrateMbps} Mbps")
     val qcChecks = qcCheckResults(project)
-    sb.appendLine("نتيجة الجودة السريعة: " +
-        "${qcScorePercent(qcChecks)}٪ " +
+    sb.appendLine(tr("نتيجة الجودة السريعة: ", "Quick quality score: ") +
+        tr("${qcScorePercent(qcChecks)}٪ ", "${qcScorePercent(qcChecks)}% ") +
         "(${qcChecks.count { it.second }}/" +
-        "${qcChecks.size} فحصًا ناجحًا)")
-    sb.appendLine("المشاهد: ${project.scenes.size} — المدة الإجمالية: " +
+        tr("${qcChecks.size} فحصًا ناجحًا)", "${qcChecks.size} checks passed)"))
+    sb.appendLine(tr("المشاهد: ${project.scenes.size} — المدة الإجمالية: ", "Scenes: ${project.scenes.size} - total duration: ") +
         formatDuration(totalSec))
-    sb.appendLine("التوليد: ${generationProgressLabel(project.scenes)} — " +
+    sb.appendLine(tr("التوليد: ${generationProgressLabel(project.scenes)} — ", "Generation: ${generationProgressLabel(project.scenes)} - ") +
         generationCounts(project.scenes).entries
             .filter { it.value > 0 }
             .joinToString(tr("، ", ", ")) { "${genStateLabel(it.key)} ${it.value}" })
@@ -8161,43 +8184,44 @@ fun buildQcReport(context: Context, project: VideoProject): String {
     sb.appendLine(qualityCountsLabel(project))
     sb.appendLine(genStatsLabel(project))
     scenesWithQualityVerdict(project, "warn").forEach { index ->
-        sb.appendLine("• جودة مقطع: المشهد ${index + 1} " +
-            "(${project.scenes[index].title}) تحذير — " +
+        sb.appendLine(tr("• جودة مقطع: المشهد ${index + 1} ", "• Clip quality: scene ${index + 1} ") +
+            tr("(${project.scenes[index].title}) تحذير — ", "(${project.scenes[index].title}) warning - ") +
             (sceneClipQuality(project.scenes[index])?.issues
-                ?.firstOrNull() ?: "راجع تفاصيل الفحص"))
+                ?.firstOrNull() ?: tr("راجع تفاصيل الفحص", "review the check details")))
     }
-    sb.appendLine("المراجع وقفل الأسلوب: " + referenceReadinessLabel(project) +
-        if (project.styleLock.isNotBlank()) " — الأسلوب مقفل" else " — لا قفل أسلوب")
+    sb.appendLine(tr("المراجع وقفل الأسلوب: ", "References and style lock: ") + referenceReadinessLabel(project) +
+        if (project.styleLock.isNotBlank()) tr(" — الأسلوب مقفل", " - style locked") else tr(" — لا قفل أسلوب", " - no style lock"))
     sb.appendLine(motionSummaryLabel38(project) +
-        "، انتقالات تلاشي: ${project.scenes.count { it.transition == "fade" }}")
+        tr("، انتقالات تلاشي: ${project.scenes.count { it.transition == "fade" }}",
+            ", fade transitions: ${project.scenes.count { it.transition == "fade" }}"))
     val narrationMs = mediaDurationMs(context, project.narrationAudioUri)
     val musicMs = mediaDurationMs(context, project.musicAudioUri)
-    sb.appendLine("الراوي: " + if (narrationMs != null) "${narrationMs / 1000}ث" else "غير مرفق/غير معروف")
-    sb.appendLine("الموسيقى: " + if (musicMs != null) "${musicMs / 1000}ث (تتكرر إن قصرت)" else "غير مرفقة/غير معروفة")
-    sb.appendLine("الترجمة: ${cues.size} سطر صالح، ${errors.size} خطأ، " +
-        "الحرق " + if (project.subtitleBurnIn) "مفعّل" else "غير مفعّل")
+    sb.appendLine(tr("الراوي: ", "Narration: ") + if (narrationMs != null) tr("${narrationMs / 1000}ث", "${narrationMs / 1000}s") else tr("غير مرفق/غير معروف", "not attached/unknown"))
+    sb.appendLine(tr("الموسيقى: ", "Music: ") + if (musicMs != null) tr("${musicMs / 1000}ث (تتكرر إن قصرت)", "${musicMs / 1000}s (loops if shorter)") else tr("غير مرفقة/غير معروفة", "not attached/unknown"))
+    sb.appendLine(tr("الترجمة: ${cues.size} سطر صالح، ${errors.size} خطأ، ", "Captions: ${cues.size} valid lines, ${errors.size} errors, ") +
+        tr("الحرق ", "burn-in ") + if (project.subtitleBurnIn) tr("مفعّل", "on") else tr("غير مفعّل", "off"))
     if (validation.blockers.isNotEmpty()) {
-        sb.appendLine("\nموانع تصدير:")
+        sb.appendLine(tr("\nموانع تصدير:", "\nExport blockers:"))
         validation.blockers.forEach { sb.appendLine("• $it") }
     }
     if (validation.warnings.isNotEmpty()) {
-        sb.appendLine("\nتحذيرات:")
+        sb.appendLine(tr("\nتحذيرات:", "\nWarnings:"))
         validation.warnings.forEach { sb.appendLine("• $it") }
     }
     val preflight = preflightExport(context, project)
-    sb.appendLine("فحص الجهاز: الحجم التقديري " +
-        "${formatBytes(preflight.estimatedBytes)}، الحر " +
-        "${formatBytes(preflight.availableBytes)}، المرمّز: " +
+    sb.appendLine(tr("فحص الجهاز: الحجم التقديري ", "Device check: estimated size ") +
+        tr("${formatBytes(preflight.estimatedBytes)}، الحر ", "${formatBytes(preflight.estimatedBytes)}, free ") +
+        tr("${formatBytes(preflight.availableBytes)}، المرمّز: ", "${formatBytes(preflight.availableBytes)}, encoder: ") +
         (preflight.encoderName ?: tr("غير مؤكد الدعم", "Support not confirmed")))
     preflight.notes.forEach { sb.appendLine("• $it") }
     val integrity = projectsIntegrityProblems(serializeProjects(listOf(project)))
-    sb.appendLine("سلامة بيانات المشروع: " +
-        if (integrity.isEmpty()) "سليمة ✓" else integrity.joinToString(tr("؛ ", "; ")))
+    sb.appendLine(tr("سلامة بيانات المشروع: ", "Project data integrity: ") +
+        if (integrity.isEmpty()) tr("سليمة ✓", "healthy ✓") else integrity.joinToString(tr("؛ ", "; ")))
     val missing = mediaBinEntries(project).count {
         !uriReadable(context, it.uriString) }
-    sb.appendLine("وسائط مفقودة/غير مقروءة: $missing")
+    sb.appendLine(tr("وسائط مفقودة/غير مقروءة: $missing", "Missing/unreadable media: $missing"))
     if (validation.blockers.isEmpty() && validation.warnings.isEmpty()) {
-        sb.appendLine("\nلا موانع ولا تحذيرات. جاهز للتصدير.")
+        sb.appendLine(tr("\nلا موانع ولا تحذيرات. جاهز للتصدير.", "\nNo blockers or warnings. Ready to export."))
     }
     return sb.toString()
 }
