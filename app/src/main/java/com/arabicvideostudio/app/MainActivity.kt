@@ -760,61 +760,61 @@ fun replaceInCues(cues: List<SubtitleCue>, find: String,
 /** All copyable prompts for a project (image + video per scene). */
 fun buildPromptPack(project: VideoProject): String {
     val sb = StringBuilder()
-    sb.appendLine("حزمة برومبتات: ${project.title}")
-    sb.appendLine("المنصة: ${project.platform} — الأسلوب: ${project.style}")
-    sb.appendLine("وُلّدت محليًا داخل التطبيق دون أي اتصال.")
+    sb.appendLine(tr("حزمة برومبتات: ${project.title}", "Prompt pack: ${project.title}"))
+    sb.appendLine(tr("المنصة: ${project.platform} — الأسلوب: ${project.style}", "Platform: ${project.platform} - style: ${project.style}"))
+    sb.appendLine(tr("وُلّدت محليًا داخل التطبيق دون أي اتصال.", "Generated locally inside the app with no network."))
     if (project.tags.isNotBlank())
-        sb.appendLine("الوسوم: ${project.tags}")
+        sb.appendLine(tr("الوسوم: ${project.tags}", "Tags: ${project.tags}"))
     val sheet = characterSheetText(project)
     if (sheet.isNotBlank()) {
         sb.appendLine()
-        sb.appendLine("== ورقة ثبات الشخصية (تُستخدم في كل مشهد) ==")
+        sb.appendLine(tr("== ورقة ثبات الشخصية (تُستخدم في كل مشهد) ==", "== Character consistency sheet (used in every scene) =="))
         sb.appendLine(sheet)
     }
     val lockText = styleLockText(project)
     if (lockText.isNotBlank()) {
         sb.appendLine()
-        sb.appendLine("== قفل الأسلوب (يُحقن في كل برومبت) ==")
+        sb.appendLine(tr("== قفل الأسلوب (يُحقن في كل برومبت) ==", "== Style lock (injected into every prompt) =="))
         sb.appendLine(lockText)
     }
     val refList = referenceListText(project)
     if (refList.isNotBlank()) {
         sb.appendLine()
-        sb.appendLine("== الصور المرجعية (ارفعها للمنصة مع كل مشهد معني) ==")
+        sb.appendLine(tr("== الصور المرجعية (ارفعها للمنصة مع كل مشهد معني) ==", "== Reference images (upload them with each relevant scene) =="))
         sb.appendLine(refList)
     }
     project.scenes.forEachIndexed { index, scene ->
         sb.appendLine()
-        sb.appendLine("== المشهد ${index + 1}: ${scene.title} (${scene.duration}ث) ==")
-        sb.appendLine("حالة التوليد: " +
+        sb.appendLine(tr("== المشهد ${index + 1}: ${scene.title} (${scene.duration}ث) ==", "== Scene ${index + 1}: ${scene.title} (${scene.duration}s) =="))
+        sb.appendLine(tr("حالة التوليد: ", "Generation state: ") +
             genStateLabel(effectiveGenState(scene)) +
             if (scene.genPlatform.isNotBlank())
-                " — المنصة: ${scene.genPlatform}" else "")
-        sb.appendLine("الأبعاد: " +
-            if (project.platform.contains("9:16")) "9:16 عمودي" else "16:9 أفقي" +
-            " — المدة: ${scene.duration} ثوانٍ — الحركة: ${scene.motion}")
-        sb.appendLine("برومبت الصورة:")
+                tr(" — المنصة: ${scene.genPlatform}", " - platform: ${scene.genPlatform}") else "")
+        sb.appendLine(tr("الأبعاد: ", "Dimensions: ") +
+            if (project.platform.contains("9:16")) tr("9:16 عمودي", "9:16 vertical") else tr("16:9 أفقي", "16:9 horizontal") +
+            tr(" — المدة: ${scene.duration} ثوانٍ — الحركة: ${scene.motion}", " - duration: ${scene.duration} seconds - motion: ${scene.motion}"))
+        sb.appendLine(tr("برومبت الصورة:", "Image prompt:"))
         sb.appendLine(withStyleLock(
             scene.imagePrompt.ifBlank { buildImagePrompt(project, scene) },
             project))
-        sb.appendLine("برومبت الفيديو:")
+        sb.appendLine(tr("برومبت الفيديو:", "Video prompt:"))
         sb.appendLine(withStyleLock(
             scene.videoPrompt.ifBlank { buildVideoPrompt(project, scene) },
             project))
-        sb.appendLine("إعدادات التوليد: " + generationSettingsText(project, scene))
+        sb.appendLine(tr("إعدادات التوليد: ", "Generation settings: ") + generationSettingsText(project, scene))
         val sceneRefs = sceneReferenceText(project, scene)
         if (sceneRefs.isNotBlank())
-            sb.appendLine("مراجع هذا المشهد: $sceneRefs")
-        sb.appendLine("البرومبت السلبي: " + negativePromptText(project))
+            sb.appendLine(tr("مراجع هذا المشهد: $sceneRefs", "References for this scene: $sceneRefs"))
+        sb.appendLine(tr("البرومبت السلبي: ", "Negative prompt: ") + negativePromptText(project))
         sceneClipQuality(scene)?.let {
-            sb.appendLine("جودة المقطع الحالي: " + clipQualitySummary(it)) }
+            sb.appendLine(tr("جودة المقطع الحالي: ", "Current clip quality: ") + clipQualitySummary(it)) }
         if (regenReasonText(scene).isNotBlank())
-            sb.appendLine("سبب إعادة التوليد: " + regenReasonText(scene))
-        if (scene.notes.isNotBlank()) sb.appendLine("ملاحظات: ${scene.notes}")
+            sb.appendLine(tr("سبب إعادة التوليد: ", "Regeneration reason: ") + regenReasonText(scene))
+        if (scene.notes.isNotBlank()) sb.appendLine(tr("ملاحظات: ${scene.notes}", "Notes: ${scene.notes}"))
     }
     if (project.narration.isNotBlank()) {
         sb.appendLine()
-        sb.appendLine("== نص التعليق ==")
+        sb.appendLine(tr("== نص التعليق ==", "== Narration text =="))
         sb.appendLine(project.narration)
     }
     return sb.toString()
@@ -1527,7 +1527,7 @@ fun TipBanner(text: String, onDismiss: () -> Unit) {
 // it is unit-testable without a device.
 // ---------------------------------------------------------------------------
 enum class EditorSection(val label: String) {
-    SCENES("المشاهد"), AUDIO(tr("الصوت", "Audio")), SUBTITLES("الترجمة"),
+    SCENES(tr("المشاهد", "Scenes")), AUDIO(tr("الصوت", "Audio")), SUBTITLES("الترجمة"),
     EXPORT("التصدير"), PREVIEW("المعاينة")
 }
 val editorSections: List<EditorSection> = EditorSection.entries
@@ -3896,7 +3896,7 @@ fun ProjectEditorContent(
                     it.write(buildPromptPack(project).toByteArray(Charsets.UTF_8))
                 } ?: error("no stream")
             }.isSuccess
-            exportMessage = if (ok) "حُفظ ملف البرومبتات على الهاتف"
+            exportMessage = if (ok) tr("حُفظ ملف البرومبتات على الهاتف", "The prompt file was saved on the phone")
                 else "تعذر حفظ ملف البرومبتات"
         }
     }
@@ -3913,7 +3913,7 @@ fun ProjectEditorContent(
                 motion = appSettings.defaultSceneMotion,
                 transition = appSettings.defaultSceneTransition)
             onChange(project.copy(scenes = project.scenes + added))
-            exportMessage = "أُضيف ${added.size} مشهد من الصور المختارة"
+            exportMessage = tr("أُضيف ${added.size} مشهد من الصور المختارة", "${added.size} scene(s) added from the selected images")
         }
     }
     val srtImporter = rememberLauncherForActivityResult(
@@ -3925,7 +3925,7 @@ fun ProjectEditorContent(
                 }
             }.getOrNull()
             if (text != null) onChange(project.copy(subtitlesSrt = text))
-            else exportMessage = "تعذر قراءة ملف الترجمة"
+            else exportMessage = tr("تعذر قراءة ملف الترجمة", "The caption file could not be read")
         }
     }
     val srtExporter = rememberLauncherForActivityResult(
@@ -3946,7 +3946,7 @@ fun ProjectEditorContent(
                     it.write(pendingSubtitleText.toByteArray(Charsets.UTF_8))
                 } ?: error("no stream")
             }.isSuccess
-            exportMessage = if (ok) "حُفظ ملف الترجمة على الهاتف"
+            exportMessage = if (ok) tr("حُفظ ملف الترجمة على الهاتف", "The caption file was saved on the phone")
                 else "تعذر حفظ ملف الترجمة"
         }
     }
@@ -4006,7 +4006,7 @@ fun ProjectEditorContent(
             player.start()
         }.isSuccess
         previewLabel = if (ok) label else ""
-        if (!ok) exportMessage = "تعذر تشغيل المعاينة الصوتية"
+        if (!ok) exportMessage = tr("تعذر تشغيل المعاينة الصوتية", "The audio preview could not play")
     }
 
     val beginExportHolder = remember { arrayOfNulls<(VideoProject) -> Unit>(1) }
@@ -4020,13 +4020,13 @@ fun ProjectEditorContent(
                 File(sourcePath).inputStream().use { input ->
                     context.contentResolver.openOutputStream(uri)?.use { output ->
                         input.copyTo(output)
-                    } ?: error("تعذر فتح ملف الحفظ")
+                    } ?: error(tr("تعذر فتح ملف الحفظ", "The saved file could not be opened"))
                 }
             }.onSuccess {
                 exportMessage = tr("تم حفظ الفيديو MP4 على الهاتف",
                     "The MP4 video was saved to the phone")
             }
-             .onFailure { exportMessage = "فشل نسخ الفيديو: ${it.localizedMessage}" }
+             .onFailure { exportMessage = tr("فشل نسخ الفيديو: ${it.localizedMessage}", "Copying the video failed: ${it.localizedMessage}") }
         }
         completedExportPath = null
     }
@@ -4035,8 +4035,8 @@ fun ProjectEditorContent(
         // 4.1: codec/storage probing must never crash the editor.
         val preflight = runCatching { preflightExport(context, targetIn) }
             .getOrElse {
-                exportMessage = "تعذر فحص جهاز التصدير: " +
-                    (it.localizedMessage ?: "خطأ غير معروف")
+                exportMessage = tr("تعذر فحص جهاز التصدير: ", "The export device could not be checked: ") +
+                    (it.localizedMessage ?: tr("خطأ غير معروف", "unknown error"))
                 return
             }
         val target = preflight.adjustedProject
@@ -4061,14 +4061,14 @@ fun ProjectEditorContent(
         cancelRequested = false
         exportProgress = null
         exportingTitle = target.title
-        exportMessage = "جارٍ تجهيز الفيديو (${target.platform})..."
+        exportMessage = tr("جارٍ تجهيز الفيديو (${target.platform})...", "Preparing the video (${target.platform})…")
         val projectFile = File(context.cacheDir, "export_project.json")
         runCatching {
             projectFile.writeText(
                 serializeProjects(listOf(target)), Charsets.UTF_8)
         }.onFailure {
             exporting = false
-            exportMessage = "تعذر تجهيز بيانات التصدير: ${it.localizedMessage}"
+            exportMessage = tr("تعذر تجهيز بيانات التصدير: ${it.localizedMessage}", "The export data could not be prepared: ${it.localizedMessage}")
             return
         }
         ExportState.reset()
@@ -4083,7 +4083,7 @@ fun ProjectEditorContent(
         }.isSuccess
         if (!started) {
             exporting = false
-            exportMessage = "تعذر بدء خدمة التصدير"
+            exportMessage = tr("تعذر بدء خدمة التصدير", "The export service could not start")
             return
         }
         // Poll shared export state until the service finishes.
@@ -4105,7 +4105,7 @@ fun ProjectEditorContent(
                         exporting = false
                         exportProgress = null
                         // 3.2: real measured export duration for Settings.
-                        PerfLog.record("إنتاج الفيديو",
+                        PerfLog.record(tr("إنتاج الفيديو", "Producing the video"),
                             System.currentTimeMillis() - exportStartedMs)
                         completedExportPath = path
                         lastExportPath = path
@@ -4125,8 +4125,8 @@ fun ProjectEditorContent(
                         probeLines = runCatching { probeExportedFile(
                             path, expectedSec, pw, ph) }
                             .getOrDefault(listOf(
-                                "✗ تعذر فحص الملف المُصدَّر"))
-                        exportMessage = "اكتمل إنتاج الفيديو، جارٍ حفظه " +
+                                tr("✗ تعذر فحص الملف المُصدَّر", "✗ The exported file could not be inspected")))
+                        exportMessage = tr("اكتمل إنتاج الفيديو، جارٍ حفظه ", "Video production finished, saving it ") +
                             "في معرض الهاتف (Movies/ArabicVideoStudio)..."
                         Thread { runCatching {
                             val mediaUri = saveToMediaStore(
@@ -4141,7 +4141,7 @@ fun ProjectEditorContent(
                                 timestampMs = System.currentTimeMillis())
                             exportHistory = historyStore.add(record, appSettings.exportHistoryLimit)
                             exportMessage = if (mediaUri != null)
-                                "اكتمل الإنتاج وحُفظ في المعرض: " +
+                                tr("اكتمل الإنتاج وحُفظ في المعرض: ", "Production finished and saved to the gallery: ") +
                                     "Movies/ArabicVideoStudio/$displayName"
                             else "اكتمل الإنتاج؛ احفظ نسخة من قسم " +
                                 "المعاينة (الحفظ التلقائي للمعرض " +
@@ -4160,7 +4160,7 @@ fun ProjectEditorContent(
                         exportProgress = null
                         exportQueue = emptyList()
                         exportMessage = if (cancelRequested ||
-                            ExportState.cancelRequested) "أُلغي إنتاج الفيديو"
+                            ExportState.cancelRequested) tr("أُلغي إنتاج الفيديو", "Video production was cancelled")
                             else "تعذر إنتاج الفيديو: $message"
                     }
                     else -> handler.postDelayed(this, 250)
@@ -4235,7 +4235,7 @@ fun ProjectEditorContent(
             if (visibleSceneCount < index + 1)
                 visibleSceneCount = index + 1
             if (announce) exportMessage =
-                "المشهد ${index + 1}: ${target.title} " +
+                tr("المشهد ${index + 1}: ${target.title} ", "Scene ${index + 1}: ${target.title} ") +
                 "محدد وموسّع في قائمة المشاهد"
         }
         onNavigate(EditorSection.SCENES)
@@ -5933,14 +5933,14 @@ fun ProjectEditorContent(
                 deepenGenBulkSendText(project) }.getOrDefault("")
             if (text.isBlank()) {
                 exportMessage =
-                    "لا مشاهد معلّقة للإرسال؛ كلها أُرسلت أو اعتُمدت"
+                    tr("لا مشاهد معلّقة للإرسال؛ كلها أُرسلت أو اعتُمدت", "No scenes are pending submission; all were sent or approved")
             } else {
                 val clipboard = context.getSystemService(
                     ClipboardManager::class.java)
                 clipboard?.setPrimaryClip(
-                    ClipData.newPlainText("حزمة إرسال جماعي", text))
+                    ClipData.newPlainText(tr("حزمة إرسال جماعي", "Batch submission pack"), text))
                 exportMessage =
-                    "نُسخت حزمة الإرسال الجماعي للمشاهد المعلّقة"
+                    tr("نُسخت حزمة الإرسال الجماعي للمشاهد المعلّقة", "The batch submission pack for pending scenes was copied")
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -5974,14 +5974,14 @@ fun ProjectEditorContent(
                             fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("المشاهد", style = MaterialTheme.typography.labelSmall,
+                        Text(tr("المشاهد", "Scenes"), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${project.scenes.size}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("وسائط مرفقة", style = MaterialTheme.typography.labelSmall,
+                        Text(tr("وسائط مرفقة", "Attached media"), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("$readyCount / ${project.scenes.size}",
                             style = MaterialTheme.typography.titleMedium,
@@ -5991,7 +5991,7 @@ fun ProjectEditorContent(
                 if (project.scenes.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("تكبير الخط الزمني",
+                        Text(tr("تكبير الخط الزمني", "Timeline zoom"),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall)
                         MetaChip("×${"%.1f".format(timelineZoom)}",
@@ -6020,7 +6020,7 @@ fun ProjectEditorContent(
                                         if (isSelected) Icon(
                                             Icons.Default.PlayArrow,
                                             contentDescription =
-                                                "المشهد المحدد يبدأ هنا",
+                                                tr("المشهد المحدد يبدأ هنا", "The selected scene starts here"),
                                             tint = MaterialTheme
                                                 .colorScheme.primary,
                                             modifier = Modifier.size(14.dp))
@@ -6123,7 +6123,7 @@ fun ProjectEditorContent(
                                             .height(4.dp)
                                             .clip(RoundedCornerShape(50))
                                             .background(StudioCharcoal))
-                                    Text("${index + 1} • ${scene.duration}ث",
+                                    Text(tr("${index + 1} • ${scene.duration}ث", "${index + 1} • ${scene.duration}s"),
                                         style = MaterialTheme
                                             .typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
@@ -6145,7 +6145,7 @@ fun ProjectEditorContent(
                                         if (scene.locked) Icon(
                                             Icons.Default.Lock,
                                             contentDescription =
-                                                "مشهد مقفل",
+                                                tr("مشهد مقفل", "Locked scene"),
                                             modifier = Modifier.size(12.dp),
                                             tint = if (
                                                 scene.id == selectedSceneId)
@@ -6171,7 +6171,7 @@ fun ProjectEditorContent(
                     }
                     }
                     }
-                    Text("المسطرة أعلى الكتل تُظهر ثانية بدء كل مشهد، والسهم الذهبي عند المشهد المحدد. اضغط كتلة لتحديد المشهد، واضغط مطولًا ثم اسحب لإعادة الترتيب. الأحمر بلا وسائط.",
+                    Text(tr("المسطرة أعلى الكتل تُظهر ثانية بدء كل مشهد، والسهم الذهبي عند المشهد المحدد. اضغط كتلة لتحديد المشهد، واضغط مطولًا ثم اسحب لإعادة الترتيب. الأحمر بلا وسائط.", "The ruler above the blocks shows each scene's start second and the gold arrow marks the selected scene. Tap a block to select it; press and hold, then drag, to reorder. Red means no media."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val selectedIndex = project.scenes.indexOfFirst {
@@ -6182,7 +6182,7 @@ fun ProjectEditorContent(
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement =
                                 Arrangement.spacedBy(8.dp)) {
-                            MetaChip("المحدد: المشهد " +
+                            MetaChip(tr("المحدد: المشهد ", "Selected: scene ") +
                                 "${selectedIndex + 1} من " +
                                 formatDuration((range?.first ?: 0L)
                                     .div(1000).toInt()) + " إلى " +
@@ -6226,12 +6226,12 @@ fun ProjectEditorContent(
                                 .background(color))
                         }
                     }
-                    audioBar("الراوي: ${narrationMs?.div(1000) ?: 0}ث" +
+                    audioBar(tr("الراوي: ${narrationMs?.div(1000) ?: 0}ث", "Narration: ${narrationMs?.div(1000) ?: 0}s") +
                         if (project.narrationOffsetSec > 0)
-                            " (يبدأ بعد ${project.narrationOffsetSec}ث)" else "",
+                            tr(" (يبدأ بعد ${project.narrationOffsetSec}ث)", " (starts after ${project.narrationOffsetSec}s)") else "",
                         project.narrationOffsetSec, narrationMs,
                         MaterialTheme.colorScheme.primary)
-                    audioBar("الموسيقى: ${musicMs?.div(1000) ?: 0}ث (تتكرر إن قصرت)",
+                    audioBar(tr("الموسيقى: ${musicMs?.div(1000) ?: 0}ث (تتكرر إن قصرت)", "Music: ${musicMs?.div(1000) ?: 0}s (loops if shorter)"),
                         project.musicOffsetSec, musicMs,
                         MaterialTheme.colorScheme.secondary)
                 }
@@ -6243,13 +6243,13 @@ fun ProjectEditorContent(
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Tune,
-                    contentDescription = "أدوات جماعية للمشاهد",
+                    contentDescription = tr("أدوات جماعية للمشاهد", "Batch scene tools"),
                     tint = MaterialTheme.colorScheme.primary)
-                Text("أدوات جماعية للمشاهد",
+                Text(tr("أدوات جماعية للمشاهد", "Batch scene tools"),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium)
             }
-            Text("المشاهد المقفلة لا تتغير مدتها ولا تُحذف ولا تتحرك.",
+            Text(tr("المشاهد المقفلة لا تتغير مدتها ولا تُحذف ولا تتحرك.", "Locked scenes keep their duration, are never deleted and never move."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             var batchDuration by remember { mutableStateOf("8") }
@@ -6259,39 +6259,42 @@ fun ProjectEditorContent(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(batchDuration, { batchDuration = it },
-                    label = { Text("مدة موحدة (ث)") },
+                    label = { Text(tr("مدة موحدة (ث)", "Uniform duration (s)")) },
                     modifier = Modifier.weight(1f), singleLine = true)
                 OutlinedButton(onClick = {
                     val sec = batchDuration.toIntOrNull()
                     if (sec != null) {
                         updateScenes(batchSetDuration(project.scenes, sec))
-                        exportMessage = "طُبّقت مدة ${sec}ث على " +
-                            "المشاهد غير المقفلة"
-                    } else exportMessage = "أدخل مدة صحيحة بالثواني"
+                        exportMessage = tr("طُبّقت مدة ${sec}ث على " +
+                            "المشاهد غير المقفلة",
+                            "Duration ${sec}s applied to the unlocked scenes")
+                    } else exportMessage = tr("أدخل مدة صحيحة بالثواني", "Enter a valid duration in seconds")
                 }, enabled = project.scenes.isNotEmpty(),
                     modifier = Modifier.heightIn(min = 52.dp)) {
-                    Text("تطبيق على الكل")
+                    Text(tr("تطبيق على الكل", "Apply to all"))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(totalDuration, { totalDuration = it },
-                    label = { Text("المدة الكلية (ث)") },
+                    label = { Text(tr("المدة الكلية (ث)", "Total duration (s)")) },
                     modifier = Modifier.weight(1f), singleLine = true)
                 OutlinedButton(onClick = {
                     val total = totalDuration.toIntOrNull()
                     if (total != null) {
                         updateScenes(distributeDurations(
                             project.scenes, total))
-                        exportMessage = "وُزّعت المدة على المشاهد " +
-                            "حسب كلمات التعليق/البرومبت لكل مشهد"
-                    } else exportMessage = "أدخل مدة كلية صحيحة"
+                        exportMessage = tr("وُزّعت المدة على المشاهد " +
+                            "حسب كلمات التعليق/البرومبت لكل مشهد",
+                            "The total was distributed across scenes " +
+                                "by each scene's narration/prompt words")
+                    } else exportMessage = tr("أدخل مدة كلية صحيحة", "Enter a valid total duration")
                 }, enabled = project.scenes.isNotEmpty(),
                     modifier = Modifier.heightIn(min = 52.dp)) {
-                    Text("توزيع حسب الكلمات")
+                    Text(tr("توزيع حسب الكلمات", "Distribute by words"))
                 }
             }
-            Text("إعداد حركة لكل المشاهد",
+            Text(tr("إعداد حركة لكل المشاهد", "Motion for every scene"),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold)
             Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -6303,14 +6306,14 @@ fun ProjectEditorContent(
                     OutlinedButton(onClick = {
                         updateScenes(applyMotionPreset(
                             project.scenes, preset))
-                        exportMessage = "طُبّقت حركة «$label» على كل المشاهد"
+                        exportMessage = tr("طُبّقت حركة «$label» على كل المشاهد", "Motion '$label' applied to every scene")
                     }, enabled = project.scenes.isNotEmpty(),
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(label)
                     }
                 }
             }
-            Text("إعداد فلتر لكل المشاهد",
+            Text(tr("إعداد فلتر لكل المشاهد", "Filter for every scene"),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold)
             Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -6321,15 +6324,17 @@ fun ProjectEditorContent(
                     OutlinedButton(onClick = {
                         updateScenes(applyFilterPreset(
                             project.scenes, preset))
-                        exportMessage = "طُبّق فلتر «$label» على كل المشاهد"
+                        exportMessage = tr("طُبّق فلتر «$label» على كل المشاهد", "Filter '$label' applied to every scene")
                     }, enabled = project.scenes.isNotEmpty(),
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(label)
                     }
                 }
             }
-            Text("مدة انتقال التلاشي: " +
-                "${"%.1f".format(project.transitionDurationSec)} ثانية",
+            Text(tr("مدة انتقال التلاشي: ",
+                    "Fade transition: ") +
+                tr("${"%.1f".format(project.transitionDurationSec)} ثانية",
+                    "${"%.1f".format(project.transitionDurationSec)} seconds"),
                 style = MaterialTheme.typography.bodySmall)
             GoldSlider(value = project.transitionDurationSec,
                 onValueChange = {
@@ -6346,37 +6351,37 @@ fun ProjectEditorContent(
                         defaultScene(appSettings, "مشهد جديد"))
                     updateScenes(inserted)
                     selectedSceneId = inserted.getOrNull(index + 1)?.id
-                    exportMessage = "أُدرج مشهد جديد بعد المشهد المحدد"
+                    exportMessage = tr("أُدرج مشهد جديد بعد المشهد المحدد", "A new scene was inserted after the selected one")
                 }, enabled = selectedScene != null,
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.Add,
-                        contentDescription = "إدراج مشهد بعد المحدد")
+                        contentDescription = tr("إدراج مشهد بعد المحدد", "Insert a scene after the selected one"))
                     Spacer(Modifier.width(6.dp))
-                    Text("إدراج بعد المحدد")
+                    Text(tr("إدراج بعد المحدد", "Insert after selected"))
                 }
                 OutlinedButton(onClick = {
                     if (selectedScene != null) {
                         updateScenes(pasteAdjustmentsToAll(
                             project.scenes, selectedScene))
-                        exportMessage = "نُسخت تعديلات " +
+                        exportMessage = tr("نُسخت تعديلات ", "Edits copied from ") +
                             "«${selectedScene.title}» إلى كل المشاهد"
                     }
                 }, enabled = selectedScene != null,
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.ContentPaste,
-                        contentDescription = "لصق التعديلات على الكل")
+                        contentDescription = tr("لصق التعديلات على الكل", "Paste the edits on all"))
                     Spacer(Modifier.width(6.dp))
-                    Text("نسخ تعديلات المحدد للكل")
+                    Text(tr("نسخ تعديلات المحدد للكل", "Copy the selected scene's edits to all"))
                 }
             }
             if (selectedScene == null) Text(
-                "حدّد مشهدًا من الخط الزمني لتفعيل الإدراج والنسخ.",
+                tr("حدّد مشهدًا من الخط الزمني لتفعيل الإدراج والنسخ.", "Select a scene on the timeline to enable inserting and copying."),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("المشاهد (${project.scenes.size})",
+            Text(tr("المشاهد (${project.scenes.size})", "Scenes (${project.scenes.size})"),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             FilledTonalButton(onClick = {
@@ -6390,9 +6395,9 @@ fun ProjectEditorContent(
         OutlinedButton(onClick = { bulkImagesPicker.safeLaunch(arrayOf("image/*")) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Icon(Icons.Default.Collections,
-                contentDescription = "إضافة صور دفعة واحدة")
+                contentDescription = tr("إضافة صور دفعة واحدة", "Add images in bulk"))
             Spacer(Modifier.width(6.dp))
-            Text("إضافة صور دفعة واحدة (مشهد لكل صورة)")
+            Text(tr("إضافة صور دفعة واحدة (مشهد لكل صورة)", "Add images in bulk (one scene per image)"))
         }
         if (exportMessage.isNotBlank())
             Text(exportMessage, style = MaterialTheme.typography.bodySmall,
@@ -6451,28 +6456,28 @@ fun ProjectEditorContent(
                 onApplyMotionToAll = {
                     updateScenes(applyMotionRecipeToAll(
                         project.scenes, scene))
-                    exportMessage = "طُبّقت وصفة حركة «${scene.title}» على كل المشاهد"
+                    exportMessage = tr("طُبّقت وصفة حركة «${scene.title}» على كل المشاهد", "Motion recipe '${scene.title}' applied to every scene")
                 },
                 onApplyMotionToFollowing = {
                     updateScenes(applyMotionRecipeToFollowing(
                         project.scenes, index, scene))
-                    exportMessage = "طُبّقت وصفة حركة «${scene.title}» " +
+                    exportMessage = tr("طُبّقت وصفة حركة «${scene.title}» ", "Motion recipe '${scene.title}' applied ") +
                         "على المشاهد التالية"
                 },
                 onApplyFilterToAll = {
                     updateScenes(applyFilterToAll(project.scenes, scene))
-                    exportMessage = "طُبّقت فلاتر «${scene.title}» على كل المشاهد"
+                    exportMessage = tr("طُبّقت فلاتر «${scene.title}» على كل المشاهد", "Filters from '${scene.title}' applied to every scene")
                 },
                 onCopySettingsToAll = {
                     updateScenes(project.scenes.map {
                         if (it.id == scene.id) it else copySceneSettings(scene, it) })
-                    exportMessage = "نُسخت إعدادات «${scene.title}» لكل المشاهد"
+                    exportMessage = tr("نُسخت إعدادات «${scene.title}» لكل المشاهد", "Settings from '${scene.title}' copied to every scene")
                 },
                 onDelete = {
                     val before = project.scenes
                     updateScenes(project.scenes.filterNot { it.id == scene.id })
                     haptics.performIf(appSettings.haptics, HapticFeedbackType.LongPress)
-                    onUndoNotice("حُذف ${scene.title}") {
+                    onUndoNotice(tr("حُذف ${scene.title}", "${scene.title} was deleted")) {
                         onChange(project.copy(scenes = before)) }
                 },
                 startSec = sceneStarts.getOrElse(index) { 0 },
@@ -6499,10 +6504,12 @@ fun ProjectEditorContent(
                         project.scenes, index)
                     if (merged != project.scenes) {
                         updateScenes(merged)
-                        exportMessage = "دُمج المشهد ${index + 1} مع التالي؛ " +
-                            "التراجع متاح"
+                        exportMessage = tr("دُمج المشهد ${index + 1} مع التالي؛ " +
+                            "التراجع متاح",
+                            "Scene ${index + 1} was merged with the next one; " +
+                                "undo is available")
                     } else exportMessage =
-                        "تعذر الدمج: مشهد مقفل أو لا مشهد تالٍ"
+                        tr("تعذر الدمج: مشهد مقفل أو لا مشهد تالٍ", "Merge failed: the scene is locked or there is no next scene")
                 },
                 onProjectChange = onChange)
             Spacer(Modifier.height(10.dp))
@@ -6548,20 +6555,22 @@ fun ProjectEditorContent(
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.FolderOpen,
-                        contentDescription = "مكتبة وسائط المشروع",
+                        contentDescription = tr("مكتبة وسائط المشروع", "Project media library"),
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("مكتبة وسائط المشروع (${binEntries.size})",
+                    Text(tr("مكتبة وسائط المشروع (${binEntries.size})", "Project media library (${binEntries.size})"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold)
                 }
                 val knownBytes = binSizes.filter { it >= 0 }.sum()
-                Text("حجم الوسائط المرتبطة المعروف: ${formatBytes(knownBytes)}" +
+                Text(tr("حجم الوسائط المرتبطة المعروف: ${formatBytes(knownBytes)}", "Known size of linked media: ${formatBytes(knownBytes)}") +
                     " • مفقود/غير مقروء: ${binMissing.count { it }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (binEntries.isEmpty()) {
-                    Text("لا وسائط مرتبطة بعد؛ أرفق صورة أو فيديو " +
+                    Text(tr("لا وسائط مرتبطة بعد؛ أرفق صورة أو فيديو " +
                         "لأي مشهد، أو استورد مقاطع جاهزة دفعة واحدة.",
+                        "No linked media yet; attach an image or a video " +
+                            "to any scene, or import ready clips in bulk."),
                         style = MaterialTheme.typography.bodySmall)
                     SmartImportButton(project, onChange,
                         onMessage = { exportMessage = it })
@@ -6572,7 +6581,7 @@ fun ProjectEditorContent(
                         Icon(if (binMissing.getOrElse(i) { false }) Icons.Default.LinkOff
                             else Icons.Default.CheckCircle,
                             contentDescription = if (binMissing.getOrElse(i) { false })
-                                "وسيط مفقود" else "وسيط جاهز",
+                                tr("وسيط مفقود", "Missing media") else "وسيط جاهز",
                             tint = if (binMissing.getOrElse(i) { false })
                                 MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.primary,
@@ -6583,7 +6592,7 @@ fun ProjectEditorContent(
                             Text(uriDisplayName(context, entry.uriString) +
                                 " • " + formatBytes(binSizes.getOrElse(i) { -1L }) +
                                 if (binMissing.getOrElse(i) { false })
-                                    " • مفقود أو انتهت صلاحيته" else "",
+                                    tr(" • مفقود أو انتهت صلاحيته", " • missing or the permission expired") else "",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (binMissing.getOrElse(i) { false })
                                     MaterialTheme.colorScheme.error
@@ -6610,14 +6619,14 @@ fun ProjectEditorContent(
                                     else -> "audio/*"
                                 }))
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("إعادة ربط")
+                            Text(tr("إعادة ربط", "Re-link"))
                         }
                         IconButton(onClick = {
                             onChange(unlinkMediaEntry(project, entry))
-                            exportMessage = "فُك ارتباط ${entry.label}"
+                            exportMessage = tr("فُك ارتباط ${entry.label}", "${entry.label} was unlinked")
                         }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Delete,
-                                contentDescription = "فك ارتباط الوسيط")
+                                contentDescription = tr("فك ارتباط الوسيط", "Unlink the media"))
                         }
                     }
                 }
@@ -6634,13 +6643,13 @@ fun ProjectEditorContent(
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.AutoAwesome,
-                        contentDescription = "مساعد البرومبتات المحلي",
+                        contentDescription = tr("مساعد البرومبتات المحلي", "Local prompt assistant"),
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("مساعد البرومبتات المحلي",
+                    Text(tr("مساعد البرومبتات المحلي", "Local prompt assistant"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold)
                 }
-                Text("يولّد برومبت صورة وفيديو لكل مشهد على الهاتف دون " +
+                Text(tr("يولّد برومبت صورة وفيديو لكل مشهد على الهاتف دون ", "Generates an image and a video prompt for every scene on the phone without ") +
                     "إنترنت. انسخ الحزمة كاملة أو احفظها ملفًا، ولّد " +
                     "الوسائط بأداتك الخارجية إن أردت، ثم أرفقها هنا. " +
                     "التطبيق نفسه لا يتصل بأي خدمة.",
@@ -6651,7 +6660,7 @@ fun ProjectEditorContent(
                         val clipboard = context.getSystemService(
                             ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(ClipData.newPlainText(
-                            "برومبتات ${project.title}",
+                            tr("برومبتات ${project.title}", "Prompts for ${project.title}"),
                             buildPromptPack(project)))
                         exportMessage = tr("نُسخت حزمة البرومبتات كاملة", "The whole prompt pack was copied")
                     }, enabled = project.scenes.isNotEmpty(),
@@ -9139,7 +9148,7 @@ class ExportService : Service() {
                         .onFailure {
                             ExportState.error =
                                 "تعذر بدء إنتاج الفيديو: " +
-                                (it.localizedMessage ?: "خطأ غير معروف")
+                                (it.localizedMessage ?: tr("خطأ غير معروف", "unknown error"))
                             runCatching { finish() }
                         }
                 }
