@@ -471,8 +471,7 @@ fun verifyOutputFile(path: String, expectedDurationSec: Int): Boolean {
     val file = File(path)
     if (!file.exists() || file.length() < 10_000L) return false
     val lines = probeExportedFile(path, expectedDurationSec, 0, 0)
-    return lines.none { it.startsWith("✗ الملف") ||
-        it.startsWith("✗ تعذّرت") }
+    return lines.none { it.startsWith("✗") }
 }
 
 private fun copyToClipboard(context: Context, label: String, text: String) {

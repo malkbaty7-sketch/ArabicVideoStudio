@@ -1615,7 +1615,9 @@ fun previousSection(section: EditorSection): EditorSection? =
 
 /** Breadcrumb label: home / project / current section. */
 fun breadcrumbLabel(projectTitle: String, section: EditorSection): String =
-    "المشاريع / ${projectTitle.ifBlank { "مشروع بلا عنوان" }} / ${section.label}"
+    tr("المشاريع", "Projects") + " / " +
+        projectTitle.ifBlank { tr("مشروع بلا عنوان", "Untitled project") } +
+        " / " + sectionLabel41(section)
 
 /** One-line editor summary chips (duration, scenes, ready media, platform). */
 fun projectSummaryLabels(project: VideoProject): List<String> {
@@ -1633,17 +1635,17 @@ fun templateDescription(kind: String): String = when (kind) {
     "recipe_muluk", "recipe_city30", "recipe_curiosity", "recipe_story",
     "recipe_documentary", "recipe_travel30" ->
         (recipeKinds.firstOrNull { it.kind == kind }?.description
-            ?: "وصفة توليد كاملة.") +
+            ?: tr("وصفة توليد كاملة.", "A complete generation recipe.")) +
             " ثم يُفتح المحرر قسم المشاهد ولوحة التوليد."
-    "documentary" -> "٦ مشاهد وثائقية عامة 16:9 لأي موضوع أو بلد، ثم يُفتح المحرر قسم المشاهد."
-    "travel30" -> "١٢ مشهدًا عموديًا بمجموع ٣٠ ثانية لأي مدينة في العالم، ثم يُفتح المحرر قسم المشاهد."
-    "muluk" -> "٦ مشاهد وثائقية 16:9 بهوك منارة وخاتمة، ثم يُفتح المحرر قسم المشاهد."
-    "shorts" -> "٤ مشاهد عمودية 9:16 سريعة مع حرق ترجمة، ثم يُفتح المحرر قسم المشاهد."
-    "education" -> "٤ مشاهد تعليمية 16:9 مع حرق ترجمة، ثم يُفتح المحرر قسم المشاهد."
-    "city_yemen" -> "١٢ مشهدًا عموديًا بمجموع ٣٠ ثانية على نمط فيديوهات المدن، ثم يُفتح المحرر قسم المشاهد."
-    "curiosity" -> "٦ مشاهد هوك متسلسلة تفتح حلقات فضول وتغلقها، ثم يُفتح المحرر قسم المشاهد."
-    "product_ad" -> "٥ مشاهد إعلانية: مشكلة، منتج، ميزة، إثبات، دعوة للطلب، ثم يُفتح المحرر قسم المشاهد."
-    else -> "مشروع فارغ تختار منصته وأسلوبه، ثم يُفتح المحرر قسم المشاهد."
+    "documentary" -> tr("٦ مشاهد وثائقية عامة 16:9 لأي موضوع أو بلد، ثم يُفتح المحرر قسم المشاهد.", "Six general documentary scenes in 16:9 for any topic or country, then the editor opens on the scenes section.")
+    "travel30" -> tr("١٢ مشهدًا عموديًا بمجموع ٣٠ ثانية لأي مدينة في العالم، ثم يُفتح المحرر قسم المشاهد.", "Twelve vertical scenes totalling 30 seconds for any city in the world, then the editor opens on the scenes section.")
+    "muluk" -> tr("٦ مشاهد وثائقية 16:9 بهوك منارة وخاتمة، ثم يُفتح المحرر قسم المشاهد.", "Six documentary scenes in 16:9 with a lighthouse hook and an ending, then the editor opens on the scenes section.")
+    "shorts" -> tr("٤ مشاهد عمودية 9:16 سريعة مع حرق ترجمة، ثم يُفتح المحرر قسم المشاهد.", "Four fast vertical 9:16 scenes with burned captions, then the editor opens on the scenes section.")
+    "education" -> tr("٤ مشاهد تعليمية 16:9 مع حرق ترجمة، ثم يُفتح المحرر قسم المشاهد.", "Four educational 16:9 scenes with burned captions, then the editor opens on the scenes section.")
+    "city_yemen" -> tr("١٢ مشهدًا عموديًا بمجموع ٣٠ ثانية على نمط فيديوهات المدن، ثم يُفتح المحرر قسم المشاهد.", "Twelve vertical scenes totalling 30 seconds in the city-video style, then the editor opens on the scenes section.")
+    "curiosity" -> tr("٦ مشاهد هوك متسلسلة تفتح حلقات فضول وتغلقها، ثم يُفتح المحرر قسم المشاهد.", "Six chained hook scenes that open and close curiosity loops, then the editor opens on the scenes section.")
+    "product_ad" -> tr("٥ مشاهد إعلانية: مشكلة، منتج، ميزة، إثبات، دعوة للطلب، ثم يُفتح المحرر قسم المشاهد.", "Five ad scenes: problem, product, benefit, proof, call to order, then the editor opens on the scenes section.")
+    else -> tr("مشروع فارغ تختار منصته وأسلوبه، ثم يُفتح المحرر قسم المشاهد.", "An empty project where you pick the platform and style, then the editor opens on the scenes section.")
 }
 
 
@@ -1748,7 +1750,7 @@ fun distributeDurations(scenes: List<Scene>,
 
 /** Insert a fresh scene right after [index] (clamped; -1 = at the start). */
 fun insertSceneAfter(scenes: List<Scene>, index: Int,
-                     newScene: Scene = Scene(title = "مشهد جديد")):
+                     newScene: Scene = Scene(title = tr("مشهد جديد", "New scene"))):
         List<Scene> {
     val at = (index + 1).coerceIn(0, scenes.size)
     return scenes.toMutableList().apply { add(at, newScene) }
@@ -1840,24 +1842,24 @@ fun audioCheckLines(narrationSec: Int?, musicSec: Int?, scenesSec: Int,
                     musicTrimStartSec: Int, musicTrimEndSec: Int):
         List<String> {
     val lines = mutableListOf<String>()
-    lines += "مدة المشاهد: ${formatDuration(scenesSec)}"
+    lines += tr("مدة المشاهد: ${formatDuration(scenesSec)}", "Scene duration: ${formatDuration(scenesSec)}")
     lines += tr("الراوي: ", "Narration: ") + if (narrationSec != null)
-        "${formatDuration(narrationSec)} • المستوى " +
-            "${(narrationVolume * 100).toInt()}٪" else tr("غير مرفق", "Not attached")
+        tr("${formatDuration(narrationSec)} • المستوى ", "${formatDuration(narrationSec)} • level ") +
+            tr("${(narrationVolume * 100).toInt()}٪", "${(narrationVolume * 100).toInt()}%") else tr("غير مرفق", "Not attached")
     lines += tr("الموسيقى: ", "Music: ") + if (musicSec != null)
-        "${formatDuration(musicSec)} • المستوى " +
-            "${(musicVolume * 100).toInt()}٪" else tr("غير مرفقة", "Not attached")
+        tr("${formatDuration(musicSec)} • المستوى ", "${formatDuration(musicSec)} • level ") +
+            tr("${(musicVolume * 100).toInt()}٪", "${(musicVolume * 100).toInt()}%") else tr("غير مرفقة", "Not attached")
     val mismatch = audioMismatchSeconds(narrationSec, scenesSec)
     if (mismatch != null) lines +=
-        "⚠ مدة الراوي تختلف عن المشاهد بنحو $mismatch ثانية"
+        tr("⚠ مدة الراوي تختلف عن المشاهد بنحو $mismatch ثانية", "⚠ The narration length differs from the scenes by about $mismatch seconds")
     if (musicTrimStartSec > 0 || musicTrimEndSec > 0) lines +=
-        "قصّ الموسيقى: من ${musicTrimStartSec}ث" +
-            if (musicTrimEndSec > 0) " إلى ${musicTrimEndSec}ث"
-            else " حتى نهاية المقطع/الفيديو"
+        tr("قصّ الموسيقى: من ${musicTrimStartSec}ث", "Music trim: from ${musicTrimStartSec}s") +
+            if (musicTrimEndSec > 0) tr(" إلى ${musicTrimEndSec}ث", " to ${musicTrimEndSec}s")
+            else tr(" حتى نهاية المقطع/الفيديو", " up to the end of the clip/video")
     if (musicTrimEndSec in 1..musicTrimStartSec) lines +=
-        "⚠ نهاية قصّ الموسيقى قبل بدايتها؛ سيُتجاهل حد النهاية"
-    lines += "لتحليل الموجة والجهارة والتشويش والصمت فعليًا " +
-        "استخدم بطاقة «تحليل الصوت الحقيقي 2.4» أعلاه."
+        tr("⚠ نهاية قصّ الموسيقى قبل بدايتها؛ سيُتجاهل حد النهاية", "⚠ The music trim end is before its start; the end limit will be ignored")
+    lines += tr("لتحليل الموجة والجهارة والتشويش والصمت فعليًا ", "To actually analyse the waveform, loudness, clipping and silence ") +
+        tr("استخدم بطاقة «تحليل الصوت الحقيقي 2.4» أعلاه.", "use the 'Real audio analysis 2.4' card above.")
     return lines
 }
 
@@ -2060,11 +2062,15 @@ fun exportAudioWarnings(project: VideoProject): List<String> {
         project.voiceSegmentsJson != "[]"
     if (hasNarrationText && project.narrationAudioUri.isBlank() &&
         !hasSegments)
-        warnings += "يوجد نص تعليق بلا صوت: سيخرج الفيديو صامتًا " +
-            "ما لم تولّد التعليق أو تسجّله من قسم الصوت"
+        warnings += tr("يوجد نص تعليق بلا صوت: سيخرج الفيديو صامتًا " +
+            "ما لم تولّد التعليق أو تسجّله من قسم الصوت",
+            "There is narration text without audio: the video will be silent " +
+                "unless you generate or record the narration from the audio section")
     if (project.narrationAudioUri.isNotBlank() && hasSegments)
-        warnings += "يوجد تعليق كامل ومقاطع صوت مشاهد معًا: " +
-            "سيُسمع الاثنان في التصدير؛ احذف أحدهما إن لم تقصد"
+        warnings += tr("يوجد تعليق كامل ومقاطع صوت مشاهد معًا: " +
+            "سيُسمع الاثنان في التصدير؛ احذف أحدهما إن لم تقصد",
+            "A full narration and per-scene clips are both present: " +
+                "both will play on export; remove one if that is not intended")
     return warnings
 }
 
@@ -2081,7 +2087,7 @@ fun scenesWithoutCues(project: VideoProject,
 
 fun buildPublishingText(project: VideoProject): String {
     val sb = StringBuilder()
-    sb.appendLine(project.title.ifBlank { "فيديو جديد" })
+    sb.appendLine(project.title.ifBlank { tr("فيديو جديد", "New video") })
     sb.appendLine()
     val description = project.narration.trim().ifBlank {
         project.scenes.joinToString(" • ") { it.title } }
@@ -2092,8 +2098,8 @@ fun buildPublishingText(project: VideoProject): String {
     val hashtags = parseTags(project.tags).map {
         "#" + it.replace(Regex("\\s+"), "_") }
     val platformTag = when {
-        project.platform.contains("9:16") -> "#شورتس"
-        else -> "#يوتيوب"
+        project.platform.contains("9:16") -> tr("#شورتس", "#shorts")
+        else -> tr("#يوتيوب", "#youtube")
     }
     sb.appendLine((hashtags + platformTag).distinct().joinToString(" "))
     return sb.toString().trim()
@@ -2103,13 +2109,13 @@ fun buildPublishingText(project: VideoProject): String {
 fun characterSheetText(project: VideoProject): String {
     val lines = mutableListOf<String>()
     if (project.characterName.isNotBlank())
-        lines += "الشخصية: ${project.characterName}"
+        lines += tr("الشخصية: ${project.characterName}", "Character: ${project.characterName}")
     if (project.characterAppearance.isNotBlank())
-        lines += "المظهر: ${project.characterAppearance}"
+        lines += tr("المظهر: ${project.characterAppearance}", "Appearance: ${project.characterAppearance}")
     if (project.characterClothing.isNotBlank())
-        lines += "الملابس: ${project.characterClothing}"
+        lines += tr("الملابس: ${project.characterClothing}", "Clothing: ${project.characterClothing}")
     if (project.characterVoiceNotes.isNotBlank())
-        lines += "الصوت: ${project.characterVoiceNotes}"
+        lines += tr("الصوت: ${project.characterVoiceNotes}", "Voice: ${project.characterVoiceNotes}")
     return lines.joinToString("\n")
 }
 
@@ -2341,7 +2347,7 @@ fun EditorContextHeader(project: VideoProject, section: EditorSection,
             IconButton(onClick = onBackHome,
                 modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.ArrowBack,
-                    contentDescription = "رجوع إلى قائمة المشاريع",
+                    contentDescription = tr("رجوع إلى قائمة المشاريع", "Back to the projects list"),
                     tint = MaterialTheme.colorScheme.primary)
             }
             Column(Modifier.weight(1f)) {
@@ -2349,7 +2355,7 @@ fun EditorContextHeader(project: VideoProject, section: EditorSection,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(project.title.ifBlank { "مشروع بلا عنوان" },
+                Text(project.title.ifBlank { tr("مشروع بلا عنوان", "Untitled project") },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
@@ -2415,8 +2421,8 @@ class MainActivity : ComponentActivity() {
         try { setContent { StudioApp() } } catch (_: Throwable) {
             runCatching { setContent {
                 MaterialTheme { Text(
-                    "تعذر بدء الواجهة. أعد تشغيل التطبيق؛ مشاريعك " +
-                    "محفوظة محليًا. / UI failed to start; your " +
+                    tr("تعذر بدء الواجهة. أعد تشغيل التطبيق؛ مشاريعك ", "The UI could not start. Restart the app; your projects ") +
+                    tr("محفوظة محليًا. / UI failed to start; your ", "are saved locally. / UI failed to start; your ") +
                     "projects are saved locally.",
                     modifier = Modifier.padding(24.dp)) } } }
         }
@@ -6348,7 +6354,7 @@ fun ProjectEditorContent(
                     val index = project.scenes.indexOfFirst {
                         it.id == selectedSceneId }
                     val inserted = insertSceneAfter(project.scenes, index,
-                        defaultScene(appSettings, "مشهد جديد"))
+                        defaultScene(appSettings, tr("مشهد جديد", "New scene")))
                     updateScenes(inserted)
                     selectedSceneId = inserted.getOrNull(index + 1)?.id
                     exportMessage = tr("أُدرج مشهد جديد بعد المشهد المحدد", "A new scene was inserted after the selected one")
@@ -6495,7 +6501,7 @@ fun ProjectEditorContent(
                 },
                 onInsertAfter = {
                     val inserted = insertSceneAfter(project.scenes, index,
-                        defaultScene(appSettings, "مشهد جديد"))
+                        defaultScene(appSettings, tr("مشهد جديد", "New scene")))
                     updateScenes(inserted)
                     selectedSceneId = inserted.getOrNull(index + 1)?.id
                 },
@@ -7754,12 +7760,12 @@ fun mediaBinEntries(project: VideoProject): List<MediaBinEntry> {
     val entries = mutableListOf<MediaBinEntry>()
     project.scenes.forEachIndexed { index, scene ->
         if (scene.imageUri.isNotBlank()) entries += MediaBinEntry(
-            "image", "مشهد ${index + 1} — صورة", scene.imageUri, scene.id)
+            "image", tr("مشهد ${index + 1} — صورة", "Scene ${index + 1} — image"), scene.imageUri, scene.id)
         if (scene.videoUri.isNotBlank()) entries += MediaBinEntry(
-            "video", "مشهد ${index + 1} — فيديو — مصدر: " +
-                scene.genPlatform.ifBlank { "مستورد" } +
-                "/حالة: " + genStateLabel(effectiveGenState(scene)) +
-                " — جودة: " + clipQualityLabel(sceneQualityVerdict(scene)),
+            "video", tr("مشهد ${index + 1} — فيديو — مصدر: ", "Scene ${index + 1} — video — source: ") +
+                scene.genPlatform.ifBlank { tr("مستورد", "imported") } +
+                tr("/حالة: ", "/state: ") + genStateLabel(effectiveGenState(scene)) +
+                tr(" — جودة: ", " — quality: ") + clipQualityLabel(sceneQualityVerdict(scene)),
             scene.videoUri, scene.id)
     }
     if (project.narrationAudioUri.isNotBlank()) entries += MediaBinEntry(
@@ -7770,9 +7776,9 @@ fun mediaBinEntries(project: VideoProject): List<MediaBinEntry> {
         "watermark", tr("الشعار", "Logo"), project.watermarkUri)
     characterReferenceUris(project).forEachIndexed { i, uri ->
         entries += MediaBinEntry("reference",
-            "مرجع شخصية ${i + 1} — مصدر: مرجعي/حالة: " +
+            tr("مرجع شخصية ${i + 1} — مصدر: مرجعي/حالة: ", "Character reference ${i + 1} — source: mine/state: ") +
                 if (project.scenes.any { it.needsCharacter })
-                    "مطلوب لمشاهد شخصية" else "محفوظ",
+                    tr("مطلوب لمشاهد شخصية", "needed for character scenes") else tr("محفوظ", "saved"),
             uri, refRole = "character", refIndex = i)
     }
     project.scenes.forEachIndexed { index, scene ->
@@ -7892,7 +7898,7 @@ fun availableStorageBytes(context: Context): Long = runCatching {
 /** Preferred H.264 encoder for w×h (hardware first, 2.4), or null. */
 fun h264EncoderFor(width: Int, height: Int): String? =
     preferredH264Encoder(width, height)?.let {
-        it.name + if (it.hardware) " (عتادي)" else " (برمجي)"
+        it.name + if (it.hardware) tr(" (عتادي)", " (hardware)") else tr(" (برمجي)", " (software)")
     } ?: runCatching {
         val format = MediaFormat.createVideoFormat(
             MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
@@ -7919,12 +7925,12 @@ fun preflightExport(context: Context, project: VideoProject): ExportPreflight {
         if (encoder720 != null) {
             adjusted = project.copy(resolution = "720")
             w = w720; h = h720; encoder = encoder720
-            notes += "مرمّز الهاتف لا يدعم 1080p لهذه الأبعاد؛ " +
+            notes += tr("مرمّز الهاتف لا يدعم 1080p لهذه الأبعاد؛ ", "The phone encoder does not support 1080p at these dimensions; ") +
                 "خُفّض التصدير تلقائيًا إلى 720p."
         }
     }
     if (encoder == null) notes +=
-        "تحذير: لم يُعثر على مرمّز H.264 يدعم $w×$h؛ قد يفشل التصدير."
+        tr("تحذير: لم يُعثر على مرمّز H.264 يدعم $w×$h؛ قد يفشل التصدير.", "Warning: no H.264 encoder supporting $w×$h was found; the export may fail.")
     val durationSec = project.scenes
         .filter { it.imageUri.isNotBlank() || it.videoUri.isNotBlank() }
         .sumOf { it.duration }.coerceAtLeast(1)
@@ -7932,7 +7938,7 @@ fun preflightExport(context: Context, project: VideoProject): ExportPreflight {
         durationSec, adjusted.bitrateMbps, w, h, adjusted.fps)
     val available = availableStorageBytes(context)
     if (available in 0 until (estimated * 12 / 10)) notes +=
-        "مساحة التخزين الحرة ${formatBytes(available)} أقل من الحاجة " +
+        tr("مساحة التخزين الحرة ${formatBytes(available)} أقل من الحاجة ", "Free storage ${formatBytes(available)} is below the needed ") +
             "التقديرية ${formatBytes(estimated)}؛ حرّر مساحة أو اختر 720p."
     return ExportPreflight(estimated, available, encoder, adjusted, notes)
 }
@@ -7941,7 +7947,7 @@ fun preflightExport(context: Context, project: VideoProject): ExportPreflight {
 fun probeExportedFile(path: String, expectedDurationSec: Int,
                       expectedWidth: Int, expectedHeight: Int): List<String> {
     val file = File(path)
-    if (!file.exists()) return listOf("✗ الملف غير موجود على الهاتف")
+    if (!file.exists()) return listOf(tr("✗ الملف غير موجود على الهاتف", "✗ The file is not on the phone"))
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(path)
@@ -7953,11 +7959,11 @@ fun probeExportedFile(path: String, expectedDurationSec: Int,
             MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
         val bitrate = retriever.extractMetadata(
             MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()
-        listOf("حجم الملف: ${formatBytes(file.length())}") + probeVerdict(
+        listOf(tr("حجم الملف: ${formatBytes(file.length())}", "File size: ${formatBytes(file.length())}")) + probeVerdict(
             expectedDurationSec, expectedWidth, expectedHeight,
             duration, width, height, bitrate)
     } catch (_: Exception) {
-        listOf("✗ تعذّرت قراءة بيانات الملف المُصدَّر")
+        listOf(tr("✗ تعذّرت قراءة بيانات الملف المُصدَّر", "✗ The exported file data could not be read"))
     } finally {
         runCatching { retriever.release() }
     }
@@ -8088,83 +8094,94 @@ fun validateExport(context: Context, project: VideoProject): ExportValidation {
     val blockers = mutableListOf<String>()
     val warnings = mutableListOf<String>()
     if (project.scenes.isEmpty()) {
-        blockers += "لا توجد مشاهد في المشروع؛ أضف مشهدًا واحدًا على الأقل."
+        blockers += tr("لا توجد مشاهد في المشروع؛ أضف مشهدًا واحدًا على الأقل.", "The project has no scenes; add at least one scene.")
         return ExportValidation(blockers, warnings)
     }
     var usable = 0
     var usableSeconds = 0
     project.scenes.forEachIndexed { index, scene ->
-        val label = "المشهد ${index + 1} (${scene.title})"
+        val label = tr("المشهد ${index + 1} (${scene.title})",
+            "Scene ${index + 1} (${scene.title})")
         if (scene.imageUri.isBlank() && scene.videoUri.isBlank()) {
-            warnings += "$label بلا صورة أو فيديو، وسيُتخطى في التصدير."
+            warnings += tr("$label بلا صورة أو فيديو، وسيُتخطى في التصدير.", "$label has no image or video and will be skipped in the export.")
         } else {
             val choice = sceneMediaChoice(context, scene)
             if (choice == null) {
-                warnings += "$label: تعذّرت قراءة الوسائط المرفقة " +
-                    "(ملف مفقود أو صلاحية منتهية)، وسيُتخطى."
+                warnings += tr("$label: تعذّرت قراءة الوسائط المرفقة ", "$label: the attached media could not be read ") +
+                    tr("(ملف مفقود أو صلاحية منتهية)، وسيُتخطى.", "(missing file or expired permission), so it will be skipped.")
             } else {
                 usable++
                 usableSeconds += scene.duration
                 val preferred = if (scene.preferredMedia == "image") "image" else "video"
                 if (choice != preferred) {
-                    warnings += "$label: تعذّرت قراءة الوسيط المختار، " +
-                        "وسيُستخدم البديل المرفق بدلًا منه."
+                    warnings += tr("$label: تعذّرت قراءة الوسيط المختار، ", "$label: the selected media could not be read, ") +
+                        tr("وسيُستخدم البديل المرفق بدلًا منه.", "so the attached alternative will be used instead.")
                 }
                 if (choice == "video") {
                     val clipMs = mediaDurationMs(context, scene.videoUri)
                     if (clipMs != null && clipMs < scene.duration * 1000L) {
-                        warnings += "$label: المقطع أقصر من مدة المشهد " +
-                            "(${clipMs / 1000}ث مقابل ${scene.duration}ث)."
+                        warnings += tr("$label: المقطع أقصر من مدة المشهد ", "$label: the clip is shorter than the scene ") +
+                            tr("(${clipMs / 1000}ث مقابل ${scene.duration}ث).", "(${clipMs / 1000}s vs ${scene.duration}s).")
                     }
                 }
             }
         }
     }
     if (usable == 0) {
-        blockers += "لا يوجد أي مشهد بوسائط قابلة للقراءة؛ " +
-            "أرفق صورة أو فيديو صالحًا واحدًا على الأقل."
+        blockers += tr("لا يوجد أي مشهد بوسائط قابلة للقراءة؛ ", "No scene has readable media; ") +
+            tr("أرفق صورة أو فيديو صالحًا واحدًا على الأقل.", "attach at least one valid image or video.")
     }
     if (project.narrationAudioUri.isNotBlank() &&
         !uriReadable(context, project.narrationAudioUri)) {
-        warnings += "تعذّرت قراءة ملف التعليق الصوتي، وسيُتخطى في التصدير."
+        warnings += tr("تعذّرت قراءة ملف التعليق الصوتي، وسيُتخطى في التصدير.", "The narration file could not be read and will be skipped in the export.")
     }
     if (project.musicAudioUri.isNotBlank() &&
         !uriReadable(context, project.musicAudioUri)) {
-        warnings += "تعذّرت قراءة ملف الموسيقى، وسيُتخطى في التصدير."
+        warnings += tr("تعذّرت قراءة ملف الموسيقى، وسيُتخطى في التصدير.", "The music file could not be read and will be skipped in the export.")
     }
     val narrationMs = mediaDurationMs(context, project.narrationAudioUri)
     if (narrationMs != null && usableSeconds > 0) {
         val diffSec = kotlin.math.abs(narrationMs / 1000 - usableSeconds)
         if (diffSec > 2) {
-            warnings += "مدة الراوي ${narrationMs / 1000}ث تختلف عن مدة المشاهد " +
-                "${usableSeconds}ث؛ سيُقصّ الأطول على مدة الفيديو."
+            warnings += tr("مدة الراوي ${narrationMs / 1000}ث تختلف عن مدة المشاهد ", "The narration length ${narrationMs / 1000}s differs from the scenes' ") +
+                tr("${usableSeconds}ث؛ سيُقصّ الأطول على مدة الفيديو.", "${usableSeconds}s; the longer one will be cut to the video length.")
         }
     }
     val (cues, errors) = parseSrt(project.subtitlesSrt)
-    errors.forEach { warnings += "ترجمة: $it" }
+    errors.forEach { warnings += tr("ترجمة: $it", "Captions: $it") }
     if (project.subtitleBurnIn && cues.isEmpty()) {
-        warnings += "حرق الترجمة مفعّل لكن لا توجد أسطر ترجمة صالحة."
+        warnings += tr("حرق الترجمة مفعّل لكن لا توجد أسطر ترجمة صالحة.", "Burn-in is enabled but there are no valid caption lines.")
     }
     if (project.narrationAudioUri.isBlank() && project.musicAudioUri.isBlank()) {
-        warnings += "لا يوجد تعليق صوتي ولا موسيقى؛ سيخرج الفيديو صامتًا."
+        warnings += tr("لا يوجد تعليق صوتي ولا موسيقى؛ سيخرج الفيديو صامتًا.", "There is no narration and no music; the video will be silent.")
     }
     val missingRefs = scenesMissingCharacterReference(project)
     if (missingRefs.isNotEmpty()) {
-        warnings += "مراجع: ${missingRefs.size} مشهد شخصية بلا صورة مرجعية " +
-            "(المشاهد ${missingRefs.joinToString(tr("، ", ", ")) { (it + 1).toString() }})؛ " +
-            "أرفق مرجع شخصية لثبات المظهر قبل التوليد."
+        val missingRefsList =
+            missingRefs.joinToString(tr("، ", ", ")) { (it + 1).toString() }
+        warnings += tr("مراجع: ${missingRefs.size} مشهد شخصية بلا صورة مرجعية " +
+            "(المشاهد $missingRefsList)؛ " +
+            "أرفق مرجع شخصية لثبات المظهر قبل التوليد.",
+            "References: ${missingRefs.size} character scene(s) without a reference image " +
+                "(scenes $missingRefsList); " +
+                "attach a character reference to keep the look consistent before generating.")
     }
     scenesWithFailedQuality(project).forEach { index ->
         val quality = sceneClipQuality(project.scenes[index])
-        warnings += "جودة مقطع: المشهد ${index + 1} " +
-            "(${project.scenes[index].title}) مقطعه ضعيف الجودة" +
-            (quality?.issues?.firstOrNull()?.let { " — $it" } ?: "") +
-            "؛ أعد توليده أو استبدله قبل الإنتاج."
+        val issueNote = quality?.issues?.firstOrNull()?.let { " — $it" } ?: ""
+        warnings += tr("جودة مقطع: المشهد ${index + 1} " +
+            "(${project.scenes[index].title}) مقطعه ضعيف الجودة$issueNote؛ " +
+            "أعد توليده أو استبدله قبل الإنتاج.",
+            "Clip quality: scene ${index + 1} " +
+                "(${project.scenes[index].title}) has a weak clip$issueNote; " +
+                "regenerate or replace it before producing.")
     }
     val approved = approvedSceneCount(project.scenes)
     if (approved < project.scenes.size) {
-        warnings += "توليد: ${generationProgressLabel(project.scenes)}؛ " +
-            "مشاهد غير معتمدة في لوحة التوليد قد تحتاج مراجعة قبل الإنتاج."
+        warnings += tr("توليد: ${generationProgressLabel(project.scenes)}؛ " +
+            "مشاهد غير معتمدة في لوحة التوليد قد تحتاج مراجعة قبل الإنتاج.",
+            "Generation: ${generationProgressLabel(project.scenes)}; " +
+                "unapproved scenes in the generation panel may need a review before production.")
     }
     return ExportValidation(blockers, warnings)
 }
