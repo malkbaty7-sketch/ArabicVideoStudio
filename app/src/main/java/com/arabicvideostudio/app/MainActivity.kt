@@ -1621,7 +1621,7 @@ fun projectSummaryLabels(project: VideoProject): List<String> {
         it.imageUri.isNotBlank() || it.videoUri.isNotBlank() }
     return listOf(
         formatDuration(project.scenes.sumOf { it.duration }),
-        "${project.scenes.size} مشاهد",
+        tr("${project.scenes.size} مشاهد", "${project.scenes.size} scenes"),
         "$ready/${project.scenes.size} وسائط جاهزة",
         project.platform)
 }
@@ -4439,7 +4439,7 @@ fun ProjectEditorContent(
                 label = { Text("بحث في النص") },
                 modifier = Modifier.weight(1f), singleLine = true)
             OutlinedTextField(scriptReplace, { scriptReplace = it },
-                label = { Text("استبدال بـ") },
+                label = { Text(tr("استبدال بـ", "Replace with")) },
                 modifier = Modifier.weight(1f), singleLine = true)
             OutlinedButton(onClick = {
                 val (newText, count) = replaceTextCounted(
@@ -4450,7 +4450,7 @@ fun ProjectEditorContent(
                 } else exportMessage = "لم يُعثر على النص المطلوب"
             }, enabled = scriptFind.isNotEmpty(),
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("استبدال الكل")
+                Text(tr("استبدال الكل", "Replace all"))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -6326,10 +6326,10 @@ fun ProjectEditorContent(
             Spacer(Modifier.weight(1f))
             FilledTonalButton(onClick = {
                 updateScenes(project.scenes +
-                    defaultScene(appSettings, "مشهد ${project.scenes.size + 1}"))
+                    defaultScene(appSettings, tr("مشهد ${project.scenes.size + 1}", "Scene ${project.scenes.size + 1}")))
             }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Default.Add, contentDescription = "إضافة مشهد")
-                Text("إضافة مشهد")
+                Icon(Icons.Default.Add, contentDescription = tr("إضافة مشهد", "Add a scene"))
+                Text(tr("إضافة مشهد", "Add a scene"))
             }
         }
         OutlinedButton(onClick = { bulkImagesPicker.safeLaunch(arrayOf("image/*")) },
@@ -6346,7 +6346,7 @@ fun ProjectEditorContent(
         if (project.scenes.isEmpty()) {
             EmptyState(Icons.Default.VideoLibrary, "لا مشاهد بعد",
                 "أضف أول مشهد واربط به صورة أو فيديو لبدء الإنتاج.",
-                actionLabel = "إضافة مشهد",
+                actionLabel = tr("إضافة مشهد", "Add a scene"),
                 onAction = { updateScenes(listOf(defaultScene(appSettings, "مشهد 1"))) })
             Spacer(Modifier.height(10.dp))
         }
@@ -6598,12 +6598,12 @@ fun ProjectEditorContent(
                         clipboard?.setPrimaryClip(ClipData.newPlainText(
                             "برومبتات ${project.title}",
                             buildPromptPack(project)))
-                        exportMessage = "نُسخت حزمة البرومبتات كاملة"
+                        exportMessage = tr("نُسخت حزمة البرومبتات كاملة", "The whole prompt pack was copied")
                     }, enabled = project.scenes.isNotEmpty(),
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.ContentPaste,
-                            contentDescription = "نسخ البرومبتات")
-                        Spacer(Modifier.width(6.dp)); Text("نسخ الكل")
+                            contentDescription = tr("نسخ البرومبتات", "Copy the prompts"))
+                        Spacer(Modifier.width(6.dp)); Text(tr("نسخ الكل", "Copy all"))
                     }
                     OutlinedButton(onClick = {
                         promptFileSaver.safeLaunch(
@@ -6611,18 +6611,18 @@ fun ProjectEditorContent(
                     }, enabled = project.scenes.isNotEmpty(),
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Save,
-                            contentDescription = "حفظ ملف البرومبتات")
-                        Spacer(Modifier.width(6.dp)); Text("حفظ ملف")
+                            contentDescription = tr("حفظ ملف البرومبتات", "Save the prompts file"))
+                        Spacer(Modifier.width(6.dp)); Text(tr("حفظ ملف", "Save file"))
                     }
                 }
                 val firstMissing = project.scenes.indexOfFirst {
                     it.imageUri.isBlank() && it.videoUri.isBlank() }
                 if (firstMissing >= 0) CrossLinkButton(
                     Icons.Default.Timeline,
-                    "أول مشهد بلا وسائط: المشهد ${firstMissing + 1}",
+                    tr("أول مشهد بلا وسائط: المشهد ${firstMissing + 1}", "First scene without media: scene ${firstMissing + 1}"),
                     onClick = { openSceneAt(firstMissing) })
                 else if (project.scenes.isNotEmpty()) MetaChip(
-                    "كل المشاهد جاهزة الوسائط", Icons.Default.CheckCircle)
+                    tr("كل المشاهد جاهزة الوسائط", "Every scene has its media"), Icons.Default.CheckCircle)
             }
         }
         Spacer(Modifier.height(96.dp))
@@ -6633,13 +6633,13 @@ fun ProjectEditorContent(
     if (section == EditorSection.SCENES) FloatingActionButton(
         onClick = {
             updateScenes(project.scenes +
-                defaultScene(appSettings, "مشهد ${project.scenes.size + 1}"))
+                defaultScene(appSettings, tr("مشهد ${project.scenes.size + 1}", "Scene ${project.scenes.size + 1}")))
         },
         containerColor = StudioGoldBright,
         contentColor = StudioCharcoal,
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-        Icon(Icons.Default.Add, contentDescription = "إضافة مشهد")
+        Icon(Icons.Default.Add, contentDescription = tr("إضافة مشهد", "Add a scene"))
     }
     }
 }
@@ -6663,7 +6663,7 @@ fun TeleprompterDialog(text: String, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { StudioDialogTitle(Icons.Default.RecordVoiceOver, "ملقّن القراءة — سجّل تعليقك") },
+        title = { StudioDialogTitle(Icons.Default.RecordVoiceOver, tr("ملقّن القراءة — سجّل تعليقك", "Teleprompter - record your narration")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -6679,10 +6679,10 @@ fun TeleprompterDialog(text: String, onDismiss: () -> Unit) {
                         lineHeight = (fontSize * 1.6f).sp,
                         fontWeight = FontWeight.SemiBold)
                 }
-                Text("سرعة التمرير", style = MaterialTheme.typography.bodySmall)
+                Text(tr("سرعة التمرير", "Scroll speed"), style = MaterialTheme.typography.bodySmall)
                 GoldSlider(value = speed, onValueChange = { speed = it },
                     valueRange = 0.3f..3f, modifier = Modifier.fillMaxWidth())
-                Text("حجم الخط", style = MaterialTheme.typography.bodySmall)
+                Text(tr("حجم الخط", "Font size"), style = MaterialTheme.typography.bodySmall)
                 GoldSlider(value = fontSize, onValueChange = { fontSize = it },
                     valueRange = 20f..44f, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -6690,22 +6690,22 @@ fun TeleprompterDialog(text: String, onDismiss: () -> Unit) {
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(if (playing) Icons.Default.Pause
                             else Icons.Default.PlayArrow,
-                            contentDescription = "تشغيل التمرير")
+                            contentDescription = tr("تشغيل التمرير", "Start scrolling"))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (playing) "إيقاف" else "بدء التمرير")
+                        Text(if (playing) tr("إيقاف", "Stop") else tr("بدء التمرير", "Start scrolling"))
                     }
                     val teleScope = rememberCoroutineScope()
                     OutlinedButton(onClick = {
                         playing = false
                         teleScope.launch { scrollState.scrollTo(0) }
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("إعادة من الأعلى")
+                        Text(tr("إعادة من الأعلى", "Restart from the top"))
                     }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss,
-            modifier = Modifier.heightIn(min = 48.dp)) { Text("إغلاق") } })
+            modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("إغلاق", "Close")) } })
 }
 
 @Composable
@@ -6739,19 +6739,19 @@ fun SubtitleSection(
     // 2.2 cohesion: same summary-chip language as every other section.
     Row(Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        MetaChip("${cues.size} سطر ترجمة", Icons.Default.Subtitles)
-        MetaChip("${project.scenes.size} مشاهد",
+        MetaChip(tr("${cues.size} سطر ترجمة", "${cues.size} caption cues"), Icons.Default.Subtitles)
+        MetaChip(tr("${project.scenes.size} مشاهد", "${project.scenes.size} scenes"),
             Icons.Default.Timeline)
-        MetaChip(if (project.subtitleBurnIn) "الحرق مفعّل"
-            else "الحرق غير مفعّل", Icons.Default.CheckCircle)
+        MetaChip(if (project.subtitleBurnIn) tr("الحرق مفعّل", "Burn-in on")
+            else tr("الحرق غير مفعّل", "Burn-in off"), Icons.Default.CheckCircle)
         val uncovered = scenesWithoutCues(project, cues)
-        MetaChip("مشاهد بلا ترجمة: ${uncovered.size}",
+        MetaChip(tr("مشاهد بلا ترجمة: ${uncovered.size}", "Scenes without captions: ${uncovered.size}"),
             Icons.Default.Warning)
     }
     val firstUncovered = scenesWithoutCues(project, cues).firstOrNull()
     if (firstUncovered != null && cues.isNotEmpty()) CrossLinkButton(
         Icons.Default.Timeline,
-        "أول مشهد بلا سطر ترجمة: المشهد ${firstUncovered + 1}",
+        tr("أول مشهد بلا سطر ترجمة: المشهد ${firstUncovered + 1}", "First scene without a caption line: scene ${firstUncovered + 1}"),
         onClick = { onOpenScene(firstUncovered) })
     Spacer(Modifier.height(8.dp))
     // 5.6 DeepCore: clamp to video / retime to scene bounds / undo.
@@ -6765,69 +6765,69 @@ fun SubtitleSection(
             applyCueOp(DeepCoreCueOpResult(clamped,
                 clamped != cues,
                 if (clamped != cues)
-                    "قُصّت الأسطر إلى حدود مدة الفيديو"
-                else "الأسطر داخل حدود الفيديو أصلًا"))
+                    tr("قُصّت الأسطر إلى حدود مدة الفيديو", "Cues were clipped to the video length")
+                else tr("الأسطر داخل حدود الفيديو أصلًا", "The cues already fit inside the video")))
         }, enabled = cues.isNotEmpty() && project.scenes.isNotEmpty(),
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("قصّ لحدود الفيديو") }
+            Text(tr("قصّ لحدود الفيديو", "Clip to the video length")) }
         OutlinedButton(onClick = {
             val retimed = deepenCoreRetimedToScenes(cues, project.scenes)
             applyCueOp(DeepCoreCueOpResult(retimed,
                 retimed != cues,
                 if (retimed != cues)
-                    "أُعيد توقيت الأسطر داخل حدود مشاهدها"
-                else "لا سطر يتجاوز حدود مشهده"))
+                    tr("أُعيد توقيت الأسطر داخل حدود مشاهدها", "Cues were re-timed inside their scenes")
+                else tr("لا سطر يتجاوز حدود مشهده", "No cue goes past its scene")))
         }, enabled = cues.isNotEmpty() && project.scenes.isNotEmpty(),
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("إعادة توقيت على المشاهد") }
+            Text(tr("إعادة توقيت على المشاهد", "Re-time onto the scenes")) }
         OutlinedButton(onClick = {
             val prev = previousSrt
             if (prev != null) {
                 onChange(project.copy(subtitlesSrt = prev))
                 previousSrt = null
-                onNotice("تراجعت عن آخر عملية أسطر")
+                onNotice(tr("تراجعت عن آخر عملية أسطر", "Reverted the last caption change"))
             }
         }, enabled = previousSrt != null,
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("تراجع عن عملية الأسطر") }
+            Text(tr("تراجع عن عملية الأسطر", "Undo the caption change")) }
     }
     Spacer(Modifier.height(8.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onImport,
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(Icons.Default.FileUpload, contentDescription = "استيراد SRT")
-            Spacer(Modifier.width(6.dp)); Text("استيراد SRT")
+            Icon(Icons.Default.FileUpload, contentDescription = tr("استيراد SRT", "Import SRT"))
+            Spacer(Modifier.width(6.dp)); Text(tr("استيراد SRT", "Import SRT"))
         }
         OutlinedButton(onClick = onExport,
             enabled = project.subtitlesSrt.isNotBlank(),
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(Icons.Default.FileDownload, contentDescription = "تصدير SRT")
-            Spacer(Modifier.width(6.dp)); Text("تصدير SRT")
+            Icon(Icons.Default.FileDownload, contentDescription = tr("تصدير SRT", "Export SRT"))
+            Spacer(Modifier.width(6.dp)); Text(tr("تصدير SRT", "Export SRT"))
         }
         OutlinedButton(onClick = {
             onSaveText(project.title.replace(" ", "_") + ".vtt",
                 formatVtt(cues))
         }, enabled = cues.isNotEmpty(),
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(Icons.Default.FileDownload, contentDescription = "تصدير VTT")
-            Spacer(Modifier.width(6.dp)); Text("تصدير VTT")
+            Icon(Icons.Default.FileDownload, contentDescription = tr("تصدير VTT", "Export VTT"))
+            Spacer(Modifier.width(6.dp)); Text(tr("تصدير VTT", "Export VTT"))
         }
         OutlinedButton(onClick = {
             onSaveText(project.title.replace(" ", "_") + ".txt",
                 formatSubtitleTxt(cues))
         }, enabled = cues.isNotEmpty(),
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(Icons.Default.FileDownload, contentDescription = "تصدير TXT")
-            Spacer(Modifier.width(6.dp)); Text("تصدير TXT")
+            Icon(Icons.Default.FileDownload, contentDescription = tr("تصدير TXT", "Export TXT"))
+            Spacer(Modifier.width(6.dp)); Text(tr("تصدير TXT", "Export TXT"))
         }
         OutlinedButton(onClick = {
             val start = (cues.lastOrNull()?.endMs ?: 0L)
-            val next = cues + SubtitleCue(start, start + 3000, "نص جديد")
+            val next = cues + SubtitleCue(start, start + 3000, tr("نص جديد", "New text"))
             onChange(project.copy(subtitlesSrt = formatSrt(next)))
         }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(Icons.Default.Add, contentDescription = "إضافة سطر ترجمة")
-            Spacer(Modifier.width(6.dp)); Text("إضافة سطر")
+            Icon(Icons.Default.Add, contentDescription = tr("إضافة سطر ترجمة", "Add a caption cue"))
+            Spacer(Modifier.width(6.dp)); Text(tr("إضافة سطر", "Add a cue"))
         }
     }
     // 1.3 fix: total duration computed in composition, not inside onClick
@@ -6838,14 +6838,14 @@ fun SubtitleSection(
         val generated = narrationToCues(project.narration, totalSceneSec)
         if (generated.isNotEmpty()) {
             onChange(project.copy(subtitlesSrt = formatSrt(generated)))
-            onNotice("وُلّدت ${generated.size} أسطر ترجمة؛ راجع توقيتها")
-        } else onNotice("تعذر توليد الترجمة: اكتب نص التعليق أولًا")
+            onNotice(tr("وُلّدت ${generated.size} أسطر ترجمة؛ راجع توقيتها", "Generated ${generated.size} caption cues; review their timing"))
+        } else onNotice(tr("تعذر توليد الترجمة: اكتب نص التعليق أولًا", "Captions could not be generated: write the narration text first"))
     }, enabled = project.narration.isNotBlank() &&
         project.scenes.isNotEmpty(),
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-        Icon(Icons.Default.AutoAwesome, contentDescription = "توليد الترجمة")
+        Icon(Icons.Default.AutoAwesome, contentDescription = tr("توليد الترجمة", "Generate captions"))
         Spacer(Modifier.width(6.dp))
-        Text("توليد الترجمة من نص التعليق (تقسيم جمل وتوقيت تقديري)",
+        Text(tr("توليد الترجمة من نص التعليق (تقسيم جمل وتوقيت تقديري)", "Generate captions from the narration text (sentence split, estimated timing)"),
             maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     // 2.0: shift all cues and find/replace inside subtitles.
@@ -6853,53 +6853,53 @@ fun SubtitleSection(
         OutlinedButton(onClick = {
             onChange(project.copy(
                 subtitlesSrt = formatSrt(nudgeCues(cues, -500))))
-            onNotice("أُزيحت الترجمة نصف ثانية للخلف")
+            onNotice(tr("أُزيحت الترجمة نصف ثانية للخلف", "Captions shifted half a second earlier"))
         }, enabled = cues.isNotEmpty(),
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("إزاحة الكل −٠٫٥ث")
+            Text(tr("إزاحة الكل −٠٫٥ث", "Shift all -0.5s"))
         }
         OutlinedButton(onClick = {
             onChange(project.copy(
                 subtitlesSrt = formatSrt(nudgeCues(cues, 500))))
-            onNotice("أُزيحت الترجمة نصف ثانية للأمام")
+            onNotice(tr("أُزيحت الترجمة نصف ثانية للأمام", "Captions shifted half a second later"))
         }, enabled = cues.isNotEmpty(),
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("إزاحة الكل +٠٫٥ث")
+            Text(tr("إزاحة الكل +٠٫٥ث", "Shift all +0.5s"))
         }
     }
     var cueFind by remember { mutableStateOf("") }
     var cueReplace by remember { mutableStateOf("") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(cueFind, { cueFind = it },
-            label = { Text("بحث في الترجمة") },
+            label = { Text(tr("بحث في الترجمة", "Search the captions")) },
             modifier = Modifier.weight(1f), singleLine = true)
         OutlinedTextField(cueReplace, { cueReplace = it },
-            label = { Text("استبدال بـ") },
+            label = { Text(tr("استبدال بـ", "Replace with")) },
             modifier = Modifier.weight(1f), singleLine = true)
         OutlinedButton(onClick = {
             val (updated, count) = replaceInCues(cues, cueFind, cueReplace)
             if (count > 0) {
                 onChange(project.copy(subtitlesSrt = formatSrt(updated)))
-                onNotice("استُبدل $count موضع في الترجمة")
-            } else onNotice("لم يُعثر على النص في الترجمة")
+                onNotice(tr("استُبدل $count موضع في الترجمة", "Replaced $count places in the captions"))
+            } else onNotice(tr("لم يُعثر على النص في الترجمة", "The text was not found in the captions"))
         }, enabled = cueFind.isNotEmpty() && cues.isNotEmpty(),
             modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("استبدال الكل")
+            Text(tr("استبدال الكل", "Replace all"))
         }
     }
     OutlinedButton(onClick = onPreview,
         modifier = Modifier.heightIn(min = 48.dp)) {
-        Icon(Icons.Default.Visibility, contentDescription = "معاينة الفيديو")
-        Spacer(Modifier.width(6.dp)); Text("إلى معاينة الفيديو")
+        Icon(Icons.Default.Visibility, contentDescription = tr("معاينة الفيديو", "Video preview"))
+        Spacer(Modifier.width(6.dp)); Text(tr("إلى معاينة الفيديو", "To the video preview"))
     }
     if (cues.isEmpty()) {
-        EmptyState(Icons.Default.Subtitles, "لا أسطر ترجمة بعد",
-            "استورد ملف SRT أو ولّد الأسطر من نص التعليق أو أضف سطرًا يدويًا.",
-            actionLabel = "إلى المشاهد ونص التعليق",
+        EmptyState(Icons.Default.Subtitles, tr("لا أسطر ترجمة بعد", "No caption cues yet"),
+            tr("استورد ملف SRT أو ولّد الأسطر من نص التعليق أو أضف سطرًا يدويًا.", "Import an SRT file, generate the cues from the narration text, or add one by hand."),
+            actionLabel = tr("إلى المشاهد ونص التعليق", "To the scenes and narration text"),
             onAction = onOpenScenes)
     }
     if (errors.isNotEmpty()) {
-        Text("أخطاء في الترجمة: " + errors.joinToString("؛ "),
+        Text(tr("أخطاء في الترجمة: ", "Caption problems: ") + errors.joinToString(tr("؛ ", "; ")),
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall)
     }
@@ -6928,7 +6928,7 @@ fun SubtitleSection(
                                 onChange(project.copy(subtitlesSrt = formatSrt(updated)))
                             }
                         },
-                        label = { Text("بداية (ث)") },
+                        label = { Text(tr("بداية (ث)", "Start (s)")) },
                         modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(
                         (cue.endMs / 1000.0).toString(),
@@ -6940,57 +6940,57 @@ fun SubtitleSection(
                                 onChange(project.copy(subtitlesSrt = formatSrt(updated)))
                             }
                         },
-                        label = { Text("نهاية (ث)") },
+                        label = { Text(tr("نهاية (ث)", "End (s)")) },
                         modifier = Modifier.weight(1f), singleLine = true)
                     IconButton(onClick = { pendingCueDelete = index },
                         modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "حذف السطر")
+                        Icon(Icons.Default.Delete, contentDescription = tr("حذف السطر", "Delete the cue"))
                     }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MetaChip("من ${cue.startMs / 1000.0}ث إلى " +
-                        "${cue.endMs / 1000.0}ث", Icons.Default.Timeline)
-                    MetaChip("المدة " +
-                        "${(cue.endMs - cue.startMs) / 1000.0}ث",
+                    MetaChip(tr("من ${cue.startMs / 1000.0}ث إلى ", "from ${cue.startMs / 1000.0}s to ") +
+                        tr("${cue.endMs / 1000.0}ث", "${cue.endMs / 1000.0}s"), Icons.Default.Timeline)
+                    MetaChip(tr("المدة ", "Length ") +
+                        tr("${(cue.endMs - cue.startMs) / 1000.0}ث", "${(cue.endMs - cue.startMs) / 1000.0}s"),
                         Icons.Default.Speed)
                     val cueScene = sceneIndexForCue(cue, project.scenes)
                     if (cueScene != null) CrossLinkButton(
                         Icons.Default.Timeline,
-                        "المشهد ${cueScene + 1}",
+                        tr("المشهد ${cueScene + 1}", "Scene ${cueScene + 1}"),
                         onClick = { onOpenScene(cueScene) })
                 }
                 OutlinedTextField(cue.text, { value ->
                     val updated = cues.toMutableList()
                     updated[index] = cue.copy(text = value)
                     onChange(project.copy(subtitlesSrt = formatSrt(updated)))
-                }, label = { Text("النص") }, modifier = Modifier.fillMaxWidth())
+                }, label = { Text(tr("النص", "Text")) }, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
                         applyCueOp(deepenCoreSplitCueAt(cues, index))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.ContentCut,
-                            contentDescription = "تقسيم السطر")
-                        Spacer(Modifier.width(4.dp)); Text("تقسيم")
+                            contentDescription = tr("تقسيم السطر", "Split the cue"))
+                        Spacer(Modifier.width(4.dp)); Text(tr("تقسيم", "Split"))
                     }
                     OutlinedButton(onClick = {
                         applyCueOp(deepenCoreMergeCueAt(cues, index))
                     }, enabled = index < cues.lastIndex,
                         modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("دمج مع التالي")
+                        Text(tr("دمج مع التالي", "Merge with the next"))
                     }
                     OutlinedButton(onClick = {
                         applyCueOp(deepenCoreShiftCuesFrom(
                             cues, index, -500))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("إزاحة من هنا −٠٫٥ث")
+                        Text(tr("إزاحة من هنا −٠٫٥ث", "Shift from here -0.5s"))
                     }
                     OutlinedButton(onClick = {
                         applyCueOp(deepenCoreShiftCuesFrom(
                             cues, index, 500))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("إزاحة من هنا +٠٫٥ث")
+                        Text(tr("إزاحة من هنا +٠٫٥ث", "Shift from here +0.5s"))
                     }
                 }
             }
@@ -7000,9 +7000,9 @@ fun SubtitleSection(
         AlertDialog(
             onDismissRequest = { pendingCueDelete = null },
             icon = { Icon(Icons.Default.Warning,
-                contentDescription = "تأكيد حذف سطر الترجمة") },
-            title = { StudioDialogTitle(Icons.Default.Warning, "حذف سطر الترجمة؟") },
-            text = { Text("سيُحذف السطر ${cueIndex + 1} من الترجمة.") },
+                contentDescription = tr("تأكيد حذف سطر الترجمة", "Confirm deleting the caption cue")) },
+            title = { StudioDialogTitle(Icons.Default.Warning, tr("حذف سطر الترجمة؟", "Delete the caption cue?")) },
+            text = { Text(tr("سيُحذف السطر ${cueIndex + 1} من الترجمة.", "Cue ${cueIndex + 1} will be removed from the captions.")) },
             confirmButton = { TextButton(onClick = {
                 onChange(project.copy(subtitlesSrt = formatSrt(
                     cues.filterIndexed { i, _ -> i != cueIndex })))
@@ -7012,7 +7012,7 @@ fun SubtitleSection(
                 modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(tr("إلغاء", "Cancel")) } })
     }
-    SubHeader(Icons.Default.Subtitles, "أسلوب الترجمة والحرق")
+    SubHeader(Icons.Default.Subtitles, tr("أسلوب الترجمة والحرق", "Caption style and burn-in"))
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, StudioGold.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(
@@ -7025,15 +7025,15 @@ fun SubtitleSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Default.Subtitles,
-                contentDescription = "حرق الترجمة",
+                contentDescription = tr("حرق الترجمة", "Burn the captions in"),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer)
             Column(Modifier.weight(1f)) {
-                Text("حرق الترجمة داخل الفيديو",
+                Text(tr("حرق الترجمة داخل الفيديو", "Burn the captions into the video"),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(if (project.subtitleBurnIn)
-                        "مفعّل: ستظهر الأسطر داخل الفيديو المُصدَّر"
-                    else "غير مفعّل: لن تظهر الترجمة في الفيديو",
+                        tr("مفعّل: ستظهر الأسطر داخل الفيديو المُصدَّر", "On: the cues appear inside the exported video")
+                    else tr("غير مفعّل: لن تظهر الترجمة في الفيديو", "Off: the captions will not appear in the video"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
@@ -7042,30 +7042,30 @@ fun SubtitleSection(
                     onChange(project.copy(subtitleBurnIn = it)) })
         }
     }
-    Text("إعدادات أسلوب جاهزة",
+    Text(tr("إعدادات أسلوب جاهزة", "Ready style presets"),
         style = MaterialTheme.typography.bodySmall,
         fontWeight = FontWeight.SemiBold)
     Row(Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("hormozi" to "هورموزي (كبير أصفر)",
-            "documentary" to "وثائقي (أبيض)",
-            "cinematic" to "سينمائي (سماوي)").forEach { (preset, label) ->
+        listOf("hormozi" to tr("هورموزي (كبير أصفر)", "Hormozi (big yellow)"),
+            "documentary" to tr("وثائقي (أبيض)", "Documentary (white)"),
+            "cinematic" to tr("سينمائي (سماوي)", "Cinematic (cyan)")).forEach { (preset, label) ->
             OutlinedButton(onClick = {
                 onChange(applySubtitleStylePreset(project, preset))
-                onNotice("طُبّق أسلوب الترجمة: $label")
+                onNotice(tr("طُبّق أسلوب الترجمة: $label", "Caption style applied: $label"))
             }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(label)
             }
         }
     }
-    ChoiceRow("موضع الترجمة على الشاشة",
-        listOf("bottom" to "أسفل", "center" to "وسط", "top" to "أعلى"),
+    ChoiceRow(tr("موضع الترجمة على الشاشة", "Caption position on screen"),
+        listOf("bottom" to tr("أسفل", "Bottom"), "center" to tr("وسط", "Center"), "top" to tr("أعلى", "Top")),
         project.subtitlePosition) {
             onChange(project.copy(subtitlePosition = it)) }
-    ChoiceRow("لون الترجمة",
-        listOf("white" to "أبيض", "yellow" to "أصفر", "cyan" to "سماوي"),
+    ChoiceRow(tr("لون الترجمة", "Caption colour"),
+        listOf("white" to tr("أبيض", "White"), "yellow" to tr("أصفر", "Yellow"), "cyan" to tr("سماوي", "Cyan")),
         project.subtitleColor) { onChange(project.copy(subtitleColor = it)) }
-    Text("حجم الترجمة: ${(project.subtitleScale * 100).toInt()}٪",
+    Text(tr("حجم الترجمة: ${(project.subtitleScale * 100).toInt()}٪", "Caption size: ${(project.subtitleScale * 100).toInt()}%"),
         style = MaterialTheme.typography.bodySmall)
     GoldSlider(value = project.subtitleScale,
         onValueChange = { onChange(project.copy(subtitleScale = it)) },
@@ -7075,7 +7075,7 @@ fun SubtitleSection(
             .clickable {
                 onChange(project.copy(
                     subtitleBackground = !project.subtitleBackground)) }) {
-        Text("خلفية داكنة خلف النص", Modifier.weight(1f),
+        Text(tr("خلفية داكنة خلف النص", "Dark background behind the text"), Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall)
         Switch(checked = project.subtitleBackground,
             onCheckedChange = {
@@ -7084,7 +7084,7 @@ fun SubtitleSection(
     // 2.1 style preview: chosen colour/size/background over a gradient
     // sample frame in the project ratio (sample text when no cues yet).
     val previewCueText = cues.firstOrNull()?.text
-        ?: "نص ترجمة تجريبي — هكذا سيظهر داخل الفيديو"
+        ?: tr("نص ترجمة تجريبي — هكذا سيظهر داخل الفيديو", "Sample caption - this is how it looks in the video")
     val previewVertical = project.platform.contains("9:16")
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         CinemaArchFrame(Modifier.fillMaxWidth(
@@ -7118,8 +7118,8 @@ fun SubtitleSection(
           }
         }
     }
-    Text("معاينة شكل الترجمة داخل إطار سينما مقوّس" +
-        if (cues.isNotEmpty()) " (أول سطر فعلي)." else " (نص تجريبي).",
+    Text(tr("معاينة شكل الترجمة داخل إطار سينما مقوّس", "Caption style preview inside a cinematic arch frame") +
+        if (cues.isNotEmpty()) tr(" (أول سطر فعلي).", " (first real cue).") else tr(" (نص تجريبي).", " (sample text)."),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -7357,7 +7357,7 @@ fun SceneCard(
                         Icon(Icons.Default.Merge,
                             contentDescription = "دمج مع المشهد التالي")
                         Spacer(Modifier.width(6.dp))
-                        Text("دمج مع التالي")
+                        Text(tr("دمج مع التالي", "Merge with the next"))
                     }
                 }
                 if (confirmMerge) {
@@ -8159,7 +8159,7 @@ fun buildQcReport(context: Context, project: VideoProject): String {
     preflight.notes.forEach { sb.appendLine("• $it") }
     val integrity = projectsIntegrityProblems(serializeProjects(listOf(project)))
     sb.appendLine("سلامة بيانات المشروع: " +
-        if (integrity.isEmpty()) "سليمة ✓" else integrity.joinToString("؛ "))
+        if (integrity.isEmpty()) "سليمة ✓" else integrity.joinToString(tr("؛ ", "; ")))
     val missing = mediaBinEntries(project).count {
         !uriReadable(context, it.uriString) }
     sb.appendLine("وسائط مفقودة/غير مقروءة: $missing")
