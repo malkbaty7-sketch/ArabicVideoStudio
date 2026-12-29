@@ -821,12 +821,12 @@ private fun SettingsSectionCard(
                 IconButton(onClick = onReset,
                     modifier = Modifier.size(studioTouchDp().dp)) {
                     Icon(Icons.Default.RestartAlt,
-                        contentDescription = "إعادة ضبط قسم $title")
+                        contentDescription = tr("إعادة ضبط قسم $title", "Reset the $title section"))
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess
                     else Icons.Default.ExpandMore,
                     contentDescription = if (expanded)
-                        "طي قسم $title" else "فتح قسم $title")
+                        tr("طي قسم $title", "Collapse the $title section") else "فتح قسم $title")
             }
             if (expanded) {
                 content()
@@ -899,20 +899,20 @@ private fun ThemePreviewCard(settings: AppSettings, dark: Boolean) {
                         listOf(t.gradientStart, t.gradientEnd))),
                     contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Movie,
-                        contentDescription = "معاينة الثيم",
+                        contentDescription = tr("معاينة الثيم", "Theme preview"),
                         tint = t.onGradient, modifier = Modifier.size(24.dp))
                 }
                 Column {
                     Text(theme.label, color = onBg,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium)
-                    Text(if (dark) "الوضع الداكن" else "الوضع الفاتح",
+                    Text(if (dark) tr("الوضع الداكن", "Dark mode") else "الوضع الفاتح",
                         color = t.accentBright,
                         style = MaterialTheme.typography.labelSmall)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("مشهد ١", "صوت", "ترجمة").forEach { label ->
+                listOf(tr("مشهد ١", "Scene 1"), "صوت", "ترجمة").forEach { label ->
                     Surface(shape = RoundedCornerShape(50), color = surface,
                         border = BorderStroke(1.dp,
                             t.accent.copy(alpha = 0.55f))) {
@@ -929,7 +929,7 @@ private fun ThemePreviewCard(settings: AppSettings, dark: Boolean) {
                 .background(Brush.linearGradient(
                     listOf(t.gradientStart, t.gradientEnd))),
                 contentAlignment = Alignment.Center) {
-                Text("⬆ إنتاج MP4", color = t.onGradient,
+                Text(tr("⬆ إنتاج MP4", "⬆ Produce MP4"), color = t.onGradient,
                     fontWeight = FontWeight.Bold)
             }
             Row(Modifier.fillMaxWidth()
@@ -939,7 +939,7 @@ private fun ThemePreviewCard(settings: AppSettings, dark: Boolean) {
                     RoundedCornerShape(26.dp))
                 .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceAround) {
-                listOf("المشاهد", "الصوت", "الترجمة", "التصدير", "المعاينة")
+                listOf(tr("المشاهد", "Scenes"), "الصوت", "الترجمة", "التصدير", "المعاينة")
                     .forEachIndexed { i, label ->
                         Text(label, maxLines = 1,
                             color = if (i == 3) t.charcoal else onBg,
@@ -997,7 +997,7 @@ fun SettingsControlCenter(
                         .toByteArray(Charsets.UTF_8))
                 } ?: error("no stream")
             }.isSuccess
-            message = if (ok) "حُفظت إعداداتك في ملف JSON"
+            message = if (ok) tr("حُفظت إعداداتك في ملف JSON", "Your settings were saved to a JSON file")
                 else "تعذر حفظ ملف الإعدادات"
         }
     }
@@ -1012,8 +1012,8 @@ fun SettingsControlCenter(
             val imported = parseSettings(text)
             if (imported != null) {
                 pendingImported = normalizeSettings(imported)
-                message = "راجع فروق الإعدادات المستوردة ثم اعتمدها"
-            } else message = "تعذر الاستيراد: الملف غير صالح"
+                message = tr("راجع فروق الإعدادات المستوردة ثم اعتمدها", "Review the imported settings differences, then apply them")
+            } else message = tr("تعذر الاستيراد: الملف غير صالح", "Import failed: the file is not valid")
         }
     }
     fun sectionVisible(id: String) = settingsSectionMatches(id, query)
@@ -1022,21 +1022,21 @@ fun SettingsControlCenter(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Settings,
-            contentDescription = "مركز الإعدادات") },
+            contentDescription = tr("مركز الإعدادات", "Settings centre")) },
         title = { StudioDialogTitle(Icons.Default.Tune,
             tr("مركز التحكم والإعدادات", "Settings & control center")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("أنت صاحب القرار: المظهر واللغة والوصول تُطبَّق " +
+                Text(tr("أنت صاحب القرار: المظهر واللغة والوصول تُطبَّق ", "You decide: appearance, language and accessibility apply ") +
                     "فورًا، وافتراضيات الإنتاج والصوت والترجمة والتوليد " +
                     "تظهر في مشاريعك ومشاهدك الجديدة دون مس القائمة.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(query, { query = it },
-                    label = { Text("ابحث في الإعدادات") },
+                    label = { Text(tr("ابحث في الإعدادات", "Search the settings")) },
                     leadingIcon = { Icon(Icons.Default.Search,
-                        contentDescription = "بحث الإعدادات") },
+                        contentDescription = tr("بحث الإعدادات", "Settings search")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth())
                 if (message.isNotBlank()) Text(message,
@@ -1064,7 +1064,7 @@ fun SettingsControlCenter(
                             settings.themeId, dark, settings.accentHue) }
                             .getOrNull() }
                         ?.let { DeepCoreThemeCard(it) }
-                    Text("اختر ثيمك", fontWeight = FontWeight.Bold,
+                    Text(tr("اختر ثيمك", "Choose your theme"), fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodySmall)
                     studioThemes.chunked(2).forEach { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1104,7 +1104,7 @@ fun SettingsControlCenter(
                                             if (selected) Icon(
                                                 Icons.Default.CheckCircle,
                                                 contentDescription =
-                                                    "الثيم المختار",
+                                                    tr("الثيم المختار", "Selected theme"),
                                                 tint = theme.accentBright,
                                                 modifier = Modifier.size(18.dp))
                                         }
@@ -1127,10 +1127,10 @@ fun SettingsControlCenter(
                             if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                    ChoiceRow("الوضع", listOf("system" to "حسب النظام",
-                        "dark" to "داكن", "light" to "فاتح"), themeMode) {
+                    ChoiceRow(tr("الوضع", "Mode"), listOf("system" to "حسب النظام",
+                        "dark" to tr("داكن", "Dark"), "light" to "فاتح"), themeMode) {
                         onThemeMode(it) }
-                    Text("لون التمييز", fontWeight = FontWeight.Bold,
+                    Text(tr("لون التمييز", "Accent colour"), fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1138,7 +1138,7 @@ fun SettingsControlCenter(
                         FilterChip(selected = settings.accentHue < 0f,
                             onClick = { update(settings.copy(
                                 accentHue = -1f)) },
-                            label = { Text("لون الثيم") },
+                            label = { Text(tr("لون الثيم", "Theme colour")) },
                             modifier = Modifier.heightIn(
                                 min = studioTouchDp().dp))
                         listOf(42f, 210f, 160f, 24f, 335f, 265f, 0f, 120f)
@@ -1157,25 +1157,25 @@ fun SettingsControlCenter(
                                         accentHue = hue)) })
                             }
                     }
-                    SettingsSliderRow("درجة لون مخصصة",
-                        if (settings.accentHue < 0f) "لون الثيم"
+                    SettingsSliderRow(tr("درجة لون مخصصة", "Custom colour shade"),
+                        if (settings.accentHue < 0f) tr("لون الثيم", "Theme colour")
                         else "${settings.accentHue.roundToInt()}°",
                         if (settings.accentHue < 0f) 42f
                         else settings.accentHue, 0f..360f) {
                         update(settings.copy(accentHue = it)) }
-                    SettingsSliderRow("حجم الخط",
+                    SettingsSliderRow(tr("حجم الخط", "Font size"),
                         "${(settings.fontScale * 100).roundToInt()}٪",
                         settings.fontScale, 0.85f..1.3f) {
                         update(settings.copy(fontScale = it)) }
-                    ChoiceRow("كثافة العرض", listOf(
+                    ChoiceRow(tr("كثافة العرض", "Display density"), listOf(
                         "compact" to "مدمجة", "comfortable" to "مريحة",
                         "large" to "واسعة"), settings.density) {
                         update(settings.copy(density = it)) }
-                    SettingsSwitchRow("الحركات والانتقالات",
+                    SettingsSwitchRow(tr("الحركات والانتقالات", "Motion and transitions"),
                         "حركات التنقل والضغط في الواجهة",
                         settings.animations) {
                         update(settings.copy(animations = it)) }
-                    SettingsSwitchRow("المظهر الزجاجي العصري",
+                    SettingsSwitchRow(tr("المظهر الزجاجي العصري", "Modern glass look"),
                         "أسطح شفافة متدرجة فوق خلفية ملوّنة ناعمة في كل الشاشات: " +
                             "الرئيسية والمحرر والمساعد والإعدادات",
                         settings.glassEffect) {
@@ -1189,30 +1189,30 @@ fun SettingsControlCenter(
                     onToggle = { expanded = if ("production" in expanded)
                         expanded - "production" else expanded + "production" },
                     onReset = { pendingReset = "production" }) {
-                    Text("تُطبَّق على كل مشروع جديد تنشئه.",
+                    Text(tr("تُطبَّق على كل مشروع جديد تنشئه.", "Applied to every new project you create."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ChoiceRow("المنصة الافتراضية", listOf(
+                    ChoiceRow(tr("المنصة الافتراضية", "Default platform"), listOf(
                         "YouTube 16:9" to "YouTube 16:9",
                         "Shorts 9:16" to "Shorts 9:16"),
                         settings.defaultPlatform) {
                         update(settings.copy(defaultPlatform = it)) }
-                    ChoiceRow("الدقة الافتراضية", listOf(
+                    ChoiceRow(tr("الدقة الافتراضية", "Default resolution"), listOf(
                         "1080" to "1080p", "720" to "720p"),
                         settings.defaultResolution) {
                         update(settings.copy(defaultResolution = it)) }
-                    ChoiceRow("الإطارات الافتراضية", listOf(
+                    ChoiceRow(tr("الإطارات الافتراضية", "Default frame rate"), listOf(
                         "24" to "24", "30" to "30"),
                         settings.defaultFps.toString()) {
                         update(settings.copy(
                             defaultFps = it.toIntOrNull() ?: 30)) }
-                    ChoiceRow("معدل البت الافتراضي", listOf(
+                    ChoiceRow(tr("معدل البت الافتراضي", "Default bitrate"), listOf(
                         "0" to "تلقائي", "4" to "4Mbps",
                         "8" to "8Mbps", "16" to "16Mbps"),
                         settings.defaultBitrateMbps.toString()) {
                         update(settings.copy(
                             defaultBitrateMbps = it.toIntOrNull() ?: 0)) }
-                    ChoiceRow("وضع الإنتاج الافتراضي", listOf(
+                    ChoiceRow(tr("وضع الإنتاج الافتراضي", "Default production mode"), listOf(
                         "fast" to "سريع", "balanced" to "متوازن",
                         "max" to "أقصى جودة"),
                         settings.defaultRenderMode) {
@@ -1226,35 +1226,35 @@ fun SettingsControlCenter(
                     onToggle = { expanded = if ("audio" in expanded)
                         expanded - "audio" else expanded + "audio" },
                     onReset = { pendingReset = "audio" }) {
-                    SettingsSliderRow("مستوى الراوي",
+                    SettingsSliderRow(tr("مستوى الراوي", "Narration level"),
                         "${(settings.defaultNarrationVolume * 100).roundToInt()}٪",
                         settings.defaultNarrationVolume, 0f..1.5f) {
                         update(settings.copy(defaultNarrationVolume = it)) }
-                    SettingsSliderRow("مستوى الموسيقى",
+                    SettingsSliderRow(tr("مستوى الموسيقى", "Music level"),
                         "${(settings.defaultMusicVolume * 100).roundToInt()}٪",
                         settings.defaultMusicVolume, 0f..1.5f) {
                         update(settings.copy(defaultMusicVolume = it)) }
-                    SettingsSliderRow("تلاشي خروج الموسيقى",
+                    SettingsSliderRow(tr("تلاشي خروج الموسيقى", "Music fade-out"),
                         "${"%.1f".format(settings.defaultMusicFadeOutSec)} ث",
                         settings.defaultMusicFadeOutSec, 0f..5f) {
                         update(settings.copy(defaultMusicFadeOutSec = it)) }
-                    SettingsSwitchRow("خفض الموسيقى عند كلام الراوي",
+                    SettingsSwitchRow(tr("خفض الموسيقى عند كلام الراوي", "Duck the music while the narrator speaks"),
                         "Ducking تلقائي في المشاريع الجديدة",
                         settings.defaultDucking) {
                         update(settings.copy(defaultDucking = it)) }
-                    SettingsSliderRow("مستوى الخفض",
+                    SettingsSliderRow(tr("مستوى الخفض", "Ducking depth"),
                         "${settings.defaultDuckingLevelPercent}٪",
                         settings.defaultDuckingLevelPercent.toFloat(),
                         0f..100f) {
                         update(settings.copy(
                             defaultDuckingLevelPercent = it.roundToInt())) }
-                    ChoiceRow("معدل بت الصوت AAC", listOf(
+                    ChoiceRow(tr("معدل بت الصوت AAC", "AAC audio bitrate"), listOf(
                         "96" to "96k", "128" to "128k",
                         "192" to "192k", "256" to "256k"),
                         settings.defaultAudioBitrateKbps.toString()) {
                         update(settings.copy(defaultAudioBitrateKbps =
                             it.toIntOrNull() ?: 128)) }
-                    ChoiceRow("الشخصية الصوتية الافتراضية",
+                    ChoiceRow(tr("الشخصية الصوتية الافتراضية", "Default voice"),
                         voicePresets.map { it.id to it.label },
                         settings.defaultVoicePreset) {
                         val preset = voicePresetById(it)
@@ -1262,15 +1262,15 @@ fun SettingsControlCenter(
                             defaultVoicePitch = preset.pitch,
                             defaultVoiceRate = preset.rate,
                             defaultVoiceEq = preset.eq)) }
-                    SettingsSliderRow("طبقة الصوت الافتراضية",
+                    SettingsSliderRow(tr("طبقة الصوت الافتراضية", "Default pitch"),
                         "%.2f".format(settings.defaultVoicePitch),
                         settings.defaultVoicePitch, 0.5f..2f) {
                         update(settings.copy(defaultVoicePitch = it)) }
-                    SettingsSliderRow("سرعة الصوت الافتراضية",
+                    SettingsSliderRow(tr("سرعة الصوت الافتراضية", "Default speed"),
                         "%.2f".format(settings.defaultVoiceRate),
                         settings.defaultVoiceRate, 0.5f..2f) {
                         update(settings.copy(defaultVoiceRate = it)) }
-                    ChoiceRow("معادل الصوت الافتراضي", listOf(
+                    ChoiceRow(tr("معادل الصوت الافتراضي", "Default EQ"), listOf(
                         "none" to "بدون", "clarity" to "وضوح",
                         "warm" to "دفء", "radio" to "راديو",
                         "cinematic" to "سينمائي"),
@@ -1285,28 +1285,28 @@ fun SettingsControlCenter(
                     onToggle = { expanded = if ("subtitles" in expanded)
                         expanded - "subtitles" else expanded + "subtitles" },
                     onReset = { pendingReset = "subtitles" }) {
-                    ChoiceRow("أسلوب الترجمة الأساسي", listOf(
+                    ChoiceRow(tr("أسلوب الترجمة الأساسي", "Base caption style"), listOf(
                         "custom" to "مخصص", "hormozi" to "هورموزي",
                         "documentary" to "وثائقي",
                         "cinematic" to "سينمائي"),
                         settings.defaultSubtitleStyle) {
                         update(settings.copy(defaultSubtitleStyle = it)) }
-                    Text("الأسلوب أساس، وخياراتك التالية تُبنى فوقه.",
+                    Text(tr("الأسلوب أساس، وخياراتك التالية تُبنى فوقه.", "The style is the base; your next choices build on top of it."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ChoiceRow("الموضع", listOf("bottom" to "أسفل",
+                    ChoiceRow(tr("الموضع", "Position"), listOf("bottom" to "أسفل",
                         "center" to "وسط", "top" to "أعلى"),
                         settings.defaultSubtitlePosition) {
                         update(settings.copy(defaultSubtitlePosition = it)) }
-                    SettingsSliderRow("حجم الترجمة",
+                    SettingsSliderRow(tr("حجم الترجمة", "Caption size"),
                         "${(settings.defaultSubtitleScale * 100).roundToInt()}٪",
                         settings.defaultSubtitleScale, 0.5f..2f) {
                         update(settings.copy(defaultSubtitleScale = it)) }
-                    ChoiceRow("اللون", listOf("white" to "أبيض",
+                    ChoiceRow(tr("اللون", "Colour"), listOf("white" to "أبيض",
                         "yellow" to "أصفر", "cyan" to "سماوي"),
                         settings.defaultSubtitleColor) {
                         update(settings.copy(defaultSubtitleColor = it)) }
-                    SettingsSwitchRow("حرق الترجمة داخل الفيديو",
+                    SettingsSwitchRow(tr("حرق الترجمة داخل الفيديو", "Burn the captions into the video"),
                         "تظهر الترجمة مدمجة في MP4 افتراضيًا",
                         settings.defaultSubtitleBurnIn) {
                         update(settings.copy(defaultSubtitleBurnIn = it)) }
@@ -1319,20 +1319,20 @@ fun SettingsControlCenter(
                     onToggle = { expanded = if ("scenes" in expanded)
                         expanded - "scenes" else expanded + "scenes" },
                     onReset = { pendingReset = "scenes" }) {
-                    Text("تُطبَّق على كل مشهد جديد تضيفه.",
+                    Text(tr("تُطبَّق على كل مشهد جديد تضيفه.", "Applied to every new scene you add."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SettingsSliderRow("مدة المشهد الافتراضية",
+                    SettingsSliderRow(tr("مدة المشهد الافتراضية", "Default scene duration"),
                         "${settings.defaultSceneDurationSec} ثوانٍ",
                         settings.defaultSceneDurationSec.toFloat(),
                         1f..30f) {
                         update(settings.copy(
                             defaultSceneDurationSec = it.roundToInt())) }
-                    ChoiceRow("حركة المشهد الافتراضية",
+                    ChoiceRow(tr("حركة المشهد الافتراضية", "Default scene motion"),
                         MOTION_OPTIONS_38,
                         settings.defaultSceneMotion) {
                         update(settings.copy(defaultSceneMotion = it)) }
-                    ChoiceRow("انتقال المشهد الافتراضي", listOf(
+                    ChoiceRow(tr("انتقال المشهد الافتراضي", "Default scene transition"), listOf(
                         "cut" to "قطع", "fade" to "تلاشٍ للأسود"),
                         settings.defaultSceneTransition) {
                         update(settings.copy(defaultSceneTransition = it)) }
@@ -1345,34 +1345,34 @@ fun SettingsControlCenter(
                     onToggle = { expanded = if ("generation" in expanded)
                         expanded - "generation" else expanded + "generation" },
                     onReset = { pendingReset = "generation" }) {
-                    Text("تُطبَّق على كل مشروع جديد؛ المراجع والبذرة " +
+                    Text(tr("تُطبَّق على كل مشروع جديد؛ المراجع والبذرة ", "Applied to every new project; the references and seed ") +
                         "لكل مشروع من بطاقة قفل الأسلوب في المشاهد.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(settings.defaultGenPlatform,
                         { update(settings.copy(defaultGenPlatform = it)) },
-                        label = { Text("منصة التوليد الافتراضية") },
+                        label = { Text(tr("منصة التوليد الافتراضية", "Default generation platform")) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true)
                     OutlinedTextField(settings.defaultGenModel,
                         { update(settings.copy(defaultGenModel = it)) },
-                        label = { Text("نموذج التوليد الافتراضي") },
+                        label = { Text(tr("نموذج التوليد الافتراضي", "Default generation model")) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true)
                     OutlinedTextField(settings.defaultStyleLock,
                         { update(settings.copy(defaultStyleLock = it)) },
-                        label = { Text("قفل الأسلوب الافتراضي") },
+                        label = { Text(tr("قفل الأسلوب الافتراضي", "Default style lock")) },
                         modifier = Modifier.fillMaxWidth(), minLines = 2)
                     OutlinedTextField(settings.defaultForbiddenElements,
                         { update(settings.copy(
                             defaultForbiddenElements = it)) },
-                        label = { Text("الممنوعات الافتراضية") },
+                        label = { Text(tr("الممنوعات الافتراضية", "Default negative prompt")) },
                         modifier = Modifier.fillMaxWidth(), minLines = 2)
-                    Text("كلفة التوليد التقديرية (تُطبَّق على المشاريع " +
+                    Text(tr("كلفة التوليد التقديرية (تُطبَّق على المشاريع ", "Estimated generation cost (applied to new ") +
                         "الجديدة؛ التطبيق لا يدفع ولا يتصل بأي منصة)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ChoiceRow("عملة الكلفة", listOf(
+                    ChoiceRow(tr("عملة الكلفة", "Cost currency"), listOf(
                         "USD" to "USD", "EUR" to "EUR", "SAR" to "SAR",
                         "AED" to "AED", "YER" to "YER", "EGP" to "EGP",
                         "نقاط" to "نقاط"),
@@ -1388,7 +1388,7 @@ fun SettingsControlCenter(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(genCostText,
                             { genCostText = it },
-                            label = { Text("كلفة المحاولة الافتراضية") },
+                            label = { Text(tr("كلفة المحاولة الافتراضية", "Default attempt cost")) },
                             modifier = Modifier.weight(1f),
                             singleLine = true)
                         OutlinedButton(onClick = {
@@ -1398,7 +1398,7 @@ fun SettingsControlCenter(
                                     settings.copy(
                                         defaultGenCostPerAttempt = value))
                             }, modifier = Modifier.heightIn(min = 52.dp)) {
-                            Text("حفظ") }
+                            Text(tr("حفظ", "Save")) }
                     }
                     val settingsPlatformCosts =
                         parsePlatformCosts(settings.genPlatformCostsJson)
@@ -1424,7 +1424,7 @@ fun SettingsControlCenter(
                                                         name))) },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)) {
-                                    Text("حذف") }
+                                    Text(tr("حذف", "Delete")) }
                             }
                         }
                     var costPlatformName by remember {
@@ -1435,12 +1435,12 @@ fun SettingsControlCenter(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(costPlatformName,
                             { costPlatformName = it },
-                            label = { Text("منصة بكلفة خاصة") },
+                            label = { Text(tr("منصة بكلفة خاصة", "Platform with a specific cost")) },
                             modifier = Modifier.weight(1f),
                             singleLine = true)
                         OutlinedTextField(costPlatformValue,
                             { costPlatformValue = it },
-                            label = { Text("الكلفة") },
+                            label = { Text(tr("الكلفة", "Cost")) },
                             modifier = Modifier.width(110.dp),
                             singleLine = true)
                         OutlinedButton(onClick = {
@@ -1458,7 +1458,7 @@ fun SettingsControlCenter(
                                     costPlatformValue = ""
                                 }
                             }, modifier = Modifier.heightIn(min = 52.dp)) {
-                            Text("إضافة") }
+                            Text(tr("إضافة", "Add")) }
                     }
                 }
 
@@ -1469,54 +1469,54 @@ fun SettingsControlCenter(
                     onToggle = { expanded = if ("storage" in expanded)
                         expanded - "storage" else expanded + "storage" },
                     onReset = { pendingReset = "storage" }) {
-                    SettingsSwitchRow("تذكير النسخ الاحتياطي",
+                    SettingsSwitchRow(tr("تذكير النسخ الاحتياطي", "Backup reminder"),
                         "آخر نسخة: " + if (ux.lastBackupMs > 0)
                             SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
                                 .format(Date(ux.lastBackupMs))
                         else "لا توجد بعد",
                         settings.backupReminder) {
                         update(settings.copy(backupReminder = it)) }
-                    ChoiceRow("فترة التذكير", listOf("1" to "يوم",
+                    ChoiceRow(tr("فترة التذكير", "Reminder period"), listOf("1" to "يوم",
                         "3" to "3 أيام", "7" to "أسبوع",
                         "14" to "أسبوعان", "30" to "شهر"),
                         settings.backupIntervalDays.toString()) {
                         update(settings.copy(backupIntervalDays =
                             it.toIntOrNull() ?: 7)) }
-                    ChoiceRow("حد سجل التصدير", listOf("10" to "10",
+                    ChoiceRow(tr("حد سجل التصدير", "Export history limit"), listOf("10" to "10",
                         "25" to "25", "50" to "50", "100" to "100"),
                         settings.exportHistoryLimit.toString()) {
                         update(settings.copy(exportHistoryLimit =
                             it.toIntOrNull() ?: 50)) }
                     HorizontalDivider()
-                    Text("الذاكرة المؤقتة: ${formatBytes(cacheBytes)} " +
+                    Text(tr("الذاكرة المؤقتة: ${formatBytes(cacheBytes)} ", "Cache: ${formatBytes(cacheBytes)} ") +
                         "(نسخ المعرض لا تُمس)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             if (ExportState.running)
-                                message = "يوجد إنتاج جارٍ الآن؛ " +
+                                message = tr("يوجد إنتاج جارٍ الآن؛ ", "A production is running right now; ") +
                                     "نظّف المؤقتة بعد اكتماله"
                             else pendingCacheClear = true
                         }, modifier = Modifier.weight(1f)
                             .heightIn(min = studioTouchDp().dp)) {
                             Icon(Icons.Default.Delete,
-                                contentDescription = "تنظيف المؤقتة")
+                                contentDescription = tr("تنظيف المؤقتة", "Clean the cache"))
                             Spacer(Modifier.width(6.dp))
-                            Text("تنظيف المؤقتة")
+                            Text(tr("تنظيف المؤقتة", "Clean the cache"))
                         }
                         OutlinedButton(onClick = {
                             ExportHistoryStore(context).clear()
                             historyCount = 0
-                            message = "مُسح سجل التصدير " +
+                            message = tr("مُسح سجل التصدير ", "The export history was cleared ") +
                                 "(الملفات نفسها لم تُحذف)"
                         }, enabled = historyCount > 0,
                             modifier = Modifier.weight(1f)
                                 .heightIn(min = studioTouchDp().dp)) {
                             Icon(Icons.Default.History,
-                                contentDescription = "مسح سجل التصدير")
+                                contentDescription = tr("مسح سجل التصدير", "Clear the export history"))
                             Spacer(Modifier.width(6.dp))
-                            Text("مسح السجل ($historyCount)")
+                            Text(tr("مسح السجل ($historyCount)", "Clear the history ($historyCount)"))
                         }
                     }
                 }
@@ -1530,19 +1530,19 @@ fun SettingsControlCenter(
                             expanded - "accessibility"
                         else expanded + "accessibility" },
                     onReset = { pendingReset = "accessibility" }) {
-                    SettingsSwitchRow("الاهتزاز اللمسي",
+                    SettingsSwitchRow(tr("الاهتزاز اللمسي", "Haptic feedback"),
                         "اهتزاز خفيف عند الترتيب والحذف والإنجاز",
                         settings.haptics) {
                         update(settings.copy(haptics = it)) }
-                    SettingsSwitchRow("أهداف لمس أكبر",
+                    SettingsSwitchRow(tr("أهداف لمس أكبر", "Larger touch targets"),
                         "أزرار وصفوف أطول لراحة الإصبع",
                         settings.largerTouch) {
                         update(settings.copy(largerTouch = it)) }
-                    SettingsSwitchRow("تقليل الحركة",
+                    SettingsSwitchRow(tr("تقليل الحركة", "Reduce motion"),
                         "إيقاف حركات الواجهة والانتقالات",
                         settings.reduceMotion) {
                         update(settings.copy(reduceMotion = it)) }
-                    Text("حجم الخط في قسم المظهر يكبّر كل نصوص التطبيق.",
+                    Text(tr("حجم الخط في قسم المظهر يكبّر كل نصوص التطبيق.", "The font size in the appearance section scales every text in the app."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -1557,13 +1557,13 @@ fun SettingsControlCenter(
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.CloudOff,
-                            contentDescription = "محلي بالكامل",
+                            contentDescription = tr("محلي بالكامل", "Fully local"),
                             tint = MaterialTheme.colorScheme.primary)
                         Column {
-                            Text("استوديو الفيديو العربي $APP_VERSION — محلي ١٠٠٪",
+                            Text(tr("استوديو الفيديو العربي $APP_VERSION — محلي ١٠٠٪", "Arabic Video Studio $APP_VERSION - 100% local"),
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodySmall)
-                            Text("لا إنترنت ولا خوادم ولا حسابات؛ " +
+                            Text(tr("لا إنترنت ولا خوادم ولا حسابات؛ ", "No internet, no servers, no accounts; ") +
                                 "إعداداتك ومشاريعك على هاتفك فقط.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme
@@ -1583,7 +1583,7 @@ fun SettingsControlCenter(
                                     deep3BackupAudit(loaded)
                             }.getOrDefault("") } }
                     if (integrity.isNotBlank()) Text(
-                        "سلامة البيانات: $integrity",
+                        tr("سلامة البيانات: $integrity", "Data integrity: $integrity"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(runCatching {
@@ -1604,16 +1604,16 @@ fun SettingsControlCenter(
                             Button(onClick = {
                                 update(imported)
                                 pendingImported = null
-                                message = "طُبّقت الإعدادات المستوردة"
+                                message = tr("طُبّقت الإعدادات المستوردة", "The imported settings were applied")
                             }, modifier = Modifier.weight(1f)
                                 .heightIn(min = studioTouchDp().dp)) {
-                                Text("اعتماد المستوردة") }
+                                Text(tr("اعتماد المستوردة", "Apply the imported ones")) }
                             OutlinedButton(onClick = {
                                 pendingImported = null
-                                message = "أُلغي استيراد الإعدادات"
+                                message = tr("أُلغي استيراد الإعدادات", "The settings import was cancelled")
                             }, modifier = Modifier.weight(1f)
                                 .heightIn(min = studioTouchDp().dp)) {
-                                Text("إلغاء الاستيراد") }
+                                Text(tr("إلغاء الاستيراد", "Cancel the import")) }
                         }
                     }
                     // 5.6 DeepCore: read-only recovery-chain status
@@ -1636,7 +1636,7 @@ fun SettingsControlCenter(
                                         "studio_projects",
                                         android.content.Context.MODE_PRIVATE)
                                 deepenCorePickRecovery(listOf(
-                                    "الملف الرئيسي" to
+                                    tr("الملف الرئيسي", "Main file") to
                                         readCapped("projects.json"),
                                     "النسخة الاحتياطية" to
                                         readCapped("projects.json.bak"),
@@ -1653,13 +1653,13 @@ fun SettingsControlCenter(
                         modifier = Modifier.fillMaxWidth())
                     OutlinedButton(onClick = {
                         onResetHints()
-                        message = "ستظهر النصائح الإرشادية من جديد"
+                        message = tr("ستظهر النصائح الإرشادية من جديد", "The guidance tips will show again")
                     }, modifier = Modifier.fillMaxWidth()
                         .heightIn(min = studioTouchDp().dp)) {
                         Icon(Icons.Default.Lightbulb,
                             contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("إعادة إظهار النصائح الإرشادية")
+                        Text(tr("إعادة إظهار النصائح الإرشادية", "Show the guidance tips again"))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
@@ -1668,9 +1668,9 @@ fun SettingsControlCenter(
                         }, modifier = Modifier.weight(1f)
                             .heightIn(min = studioTouchDp().dp)) {
                             Icon(Icons.Default.FileDownload,
-                                contentDescription = "تصدير الإعدادات")
+                                contentDescription = tr("تصدير الإعدادات", "Export the settings"))
                             Spacer(Modifier.width(6.dp))
-                            Text("تصدير إعداداتي")
+                            Text(tr("تصدير إعداداتي", "Export my settings"))
                         }
                         OutlinedButton(onClick = {
                             importSettingsLauncher.safeLaunch(
@@ -1678,81 +1678,81 @@ fun SettingsControlCenter(
                         }, modifier = Modifier.weight(1f)
                             .heightIn(min = studioTouchDp().dp)) {
                             Icon(Icons.Default.FileUpload,
-                                contentDescription = "استيراد الإعدادات")
+                                contentDescription = tr("استيراد الإعدادات", "Import the settings"))
                             Spacer(Modifier.width(6.dp))
-                            Text("استيراد إعدادات")
+                            Text(tr("استيراد إعدادات", "Import settings"))
                         }
                     }
                     OutlinedButton(onClick = { pendingReset = "all" },
                         modifier = Modifier.fillMaxWidth()
                             .heightIn(min = studioTouchDp().dp)) {
                         Icon(Icons.Default.RestartAlt,
-                            contentDescription = "إعادة ضبط كل الإعدادات")
+                            contentDescription = tr("إعادة ضبط كل الإعدادات", "Reset all the settings"))
                         Spacer(Modifier.width(6.dp))
-                        Text("إعادة ضبط كل الإعدادات للافتراضي")
+                        Text(tr("إعادة ضبط كل الإعدادات للافتراضي", "Reset all settings to their defaults"))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (dark) Icons.Default.DarkMode
                             else Icons.Default.LightMode,
-                            contentDescription = "الوضع الحالي",
+                            contentDescription = tr("الوضع الحالي", "Current mode"),
                             tint = MaterialTheme.colorScheme.primary)
-                        Text("الوضع الحالي: " +
-                            if (dark) "داكن" else "فاتح",
+                        Text(tr("الوضع الحالي: ", "Current mode: ") +
+                            if (dark) tr("داكن", "Dark") else "فاتح",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 if (settingsSections.none { sectionVisible(it.first) })
-                    Text("لا إعدادات تطابق بحثك؛ جرّب كلمة أخرى.",
+                    Text(tr("لا إعدادات تطابق بحثك؛ جرّب كلمة أخرى.", "No setting matches your search; try another word."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = { Button(onClick = onDismiss,
             modifier = Modifier.heightIn(min = studioTouchDp().dp)) {
-            Text("تم") } })
+            Text(tr("تم", "Done")) } })
 
     if (pendingCacheClear) AlertDialog(
         onDismissRequest = { pendingCacheClear = false },
-        title = { Text("تنظيف الذاكرة المؤقتة؟") },
-        text = { Text("ستُحذف الملفات المؤقتة فقط. فيديوهاتك " +
+        title = { Text(tr("تنظيف الذاكرة المؤقتة؟", "Clean the cache?")) },
+        text = { Text(tr("ستُحذف الملفات المؤقتة فقط. فيديوهاتك ", "Only temporary files are deleted. Your videos ") +
             "المُنتجة ونسخ المعرض ومشاريعك لا تُمس.") },
         confirmButton = {
             Button(onClick = {
                 pendingCacheClear = false
                 val removed = clearCacheContents(context.cacheDir)
                 cacheBytes = directorySizeBytes(context.cacheDir)
-                message = "نُظّفت الذاكرة المؤقتة ($removed عنصرًا)"
+                message = tr("نُظّفت الذاكرة المؤقتة ($removed عنصرًا)", "The cache was cleaned ($removed item(s))")
             }, modifier = Modifier.heightIn(
-                min = studioTouchDp().dp)) { Text("تنظيف") } },
+                min = studioTouchDp().dp)) { Text(tr("تنظيف", "Clean")) } },
         dismissButton = {
             TextButton(onClick = { pendingCacheClear = false },
                 modifier = Modifier.heightIn(
-                    min = studioTouchDp().dp)) { Text("إلغاء") } })
+                    min = studioTouchDp().dp)) { Text(tr("إلغاء", "Cancel")) } })
     val resetId = pendingReset
     if (resetId != null) {
-        val label = if (resetId == "all") "كل الإعدادات"
+        val label = if (resetId == "all") tr("كل الإعدادات", "All settings")
             else settingsSections.firstOrNull { it.first == resetId }
                 ?.second ?: resetId
         AlertDialog(
             onDismissRequest = { pendingReset = null },
             icon = { Icon(Icons.Default.RestartAlt,
-                contentDescription = "إعادة الضبط") },
-            title = { Text("إعادة ضبط $label؟") },
-            text = { Text("ستعود قيم هذا القسم إلى الافتراضية فورًا. " +
+                contentDescription = tr("إعادة الضبط", "Reset")) },
+            title = { Text(tr("إعادة ضبط $label؟", "Reset $label?")) },
+            text = { Text(tr("ستعود قيم هذا القسم إلى الافتراضية فورًا. ", "This section's values return to their defaults immediately. ") +
                 "مشاريعك وفيديوهاتك لا تُمس.") },
             confirmButton = {
                 Button(onClick = {
                     update(resetSettingsSection(settings, resetId))
                     pendingReset = null
-                    message = "أُعيد ضبط $label للافتراضي"
+                    message = tr("أُعيد ضبط $label للافتراضي", "$label was reset to its defaults")
                 }, modifier = Modifier.heightIn(
-                    min = studioTouchDp().dp)) { Text("إعادة الضبط") }
+                    min = studioTouchDp().dp)) { Text(tr("إعادة الضبط", "Reset")) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingReset = null },
                     modifier = Modifier.heightIn(
-                        min = studioTouchDp().dp)) { Text("إلغاء") }
+                        min = studioTouchDp().dp)) { Text(tr("إلغاء", "Cancel")) }
             })
     }
 }
