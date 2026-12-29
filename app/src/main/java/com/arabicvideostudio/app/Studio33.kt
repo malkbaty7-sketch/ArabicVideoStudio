@@ -644,68 +644,68 @@ fun VoiceStudio33Card(
                 prepare(); start()
             }
         }.getOrNull()
-        if (player == null) onMessage("تعذّر تشغيل الملف الصوتي")
+        if (player == null) onMessage(tr("تعذّر تشغيل الملف الصوتي", "The audio file could not play"))
     }
     fun generateNarration(text: String, attach: (String) -> Unit) {
         val chunks = chunkTextForTts(text,
             min(800, TextToSpeech.getMaxSpeechInputLength()
                 .coerceAtLeast(100)))
         if (chunks.isEmpty()) {
-            onMessage("اكتب نص التعليق أولًا"); return }
+            onMessage(tr("اكتب نص التعليق أولًا", "Write the narration text first")); return }
         if (ttsReady != true) {
-            onMessage("محرك تحويل النص إلى كلام غير جاهز على هذا الهاتف")
+            onMessage(tr("محرك تحويل النص إلى كلام غير جاهز على هذا الهاتف", "The text-to-speech engine is not ready on this phone"))
             return
         }
         tts.applyPreset(preset, project.voiceName,
             project.voicePitch, project.voiceRate)
         generating = true; cancelled = false
-        genProgress = "توليد الصوت محليًا: 0/${chunks.size}"
+        genProgress = tr("توليد الصوت محليًا: 0/${chunks.size}", "Generating audio locally: 0/${chunks.size}")
         val dir = File(context.filesDir, "tts_voices")
         runCatching { voiceExecutor.execute { runCatching {
             tts.synthesizeToWav(chunks, dir, { cancelled },
                 onProgress = { done, total ->
-                    genProgress = "توليد الصوت محليًا: $done/$total" },
+                    genProgress = tr("توليد الصوت محليًا: $done/$total", "Generating audio locally: $done/$total") },
                 onDone = { file ->
                     generating = false
                     if (file != null) {
                         attach(Uri.fromFile(file).toString())
-                        onMessage("وُلّد التعليق الصوتي محليًا وأُرفق")
+                        onMessage(tr("وُلّد التعليق الصوتي محليًا وأُرفق", "The narration was generated locally and attached"))
                     } else if (!cancelled) {
-                        onMessage("تعذّر توليد الصوت؛ جرّب صوتًا آخر " +
+                        onMessage(tr("تعذّر توليد الصوت؛ جرّب صوتًا آخر ", "Audio generation failed; try another voice ") +
                             "أو تحقق من محرك TTS في إعدادات الهاتف")
-                    } else onMessage("أُلغي توليد الصوت")
+                    } else onMessage(tr("أُلغي توليد الصوت", "Audio generation was cancelled"))
                 })
         }.onFailure { generating = false
-            onMessage("تعذّر توليد الصوت على هذا الهاتف") } } }
+            onMessage(tr("تعذّر توليد الصوت على هذا الهاتف", "Audio could not be generated on this phone")) } } }
             .onFailure { generating = false
-                onMessage("تعذّر بدء توليد الصوت") }
+                onMessage(tr("تعذّر بدء توليد الصوت", "Audio generation could not start")) }
     }
 
     StudioCard {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.RecordVoiceOver,
-                contentDescription = "مكتبة الأصوات",
+                contentDescription = tr("مكتبة الأصوات", "Voice library"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("مكتبة الأصوات وتوليد التعليق",
+            Text(tr("مكتبة الأصوات وتوليد التعليق", "Voice library and narration generation"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium)
         }
-        Text("أصوات محرك تحويل النص إلى كلام المثبتة فعليًا على " +
+        Text(tr("أصوات محرك تحويل النص إلى كلام المثبتة فعليًا على ", "The text-to-speech voices actually installed on your ") +
             "هاتفك، مع شخصيات صوتية لكل فئات المجتمع. كل شيء " +
             "محلي بلا إنترنت وبلا أصوات سحابية.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         when (ttsReady) {
-            null -> Text("جارٍ فحص محرك الأصوات على الهاتف…",
+            null -> Text(tr("جارٍ فحص محرك الأصوات على الهاتف…", "Checking the phone's speech engine…"),
                 style = MaterialTheme.typography.bodySmall)
             false -> Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.Warning,
-                    contentDescription = "لا محرك أصوات",
+                    contentDescription = tr("لا محرك أصوات", "No speech engine"),
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(18.dp))
-                Text("لا محرك تحويل نص إلى كلام جاهز على هذا " +
+                Text(tr("لا محرك تحويل نص إلى كلام جاهز على هذا ", "No text-to-speech engine is ready on this ") +
                     "الهاتف؛ ثبّت صوتًا عربيًا من إعدادات الهاتف " +
                     "أو سجّل بصوتك بالأسفل.",
                     style = MaterialTheme.typography.bodySmall)
@@ -713,10 +713,10 @@ fun VoiceStudio33Card(
             true -> {
                 val arabicCount = deviceVoices.count {
                     it.locale?.language == "ar" }
-                Text("أصوات الجهاز: ${deviceVoices.size} " +
+                Text(tr("أصوات الجهاز: ${deviceVoices.size} ", "Device voices: ${deviceVoices.size} ") +
                     "(عربية: $arabicCount)" +
                     if (arabicCount == 0)
-                        " — لا صوت عربي مثبت؛ قد لا يُنطق النص " +
+                        tr(" — لا صوت عربي مثبت؛ قد لا يُنطق النص ", " - no Arabic voice installed; the text may not be spoken ") +
                         "العربي صحيحًا حتى تثبّت صوتًا عربيًا"
                     else "",
                     style = MaterialTheme.typography.bodySmall,
@@ -743,7 +743,7 @@ fun VoiceStudio33Card(
                 }
             }
         }
-        Text("الشخصية الصوتية", fontWeight = FontWeight.SemiBold,
+        Text(tr("الشخصية الصوتية", "Voice"), fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -762,8 +762,10 @@ fun VoiceStudio33Card(
         Text(preset.description,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("طبقة الصوت: ${"%.2f".format(project.voicePitch)} • " +
-            "السرعة: ${"%.2f".format(project.voiceRate)}",
+        Text(tr("طبقة الصوت: ", "Pitch: ") +
+            "${"%.2f".format(project.voicePitch)}" +
+            tr(" • السرعة: ", " • Speed: ") +
+            "${"%.2f".format(project.voiceRate)}",
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GoldSlider(value = project.voicePitch,
@@ -778,22 +780,22 @@ fun VoiceStudio33Card(
                     tts.applyPreset(preset, project.voiceName,
                         project.voicePitch, project.voiceRate)
                     tts.speakPreview(
-                        "السَّلَامُ عَلَيْكُمْ، أَنَا صَوْتُ هٰذَا الْفِيدْيُو.")
+                        tr("السَّلَامُ عَلَيْكُمْ، أَنَا صَوْتُ هٰذَا الْفِيدْيُو.", "Hello, I am the voice of this video."))
                 }, enabled = ttsReady == true,
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                 Icon(Icons.Default.PlayArrow,
-                    contentDescription = "سماع عينة الصوت")
-                Spacer(Modifier.width(6.dp)); Text("سماع العينة")
+                    contentDescription = tr("سماع عينة الصوت", "Play the voice sample"))
+                Spacer(Modifier.width(6.dp)); Text(tr("سماع العينة", "Play the sample"))
             }
             OutlinedButton(onClick = { tts.stop() },
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                 Icon(Icons.Default.Stop,
-                    contentDescription = "إيقاف العينة")
-                Spacer(Modifier.width(6.dp)); Text("إيقاف")
+                    contentDescription = tr("إيقاف العينة", "Stop the sample"))
+                Spacer(Modifier.width(6.dp)); Text(tr("إيقاف", "Stop"))
             }
         }
         // Voice improvement / change (DSP baked into export)
-        Text("تحسين الصوت وتغييره (يُدمج في الفيديو عند التصدير)",
+        Text(tr("تحسين الصوت وتغييره (يُدمج في الفيديو عند التصدير)", "Improve and alter the voice (mixed into the video on export)"),
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -807,7 +809,7 @@ fun VoiceStudio33Card(
                     modifier = Modifier.heightIn(min = 48.dp))
             }
         }
-        Text("صدى: ${(project.voiceEcho * 100).toInt()}٪ • " +
+        Text(tr("صدى: ${(project.voiceEcho * 100).toInt()}٪ • ", "Echo: ${(project.voiceEcho * 100).toInt()}% • ") +
             "تردد قاعة: ${(project.voiceReverb * 100).toInt()}٪",
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -824,21 +826,21 @@ fun VoiceStudio33Card(
             FilterChip(selected = project.voiceGate,
                 onClick = { onChange(project.copy(
                     voiceGate = !project.voiceGate)) },
-                label = { Text("بوابة ضوضاء") },
+                label = { Text(tr("بوابة ضوضاء", "Noise gate")) },
                 modifier = Modifier.heightIn(min = 48.dp))
             FilterChip(selected = project.voiceCompress,
                 onClick = { onChange(project.copy(
                     voiceCompress = !project.voiceCompress)) },
-                label = { Text("ضاغط مستوى") },
+                label = { Text(tr("ضاغط مستوى", "Level compressor")) },
                 modifier = Modifier.heightIn(min = 48.dp))
             FilterChip(selected = project.voiceDeEss,
                 onClick = { onChange(project.copy(
                     voiceDeEss = !project.voiceDeEss)) },
-                label = { Text("تخفيف صفير") },
+                label = { Text(tr("تخفيف صفير", "De-esser")) },
                 modifier = Modifier.heightIn(min = 48.dp))
         }
         // Generate full narration
-        Text("نص التعليق: ${project.narration.trim().length} حرفًا • " +
+        Text(tr("نص التعليق: ${project.narration.trim().length} حرفًا • ", "Narration: ${project.narration.trim().length} characters • ") +
             "المدة التقديرية " +
             "${estimateTtsSeconds(project.narration, project.voiceRate)}ث" +
             " (التشكيل الكامل يحسّن النطق)",
@@ -857,22 +859,22 @@ fun VoiceStudio33Card(
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.GraphicEq,
-                    contentDescription = "توليد التعليق الصوتي")
+                    contentDescription = tr("توليد التعليق الصوتي", "Generate the narration audio"))
                 Spacer(Modifier.width(6.dp))
-                Text("توليد التعليق بصوت ${preset.label}")
+                Text(tr("توليد التعليق بصوت ${preset.label}", "Generate the narration with ${preset.label}"))
             }
             if (generating) OutlinedButton(onClick = {
                     cancelled = true; tts.stop() },
                 modifier = Modifier.heightIn(min = 52.dp)) {
-                Text("إلغاء")
+                Text(tr("إلغاء", "Cancel"))
             }
         }
         // Per-scene voice segments merged into the video
-        Text("مقاطع صوتية لكل مشهد (تُدمج في الفيديو عند موضعها)",
+        Text(tr("مقاطع صوتية لكل مشهد (تُدمج في الفيديو عند موضعها)", "Audio clips per scene (mixed into the video at their position)"),
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.bodySmall)
         if (project.scenes.isEmpty()) Text(
-            "أضف مشاهد أولًا لتوليد مقطع صوتي لكل مشهد.",
+            tr("أضف مشاهد أولًا لتوليد مقطع صوتي لكل مشهد.", "Add scenes first to generate an audio clip for each one."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         project.scenes.forEachIndexed { index, scene ->
@@ -889,12 +891,12 @@ fun VoiceStudio33Card(
                         fontWeight = FontWeight.SemiBold)
                     if (segment != null) {
                         Icon(Icons.Default.CheckCircle,
-                            contentDescription = "مقطع جاهز",
+                            contentDescription = tr("مقطع جاهز", "Clip ready"),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp))
                         TextButton(onClick = { playUri(segment.uri) },
                             modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("تشغيل") }
+                            Text(tr("تشغيل", "Play")) }
                         TextButton(onClick = {
                                 onChange(project.copy(
                                     voiceSegmentsJson =
@@ -902,7 +904,7 @@ fun VoiceStudio33Card(
                                             segments.filter {
                                                 it.id != segment.id }))) },
                             modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("حذف") }
+                            Text(tr("حذف", "Delete")) }
                     }
                 }
                 OutlinedTextField(scene.voiceText,
@@ -910,7 +912,7 @@ fun VoiceStudio33Card(
                         project.scenes.map {
                             if (it.id == scene.id)
                                 it.copy(voiceText = value) else it })) },
-                    label = { Text("نص صوت المشهد (مشكّلًا إن أمكن)") },
+                    label = { Text(tr("نص صوت المشهد (مشكّلًا إن أمكن)", "Scene voice text (with diacritics when possible)")) },
                     modifier = Modifier.fillMaxWidth(), maxLines = 3)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.horizontalScroll(
@@ -951,14 +953,16 @@ fun VoiceStudio33Card(
                     modifier = Modifier.fillMaxWidth()
                         .heightIn(min = 48.dp)) {
                     Icon(Icons.Default.Mic,
-                        contentDescription = "توليد صوت المشهد")
+                        contentDescription = tr("توليد صوت المشهد", "Generate the scene audio"))
                     Spacer(Modifier.width(6.dp))
-                    Text("توليد صوت هذا المشهد ودمجه عند " +
+                    Text(tr("توليد صوت هذا المشهد ودمجه عند ", "Generate this scene's audio and mix it at ") +
                         "${formatDuration(sceneStartOffsetSec(project, scene.id).toInt())}")
                 }
                 if (segment != null) {
-                    Text("مستوى المقطع: " +
-                        "${(segment.volume * 100).toInt()}٪ • يبدأ عند " +
+                    Text(tr("مستوى المقطع: ", "Clip level: ") +
+                        tr("${(segment.volume * 100).toInt()}٪",
+                            "${(segment.volume * 100).toInt()}%") +
+                        tr(" • يبدأ عند ", " • starts at ") +
                         "${formatDuration(segment.offsetSec.toInt())}",
                         style = MaterialTheme.typography.labelSmall)
                     GoldSlider(value = segment.volume,
@@ -973,9 +977,12 @@ fun VoiceStudio33Card(
             }
         }
         if (segments.isNotEmpty()) Text(
-            "عند التصدير تُدمج المقاطع (${segments.size}) مع " +
-            "التعليق والموسيقى وصوت المشاهد، مع خفض الموسيقى " +
-            "أثناء الأصوات إن فعّلت الخفض.",
+            tr("عند التصدير تُدمج المقاطع (${segments.size}) مع " +
+                "التعليق والموسيقى وصوت المشاهد، مع خفض الموسيقى " +
+                "أثناء الأصوات إن فعّلت الخفض.",
+                "On export the ${segments.size} clip(s) are mixed with the " +
+                    "narration, the music and the scene audio, ducking the " +
+                    "music under the voices when ducking is enabled."),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -1047,12 +1054,12 @@ private fun VoiceTakes33Card(
             rec
         }.getOrNull()
         if (created == null) {
-            onMessage("تعذّر بدء التسجيل؛ تحقق من إذن الميكروفون")
+            onMessage(tr("تعذّر بدء التسجيل؛ تحقق من إذن الميكروفون", "Recording could not start; check the microphone permission"))
             return
         }
         recorder = created; recordingFile = file
         recording = true; elapsedSec = 0
-        onMessage("بدأ التسجيل؛ اقرأ من الملقّن")
+        onMessage(tr("بدأ التسجيل؛ اقرأ من الملقّن", "Recording started; read from the teleprompter"))
     }
     var pendingCountdown by remember { mutableStateOf(false) }
     LaunchedEffect(pendingCountdown) {
@@ -1064,7 +1071,7 @@ private fun VoiceTakes33Card(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) pendingCountdown = true
-        else onMessage("لم يُمنح إذن الميكروفون؛ التسجيل يحتاجه")
+        else onMessage(tr("لم يُمنح إذن الميكروفون؛ التسجيل يحتاجه", "The microphone permission was not granted; recording needs it"))
     }
     fun stopTake() {
         val file = recordingFile
@@ -1073,23 +1080,23 @@ private fun VoiceTakes33Card(
         recorder = null; recording = false
         if (ok && file != null && file.exists() && file.length() > 0) {
             refresh++
-            onMessage("حُفظت اللقطة؛ اختر الأفضل من القائمة بالأسفل")
+            onMessage(tr("حُفظت اللقطة؛ اختر الأفضل من القائمة بالأسفل", "The take was saved; pick the best one from the list below"))
         } else {
             file?.delete()
-            onMessage("التسجيل قصير جدًا؛ جرّب مجددًا")
+            onMessage(tr("التسجيل قصير جدًا؛ جرّب مجددًا", "The recording is too short; try again"))
         }
     }
     StudioCard {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.Mic,
-                contentDescription = "تسجيل صوتك",
+                contentDescription = tr("تسجيل صوتك", "Record your voice"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("سجّل بصوتك وحسّنه وغيّره",
+            Text(tr("سجّل بصوتك وحسّنه وغيّره", "Record your voice, improve it and alter it"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium)
         }
-        Text("لقطات متعددة مع عدّ تنازلي وملقّن ومقياس مستوى، " +
+        Text(tr("لقطات متعددة مع عدّ تنازلي وملقّن ومقياس مستوى، ", "Multiple takes with a countdown, a teleprompter and a level meter, ") +
             "ثم اختر الأفضل؛ وتحسين الصوت بالأعلى يُدمج عند التصدير.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1100,11 +1107,11 @@ private fun VoiceTakes33Card(
                     style = MaterialTheme.typography.titleMedium)
             }
         }
-        if (countdown > 0) Text("يبدأ التسجيل بعد $countdown…",
+        if (countdown > 0) Text(tr("يبدأ التسجيل بعد $countdown…", "Recording starts in $countdown…"),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary)
         if (recording) {
-            Text("● جارٍ التسجيل ${formatDuration(elapsedSec)}",
+            Text(tr("● جارٍ التسجيل ${formatDuration(elapsedSec)}", "● Recording ${formatDuration(elapsedSec)}"),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.error)
             LinearProgressIndicator(progress = { level },
@@ -1123,18 +1130,18 @@ private fun VoiceTakes33Card(
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.Mic,
-                    contentDescription = "تسجيل لقطة جديدة")
-                Spacer(Modifier.width(6.dp)); Text("تسجيل لقطة")
+                    contentDescription = tr("تسجيل لقطة جديدة", "Record a new take"))
+                Spacer(Modifier.width(6.dp)); Text(tr("تسجيل لقطة", "Record a take"))
             } else Button(onClick = { stopTake() },
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.Stop,
-                    contentDescription = "إنهاء اللقطة")
-                Spacer(Modifier.width(6.dp)); Text("إنهاء اللقطة")
+                    contentDescription = tr("إنهاء اللقطة", "Finish the take"))
+                Spacer(Modifier.width(6.dp)); Text(tr("إنهاء اللقطة", "Finish the take"))
             }
         }
         if (takes.isEmpty()) Text(
-            "لا لقطات مسجلة بعد على هذا الهاتف.",
+            tr("لا لقطات مسجلة بعد على هذا الهاتف.", "No recorded takes on this phone yet."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         takes.forEach { take ->
@@ -1148,7 +1155,7 @@ private fun VoiceTakes33Card(
                     modifier = Modifier.fillMaxWidth()
                         .heightIn(min = 48.dp)) {
                     if (isChosen) Icon(Icons.Default.CheckCircle,
-                        contentDescription = "اللقطة المختارة",
+                        contentDescription = tr("اللقطة المختارة", "Selected take"),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp))
                     Text("${take.name} • ${formatBytes(take.length())}",
@@ -1159,31 +1166,31 @@ private fun VoiceTakes33Card(
                             playUri(Uri.fromFile(take).toString()) },
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.PlayArrow,
-                            contentDescription = "تشغيل اللقطة",
+                            contentDescription = tr("تشغيل اللقطة", "Play the take"),
                             modifier = Modifier.size(18.dp))
-                        Text("تشغيل") }
+                        Text(tr("تشغيل", "Play")) }
                     TextButton(onClick = {
                             onChange(project.copy(narrationAudioUri =
                                 Uri.fromFile(take).toString()))
-                            onMessage("اختيرت هذه اللقطة تعليقًا للمشروع")
+                            onMessage(tr("اختيرت هذه اللقطة تعليقًا للمشروع", "This take was chosen as the project narration"))
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("اختيار") }
+                        Text(tr("اختيار", "Choose")) }
                     TextButton(onClick = {
                             runCatching { take.delete() }; refresh++
                             if (isChosen) onChange(project.copy(
                                 narrationAudioUri = ""))
                             onMessage(if (isChosen)
-                                "حُذفت اللقطة المختارة وأُلغي اختيارها"
+                                tr("حُذفت اللقطة المختارة وأُلغي اختيارها", "The selected take was deleted and unselected")
                                 else "حُذفت اللقطة") },
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Delete,
-                            contentDescription = "حذف اللقطة",
+                            contentDescription = tr("حذف اللقطة", "Delete the take"),
                             modifier = Modifier.size(18.dp)) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(name, { name = it },
-                        label = { Text("اسم اللقطة") },
+                        label = { Text(tr("اسم اللقطة", "Take name")) },
                         modifier = Modifier.weight(1f), singleLine = true)
                     TextButton(onClick = {
                             val clean = name.trim().replace(
@@ -1197,21 +1204,21 @@ private fun VoiceTakes33Card(
                                             Uri.fromFile(target)
                                                 .toString()))
                                     refresh++
-                                    onMessage("أُعيدت تسمية اللقطة")
-                                } else onMessage("تعذّرت إعادة التسمية")
+                                    onMessage(tr("أُعيدت تسمية اللقطة", "The take was renamed"))
+                                } else onMessage(tr("تعذّرت إعادة التسمية", "Renaming failed"))
                             }
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("حفظ الاسم") }
+                        Text(tr("حفظ الاسم", "Save the name")) }
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Default.LibraryMusic,
-                contentDescription = "جودة التسجيل",
+                contentDescription = tr("جودة التسجيل", "Recording quality"),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp))
-            Text("تسجيل AAC ‏192 kbps • ‏44.1 kHz • يبقى على هاتفك",
+            Text(tr("تسجيل AAC ‏192 kbps • ‏44.1 kHz • يبقى على هاتفك", "AAC 192 kbps • 44.1 kHz recording • stays on your phone"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1219,10 +1226,10 @@ private fun VoiceTakes33Card(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Default.Warning,
-                contentDescription = "تنبيه التسجيل",
+                contentDescription = tr("تنبيه التسجيل", "Recording notice"),
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(18.dp))
-            Text("ابقَ داخل التطبيق أثناء التسجيل",
+            Text(tr("ابقَ داخل التطبيق أثناء التسجيل", "Stay inside the app while recording"),
                 style = MaterialTheme.typography.labelSmall)
         }
     }
