@@ -479,7 +479,7 @@ fun recipeProject(kind: String, title: String): VideoProject {
 
 /** Recipe summary line for board/QC/settings cohesion. */
 fun recipeSummaryLabel(project: VideoProject): String =
-    if (project.recipeKind.isBlank()) "بلا وصفة توليد"
+    if (project.recipeKind.isBlank()) tr("بلا وصفة توليد", "No generation recipe")
     else "وصفة: ${recipeLabel(project.recipeKind)} — " +
         "${project.scenes.size} مشهدًا، " +
         generationProgressLabel(project.scenes)
@@ -641,9 +641,9 @@ fun RecipeApplyCard(project: VideoProject,
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.AutoAwesome,
-                contentDescription = "وصفات توليد جاهزة",
+                contentDescription = tr("وصفات توليد جاهزة", "Ready generation recipes"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("وصفات التوليد الجاهزة", fontWeight = FontWeight.Bold,
+            Text(tr("وصفات التوليد الجاهزة", "Ready generation recipes"), fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium)
         }
         Text(recipeSummaryLabel(project) +
@@ -656,7 +656,7 @@ fun RecipeApplyCard(project: VideoProject,
             recipeKinds.forEach { def ->
                 FilterChip(selected = selected == def.kind,
                     onClick = { selected = def.kind },
-                    label = { Text(def.label.removePrefix("وصفة: ")) },
+                    label = { Text(def.label.removePrefix(tr("وصفة: ", "Recipe: "))) },
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = StudioGoldBright,
@@ -670,31 +670,40 @@ fun RecipeApplyCard(project: VideoProject,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { pendingMode = "replace" },
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("استبدال المشاهد بالوصفة") }
+                Text(tr("استبدال المشاهد بالوصفة", "Replace the scenes with the recipe")) }
             OutlinedButton(onClick = { pendingMode = "append" },
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("إضافة مشاهد الوصفة") }
+                Text(tr("إضافة مشاهد الوصفة", "Append the recipe scenes")) }
             OutlinedButton(onClick = { pendingMode = "defaults" },
                 modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("افتراضيات الوصفة فقط") }
+                Text(tr("افتراضيات الوصفة فقط", "Recipe defaults only")) }
         }
     }
     val mode = pendingMode
     if (mode != null) {
         AlertDialog(
             onDismissRequest = { pendingMode = null },
-            title = { Text("تطبيق ${recipeLabel(selected)}") },
+            title = { Text(tr("تطبيق ${recipeLabel(selected)}", "Apply ${recipeLabel(selected)}")) },
             text = { Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(when (mode) {
-                "replace" -> "ستُستبدل مشاهد المشروع الحالية بمشاهد " +
+                "replace" -> tr("ستُستبدل مشاهد المشروع الحالية بمشاهد " +
                     "الوصفة وبرومبتاتها وحالاتها، مع بقاء العنوان " +
                     "والصوت المرفق وسجل التوليد. لا يمكن التراجع " +
-                    "إلا بزر تراجع المشاهد."
-                "append" -> "ستُضاف مشاهد الوصفة بعد مشاهدك الحالية، " +
-                    "ويُمدَّد التعليق والترجمة الموقوتة لتشملها."
-                else -> "ستُطبَّق افتراضيات الوصفة (قفل أسلوب وصوت " +
-                    "وترجمة وتصدير) دون مس المشاهد."
+                    "إلا بزر تراجع المشاهد.",
+                    "The project's current scenes will be replaced with the " +
+                        "recipe's scenes, prompts and states; the title, the " +
+                        "attached audio and the generation log stay. Only the " +
+                        "scene undo button can revert it.")
+                "append" -> tr("ستُضاف مشاهد الوصفة بعد مشاهدك الحالية، " +
+                    "ويُمدَّد التعليق والترجمة الموقوتة لتشملها.",
+                    "The recipe's scenes will be appended after your current " +
+                        "scenes, and the narration and timed captions are " +
+                        "extended to cover them.")
+                else -> tr("ستُطبَّق افتراضيات الوصفة (قفل أسلوب وصوت " +
+                    "وترجمة وتصدير) دون مس المشاهد.",
+                    "The recipe defaults (style lock, audio, captions and " +
+                        "export) will be applied without touching the scenes.")
                 })
                 // 5.6 DeepCore recipe preview before applying.
                 remember(project, selected, mode) {
@@ -709,14 +718,14 @@ fun RecipeApplyCard(project: VideoProject,
                 Button(onClick = {
                     onChange(applyRecipeToProject(project, selected, mode))
                     pendingMode = null
-                    onMessage("طُبّقت ${recipeLabel(selected)} على المشروع")
+                    onMessage(tr("طُبّقت ${recipeLabel(selected)} على المشروع", "${recipeLabel(selected)} was applied to the project"))
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("تطبيق") }
+                    Text(tr("تطبيق", "Apply")) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingMode = null },
                     modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("إلغاء") }
+                    Text(tr("إلغاء", "Cancel")) }
             })
     }
 }
@@ -753,24 +762,24 @@ fun StoryboardSceneImage(scene: Scene, modifier: Modifier) {
     Box(modifier.background(StudioCharcoal),
         contentAlignment = Alignment.Center) {
         if (bmp != null) Image(bmp.asImageBitmap(),
-            contentDescription = "صورة مشهد ${scene.title}",
+            contentDescription = tr("صورة مشهد ${scene.title}", "Scene image: ${scene.title}"),
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop)
         else Column(horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(if (videoUri.isNotBlank()) Icons.Default.Movie
                 else Icons.Default.Visibility,
-                contentDescription = "مشهد بلا صورة بعد",
+                contentDescription = tr("مشهد بلا صورة بعد", "No image for the scene yet"),
                 tint = StudioGoldBright, modifier = Modifier.size(44.dp))
             Text(when {
                     !state.second &&
                         (videoUri.isNotBlank() || imageUri.isNotBlank()) ->
-                        "جارٍ جلب إطار المشهد…"
+                        tr("جارٍ جلب إطار المشهد…", "Fetching the scene frame…")
                     state.second &&
                         (videoUri.isNotBlank() || imageUri.isNotBlank()) ->
-                        "تعذّرت قراءة وسائط المشهد؛ أعد ربطها من " +
+                        tr("تعذّرت قراءة وسائط المشهد؛ أعد ربطها من ", "The scene media could not be read; re-link it from ") +
                             "مكتبة الوسائط"
-                    else -> "لا صورة بعد — برومبت جاهز للتوليد"
+                    else -> tr("لا صورة بعد — برومبت جاهز للتوليد", "No image yet - the prompt is ready to generate")
                 },
                 color = StudioSand,
                 style = MaterialTheme.typography.bodySmall)
@@ -811,7 +820,7 @@ fun StoryboardPreview(project: VideoProject,
     if (project.scenes.isEmpty()) {
         EmptyState(Icons.Default.Movie, "لا مشاهد للمعاينة القصصية",
             "أضف مشاهد أو طبّق وصفة توليد ثم راجعها هنا قبل الإنتاج.",
-            actionLabel = "إلى المشاهد",
+            actionLabel = tr("إلى المشاهد", "To the scenes"),
             onAction = { onNavigate(EditorSection.SCENES) })
         return
     }
@@ -839,14 +848,17 @@ fun StoryboardPreview(project: VideoProject,
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.Movie,
-                contentDescription = "معاينة لوحة قصصية",
+                contentDescription = tr("معاينة لوحة قصصية", "Storyboard preview"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("المعاينة القصصية قبل الإنتاج",
+            Text(tr("المعاينة القصصية قبل الإنتاج", "The storyboard before production"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium)
         }
-        Text("راجع المشاهد بمددها مع التعليق والترجمة والحركة، " +
-            "واكتشف خلل التوقيت قبل الإنتاج الكامل. " +
+        Text(tr("راجع المشاهد بمددها مع التعليق والترجمة والحركة، " +
+            "واكتشف خلل التوقيت قبل الإنتاج الكامل. ",
+            "Review the scenes with their durations alongside the narration, " +
+                "captions and motion, and catch timing problems before the " +
+                "full production. ") +
             recipeSummaryLabel(project) + ".",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -871,18 +883,18 @@ fun StoryboardPreview(project: VideoProject,
         }
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("المشهد ${sceneIndex + 1}/${project.scenes.size}: " +
+            Text(tr("المشهد ${sceneIndex + 1}/${project.scenes.size}: ", "Scene ${sceneIndex + 1}/${project.scenes.size}: ") +
                 scene.title, Modifier.weight(1f),
                 fontWeight = FontWeight.Bold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
             MetaChip(genStateLabel(effectiveGenState(scene)),
                 if (effectiveGenState(scene) == "approved")
                     Icons.Default.CheckCircle else Icons.Default.Warning)
-            MetaChip("${scene.duration}ث", Icons.Default.Timeline)
+            MetaChip(tr("${scene.duration}ث", "${scene.duration}s"), Icons.Default.Timeline)
         }
-        Text("التعليق: " + storyboardNarration(scene),
+        Text(tr("التعليق: ", "Narration: ") + storyboardNarration(scene),
             style = MaterialTheme.typography.bodyMedium)
-        Text("الحركة: " + motionDescription38(scene),
+        Text(tr("الحركة: ", "Motion: ") + motionDescription38(scene),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         LinearProgressIndicator(
@@ -894,14 +906,14 @@ fun StoryboardPreview(project: VideoProject,
                 timeMs = storyboardJumpMs(project.scenes, timeMs, -1)
             }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.SkipPrevious,
-                    contentDescription = "المشهد السابق") }
+                    contentDescription = tr("المشهد السابق", "Previous scene")) }
             IconButton(onClick = {
                 if (!playing && timeMs >= totalMs) timeMs = 0L
                 playing = !playing
             }, modifier = Modifier.size(56.dp)) {
                 Icon(if (playing) Icons.Default.Pause
                     else Icons.Default.PlayArrow,
-                    contentDescription = if (playing) "إيقاف المعاينة"
+                    contentDescription = if (playing) tr("إيقاف المعاينة", "Stop the preview")
                         else "تشغيل المعاينة القصصية",
                     modifier = Modifier.size(36.dp),
                     tint = MaterialTheme.colorScheme.primary) }
@@ -909,7 +921,7 @@ fun StoryboardPreview(project: VideoProject,
                 timeMs = storyboardJumpMs(project.scenes, timeMs, 1)
             }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.SkipNext,
-                    contentDescription = "المشهد التالي",
+                    contentDescription = tr("المشهد التالي", "Next scene"),
                     modifier = Modifier.size(28.dp)) }
             Text(formatDuration((timeMs / 1000).toInt()) + " / " +
                 formatDuration((totalMs / 1000).toInt()),
@@ -945,9 +957,9 @@ fun StoryboardPreview(project: VideoProject,
             OutlinedButton(onClick = { onEditScene(sceneIndex) },
                 modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.Edit,
-                    contentDescription = "تعديل هذا المشهد")
+                    contentDescription = tr("تعديل هذا المشهد", "Edit this scene"))
                 Spacer(Modifier.width(6.dp))
-                Text("تعديل هذا المشهد") }
+                Text(tr("تعديل هذا المشهد", "Edit this scene")) }
             CrossLinkButton(Icons.Default.Timeline, "لوحة التوليد",
                 onClick = { onNavigate(EditorSection.SCENES) })
             CrossLinkButton(Icons.Default.Subtitles, "الترجمة",
