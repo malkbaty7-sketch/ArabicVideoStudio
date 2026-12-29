@@ -190,11 +190,11 @@ fun nextImportAssignment(current: Int, sceneCount: Int): Int = when {
 
 fun importAssignmentLabel(assignment: Int, scenes: List<Scene>): String =
     when {
-        assignment == IMPORT_SKIP -> "تخطي هذا المقطع"
-        assignment == IMPORT_NEW_SCENE -> "مشهد جديد في النهاية"
+        assignment == IMPORT_SKIP -> tr("تخطي هذا المقطع", "Skip this clip")
+        assignment == IMPORT_NEW_SCENE -> tr("مشهد جديد في النهاية", "A new scene at the end")
         assignment in scenes.indices ->
-            "المشهد ${assignment + 1}: ${scenes[assignment].title}"
-        else -> "مشهد جديد في النهاية"
+            tr("المشهد ${assignment + 1}: ${scenes[assignment].title}", "Scene ${assignment + 1}: ${scenes[assignment].title}")
+        else -> tr("مشهد جديد في النهاية", "A new scene at the end")
     }
 
 /**
@@ -214,7 +214,7 @@ fun applyImportMatches(
             IMPORT_NEW_SCENE -> {
                 // 4.3: new scene inherits the clip's measured duration.
                 val clipSec = ((clip.durationMs ?: 0L) + 500L) / 1000L
-                updated += Scene(title = "مشهد ${updated.size + 1}",
+                updated += Scene(title = tr("مشهد ${updated.size + 1}", "Scene ${updated.size + 1}"),
                     duration = if (clipSec > 0)
                         clipSec.toInt().coerceIn(1, 600) else 8,
                     videoUri = clip.uri, preferredMedia = "video",
@@ -305,8 +305,17 @@ val regenReasonKinds: List<Pair<String, String>> = listOf(
     "other" to "سبب آخر"
 )
 
-fun regenReasonKindLabel(kind: String): String =
-    regenReasonKinds.firstOrNull { it.first == kind }?.second ?: "يدوي"
+/** English label per reason id; the ids stay the stored keys. */
+private val regenReasonLabelsEn: Map<String, String> = mapOf(
+    "quality" to "weak quality",
+    "manual" to "manual",
+    "other" to "another reason"
+)
+
+fun regenReasonKindLabel(kind: String): String {
+    val arabic = regenReasonKinds.firstOrNull { it.first == kind }?.second ?: "يدوي"
+    return tr(arabic, regenReasonLabelsEn[kind] ?: "manual")
+}
 
 /** Mark one scene as needing regeneration, keeping its clip and history. */
 fun markSceneNeedsRegen(scene: Scene, kind: String, reason: String): Scene =
@@ -339,10 +348,10 @@ data class ClipQuality(
 )
 
 fun clipQualityLabel(verdict: String): String = when (verdict) {
-    "good" -> "جيد"
-    "warn" -> "تحذير"
-    "poor" -> "ضعيف"
-    else -> "غير مفحوص"
+    "good" -> tr("جيد", "Good")
+    "warn" -> tr("تحذير", "Warning")
+    "poor" -> tr("ضعيف", "Poor")
+    else -> tr("غير مفحوص", "Not checked")
 }
 
 fun clipQualitySummary(q: ClipQuality): String {
@@ -413,13 +422,16 @@ fun scenesWithFailedQuality(project: VideoProject): List<Int> =
 
 fun qualityCountsLabel(project: VideoProject): String {
     val withClip = project.scenes.count { it.videoUri.isNotBlank() }
-    if (withClip == 0) return "لا مقاطع فيديو مرفقة لفحص جودتها"
-    return "جودة المقاطع: جيد " +
-        "${scenesWithQualityVerdict(project, "good").size}، تحذير " +
-        "${scenesWithQualityVerdict(project, "warn").size}، ضعيف " +
-        "${scenesWithFailedQuality(project).size}، غير مفحوص " +
-        "${scenesWithQualityVerdict(project, "unchecked").size} " +
-        "من $withClip مقطعًا"
+    if (withClip == 0) return tr("لا مقاطع فيديو مرفقة لفحص جودتها",
+        "No video clips attached to check their quality")
+    val good = scenesWithQualityVerdict(project, "good").size
+    val warn = scenesWithQualityVerdict(project, "warn").size
+    val poor = scenesWithFailedQuality(project).size
+    val unchecked = scenesWithQualityVerdict(project, "unchecked").size
+    return tr("جودة المقاطع: جيد $good، تحذير $warn، ضعيف $poor، " +
+        "غير مفحوص $unchecked من $withClip مقطعًا",
+        "Clip quality: $good good, $warn warning, $poor poor, " +
+            "$unchecked unchecked of $withClip clips")
 }
 
 /** Luma (0..255) per ARGB pixel: 0.299R + 0.587G + 0.114B. */
@@ -489,7 +501,7 @@ fun evaluateClipQuality(
     fun warn(text: String) { issues += text; if (level < 1) level = 1 }
     fun poor(text: String) { issues += text; level = 2 }
     if (durationMs <= 0 || width <= 0 || height <= 0) {
-        poor("تعذّرت قراءة المقطع أو لا مسار فيديو فيه")
+        poor(tr("تعذّرت قراءة المقطع أو لا مسار فيديو فيه", "The clip could not be read or has no video track"))
     } else {
         val clipSec = durationMs / 1000.0
         val want = sceneDurationSec.coerceAtLeast(1).toDouble()
@@ -505,8 +517,8 @@ fun evaluateClipQuality(
         }
         val shortSide = minOf(width, height)
         when {
-            shortSide < 360 -> poor("الدقة $width×$height منخفضة جدًا")
-            shortSide < 720 -> warn("الدقة $width×$height دون 720p")
+            shortSide < 360 -> poor(tr("الدقة $width×$height منخفضة جدًا", "The resolution $width×$height is far too low"))
+            shortSide < 720 -> warn(tr("الدقة $width×$height دون 720p", "The resolution $width×$height is below 720p"))
         }
         if (fps > 0 && fps < 12) warn(String.format(Locale.US,
             "معدل الإطارات %.0f منخفض؛ الحركة قد تبدو متقطعة", fps))
@@ -515,35 +527,35 @@ fun evaluateClipQuality(
                 bitrate.toDouble() / (width.toDouble() * height * fps)
             when {
                 bitsPerPixelFrame < 0.02 ->
-                    poor("معدل البت منخفض جدًا بالنسبة للدقة؛ تشويش ضغط متوقع")
+                    poor(tr("معدل البت منخفض جدًا بالنسبة للدقة؛ تشويش ضغط متوقع", "The bitrate is far too low for the resolution; compression artefacts are expected"))
                 bitsPerPixelFrame < 0.05 ->
-                    warn("معدل البت منخفض بالنسبة للدقة")
+                    warn(tr("معدل البت منخفض بالنسبة للدقة", "The bitrate is low for the resolution"))
             }
         } else if (bitrate in 1 until 300_000) {
-            warn("معدل البت منخفض جدًا")
+            warn(tr("معدل البت منخفض جدًا", "The bitrate is far too low"))
         }
     }
     if (frameLumas.count { it.isNotEmpty() } >= 2) {
         when {
             analysis.blackRatio >= 0.8f ->
-                poor("أغلب الإطارات المعاينة سوداء")
+                poor(tr("أغلب الإطارات المعاينة سوداء", "Most sampled frames are black"))
             analysis.blackRatio >= 0.4f ->
-                warn("جزء كبير من الإطارات المعاينة أسود")
+                warn(tr("جزء كبير من الإطارات المعاينة أسود", "A large share of the sampled frames is black"))
         }
         when {
             analysis.motionScore < FROZEN_DIFF &&
                 analysis.frozenRatio >= 0.8f ->
-                poor("لا حركة فعلية: المقطع ثابت/مجمّد في العينات")
+                poor(tr("لا حركة فعلية: المقطع ثابت/مجمّد في العينات", "No real motion: the clip is static/frozen in the samples"))
             analysis.frozenRatio >= 0.5f ->
-                warn("نصف العينات أو أكثر بلا تغيّر؛ تجميد جزئي محتمل")
+                warn(tr("نصف العينات أو أكثر بلا تغيّر؛ تجميد جزئي محتمل", "Half the samples or more show no change; partial freeze likely"))
             analysis.motionScore < 1.0f ->
-                warn("الحركة ضعيفة جدًا في العينات")
+                warn(tr("الحركة ضعيفة جدًا في العينات", "Motion is very weak in the samples"))
         }
     } else if (durationMs > 0) {
-        warn("تعذّرت معاينة إطارات كافية لفحص الحركة")
+        warn(tr("تعذّرت معاينة إطارات كافية لفحص الحركة", "Not enough frames could be sampled to check motion"))
     }
-    if (fps <= 0f) issues += "معدل الإطارات غير مذكور في الملف"
-    if (bitrate <= 0) issues += "معدل البت غير مذكور في الملف"
+    if (fps <= 0f) issues += tr("معدل الإطارات غير مذكور في الملف", "The frame rate is not reported in the file")
+    if (bitrate <= 0) issues += tr("معدل البت غير مذكور في الملف", "The bitrate is not reported in the file")
     return ClipQuality(
         verdict = when (level) { 2 -> "poor"; 1 -> "warn"; else -> "good" },
         uri = uri, checkedAtMs = checkedAtMs, durationMs = durationMs,
@@ -634,7 +646,7 @@ private fun copyQualityText(context: Context, label: String, text: String) {
 fun ClipQualityBadge(scene: Scene) {
     if (scene.videoUri.isBlank()) return
     val verdict = sceneQualityVerdict(scene)
-    MetaChip("جودة المقطع: ${clipQualityLabel(verdict)}",
+    MetaChip(tr("جودة المقطع: ${clipQualityLabel(verdict)}", "Clip quality: ${clipQualityLabel(verdict)}"),
         when (verdict) {
             "good" -> Icons.Default.CheckCircle
             "poor", "warn" -> Icons.Default.Warning
@@ -652,7 +664,7 @@ fun SmartImportButton(
     project: VideoProject,
     onChange: (VideoProject) -> Unit,
     onMessage: (String) -> Unit,
-    label: String = "استيراد ذكي للمقاطع"
+    label: String = tr("استيراد ذكي للمقاطع", "Smart clip import")
 ) {
     val context = LocalContext.current
     var clips by remember(project.id) {
@@ -670,7 +682,7 @@ fun SmartImportButton(
                 context.contentResolver.takePersistableUriPermission(uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
             loading = true
-            onMessage("جارٍ مطابقة ${uris.size} مقطعًا بالمشاهد المعلّقة...")
+            onMessage(tr("جارٍ مطابقة ${uris.size} مقطعًا بالمشاهد المعلّقة...", "Matching ${uris.size} clips to the pending scenes…"))
             val scenesSnapshot = project.scenes
             Thread { runCatching {
                 val candidates = uris.map { uri ->
@@ -688,7 +700,7 @@ fun SmartImportButton(
                 }
             }.onFailure { Handler(Looper.getMainLooper()).post {
                 loading = false
-                onMessage("تعذّرت مطابقة المقاطع على هذا الهاتف") } }
+                onMessage(tr("تعذّرت مطابقة المقاطع على هذا الهاتف", "The clips could not be matched on this phone")) } }
             }.start()
         }
     }
@@ -696,9 +708,9 @@ fun SmartImportButton(
         enabled = !loading,
         modifier = Modifier.heightIn(min = 52.dp)) {
         Icon(Icons.Default.VideoLibrary,
-            contentDescription = "استيراد ذكي لمقاطع مولّدة")
+            contentDescription = tr("استيراد ذكي لمقاطع مولّدة", "Smart import of generated clips"))
         Spacer(Modifier.width(6.dp))
-        Text(if (loading) "جارٍ المطابقة..." else label)
+        Text(if (loading) tr("جارٍ المطابقة...", "Matching…") else label)
     }
     if (reviewing) {
         val duplicates = assignments.filter { it >= 0 }
@@ -706,13 +718,13 @@ fun SmartImportButton(
         AlertDialog(
             onDismissRequest = { reviewing = false },
             icon = { Icon(Icons.Default.VideoLibrary,
-                contentDescription = "مراجعة مطابقة الاستيراد") },
-            title = { Text("مراجعة مطابقة المقاطع قبل الربط") },
+                contentDescription = tr("مراجعة مطابقة الاستيراد", "Review the import matches")) },
+            title = { Text(tr("مراجعة مطابقة المقاطع قبل الربط", "Review the clip matches before linking")) },
             text = {
                 Column(Modifier.heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("المطابقة باسم الملف ثم قرب المدة ثم الترتيب، " +
+                    Text(tr("المطابقة باسم الملف ثم قرب المدة ثم الترتيب، ", "Matching goes by file name, then closest duration, then order; ") +
                         "للمشاهد المعلّقة فقط. غيّر أي ربط بزر التبديل " +
                         "أو تخطَّ المقطع؛ لا يُربط شيء قبل التأكيد.",
                         style = MaterialTheme.typography.bodySmall,
@@ -723,7 +735,7 @@ fun SmartImportButton(
                             project.scenes, clips, assignments)
                     }.getOrNull()?.let { DeepGenImportReviewCard(it) }
                     if (duplicates.isNotEmpty()) Text(
-                        "تنبيه: أكثر من مقطع موجّه للمشهد نفسه " +
+                        tr("تنبيه: أكثر من مقطع موجّه للمشهد نفسه ", "Note: more than one clip targets the same scene ") +
                             duplicates.joinToString("، ") { "${it + 1}" } +
                             "؛ الأخير يبقى والأسبق يدخل سجل المشهد.",
                         style = MaterialTheme.typography.bodySmall,
@@ -766,7 +778,7 @@ fun SmartImportButton(
                                         .heightIn(min = 48.dp)) {
                                     Icon(Icons.Default.SwapHoriz,
                                         contentDescription =
-                                            "تبديل مشهد المقطع",
+                                            tr("تبديل مشهد المقطع", "Change the clip's scene"),
                                         modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(importAssignmentLabel(
@@ -779,7 +791,7 @@ fun SmartImportButton(
                                                 it[i] = IMPORT_SKIP }
                                     }, modifier = Modifier
                                         .heightIn(min = 48.dp)) {
-                                    Text("تخطي") }
+                                    Text(tr("تخطي", "Skip")) }
                             }
                         }
                     }
@@ -799,17 +811,17 @@ fun SmartImportButton(
                                 .map { it.id }
                             onChange(logGenImported(
                                 project.copy(scenes = scenes), targetIds))
-                            onMessage("رُبط $applied مقطعًا وصارت " +
+                            onMessage(tr("رُبط $applied مقطعًا وصارت ", "$applied clip(s) linked and ") +
                                 "«مقطع مستورد»؛ افحص جودتها من لوحة " +
                                 "التوليد أو بطاقة المشهد")
-                        } else onMessage("لم يُربط أي مقطع (الكل متخطًّى)")
+                        } else onMessage(tr("لم يُربط أي مقطع (الكل متخطًّى)", "No clip was linked (all skipped)"))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("تأكيد الربط") }
+                    Text(tr("تأكيد الربط", "Confirm the linking")) }
             },
             dismissButton = {
                 TextButton(onClick = { reviewing = false },
                     modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("إلغاء") }
+                    Text(tr("إلغاء", "Cancel")) }
             })
     }
 }
@@ -828,7 +840,8 @@ fun QualityCheckAllButton(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedButton(onClick = {
                 if (total == 0) {
-                    onMessage("لا مقاطع فيديو مرفقة لفحص جودتها")
+                    onMessage(tr("لا مقاطع فيديو مرفقة لفحص جودتها",
+                        "No video clips attached to check their quality"))
                 } else {
                     busy = true
                     done = 0
@@ -852,20 +865,20 @@ fun QualityCheckAllButton(
                                     updated = logGenQuality(
                                         updated, scene.id, q.verdict) } }
                             onChange(updated)
-                            onMessage("اكتمل فحص الجودة: " +
+                            onMessage(tr("اكتمل فحص الجودة: ", "Quality check finished: ") +
                                 qualityCountsLabel(updated))
                         }
                     }.onFailure { Handler(Looper.getMainLooper()).post {
                         busy = false
-                        onMessage("تعذّر فحص جودة المقاطع") } }
+                        onMessage(tr("تعذّر فحص جودة المقاطع", "The clips' quality could not be checked")) } }
                     }.start()
                 }
             }, enabled = !busy,
             modifier = Modifier.heightIn(min = 52.dp)) {
             Icon(Icons.Default.FactCheck,
-                contentDescription = "فحص جودة كل المقاطع")
+                contentDescription = tr("فحص جودة كل المقاطع", "Check every clip's quality"))
             Spacer(Modifier.width(6.dp))
-            Text(if (busy) "جارٍ فحص الجودة $done/$total..."
+            Text(if (busy) tr("جارٍ فحص الجودة $done/$total...", "Checking quality $done/$total…")
                 else "فحص جودة كل المقاطع ($total)")
         }
         if (busy) LinearProgressIndicator(
@@ -908,23 +921,23 @@ fun ClipQualityPanel(
             onProjectChange(logGenImported(
                 projectWith(sceneWithImportedClip(scene, uri.toString())),
                 listOf(scene.id)))
-            onMessage("استُبدل المقطع وحُفظ السابق في سجل المشهد")
+            onMessage(tr("استُبدل المقطع وحُفظ السابق في سجل المشهد", "The clip was replaced and the previous one kept in the scene history"))
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.FactCheck,
-                contentDescription = "جودة مقطع المشهد",
+                contentDescription = tr("جودة مقطع المشهد", "Scene clip quality"),
                 tint = MaterialTheme.colorScheme.primary)
-            Text("جودة المقطع وإعادة التوليد",
+            Text(tr("جودة المقطع وإعادة التوليد", "Clip quality and regeneration"),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f))
             ClipQualityBadge(scene)
         }
         if (scene.videoUri.isBlank()) {
-            Text("لا مقطع فيديو مرفقًا بهذا المشهد بعد؛ الاستيراد الذكي " +
+            Text(tr("لا مقطع فيديو مرفقًا بهذا المشهد بعد؛ الاستيراد الذكي ", "This scene has no video clip yet; smart import ") +
                 "من لوحة التوليد يربط المقاطع بالمشاهد المعلّقة.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -949,44 +962,44 @@ fun ClipQualityPanel(
                                         clipQualityJson =
                                             clipQualityToJson(result))),
                                     scene.id, result.verdict))
-                                onMessage("جودة مقطع المشهد: " +
+                                onMessage(tr("جودة مقطع المشهد: ", "Scene clip quality: ") +
                                     clipQualitySummary(result))
                             }
                         }.onFailure { Handler(Looper.getMainLooper()).post {
                             busy = false
-                            onMessage("تعذّر فحص جودة المقطع") } }
+                            onMessage(tr("تعذّر فحص جودة المقطع", "The clip's quality could not be checked")) } }
                         }.start()
                     }, enabled = !busy,
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.FactCheck,
-                        contentDescription = "فحص جودة المقطع",
+                        contentDescription = tr("فحص جودة المقطع", "Check the clip's quality"),
                         modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (busy) "جارٍ الفحص..." else "فحص الجودة")
+                    Text(if (busy) tr("جارٍ الفحص...", "Checking…") else "فحص الجودة")
                 }
                 if (quality != null) OutlinedButton(
                     onClick = { detailsOpen = true },
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.Info,
-                        contentDescription = "تفاصيل فحص الجودة",
+                        contentDescription = tr("تفاصيل فحص الجودة", "Quality check details"),
                         modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("التفاصيل")
+                    Text(tr("التفاصيل", "Details"))
                 }
                 OutlinedButton(onClick = {
                         replacePicker.safeLaunch(arrayOf("video/*")) },
                     modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.SwapHoriz,
-                        contentDescription = "استبدال المقطع مع حفظ السابق",
+                        contentDescription = tr("استبدال المقطع مع حفظ السابق", "Replace the clip and keep the previous one"),
                         modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("استبدال المقطع")
+                    Text(tr("استبدال المقطع", "Replace the clip"))
                 }
             }
         }
         if (effectiveGenState(scene) == "redo" &&
             regenReasonText(scene).isNotBlank()) Text(
-            "سبب إعادة التوليد: ${regenReasonText(scene)}",
+            tr("سبب إعادة التوليد: ${regenReasonText(scene)}", "Regeneration reason: ${regenReasonText(scene)}"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error)
         Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -999,8 +1012,8 @@ fun ClipQualityPanel(
             }
         }
         OutlinedTextField(reasonText, { reasonText = it },
-            label = { Text("سبب إعادة التوليد (اختياري)") },
-            placeholder = { Text("الوجه تغيّر / حركة ثابتة / إضاءة خاطئة") },
+            label = { Text(tr("سبب إعادة التوليد (اختياري)", "Regeneration reason (optional)")) },
+            placeholder = { Text(tr("الوجه تغيّر / حركة ثابتة / إضاءة خاطئة", "the face changed / static motion / wrong lighting")) },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1012,14 +1025,14 @@ fun ClipQualityPanel(
                         regenReasonKindLabel(reasonKind) +
                             if (reasonText.isNotBlank())
                                 ": $reasonText" else ""))
-                    onMessage("عُلّم المشهد «يحتاج إعادة» دون مس بقية " +
+                    onMessage(tr("عُلّم المشهد «يحتاج إعادة» دون مس بقية ", "The scene was marked 'needs redo' without touching the rest of the ") +
                         "المشاهد؛ مقطعه الحالي محفوظ")
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.Refresh,
-                    contentDescription = "تعليم يحتاج إعادة توليد",
+                    contentDescription = tr("تعليم يحتاج إعادة توليد", "Mark as needing regeneration"),
                     modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("يحتاج إعادة توليد")
+                Text(tr("يحتاج إعادة توليد", "Needs regeneration"))
             }
             OutlinedButton(onClick = {
                     copyQualityText(context, "برومبت إعادة توليد",
@@ -1028,25 +1041,25 @@ fun ClipQualityPanel(
                             "\nإعدادات التوليد: " +
                             generationSettingsText(project, scene) +
                             if (regenReasonText(scene).isNotBlank())
-                                "\nسبب الإعادة: ${regenReasonText(scene)}"
+                                tr("\nسبب الإعادة: ${regenReasonText(scene)}", "\nRedo reason: ${regenReasonText(scene)}")
                             else "")
-                    onMessage("نُسخ برومبت إعادة توليد المشهد")
+                    onMessage(tr("نُسخ برومبت إعادة توليد المشهد", "The scene's regeneration prompt was copied"))
                 }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Default.ContentCopy,
-                    contentDescription = "نسخ برومبت إعادة التوليد",
+                    contentDescription = tr("نسخ برومبت إعادة التوليد", "Copy the regeneration prompt"),
                     modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("نسخ البرومبت")
+                Text(tr("نسخ البرومبت", "Copy the prompt"))
             }
         }
         if (history.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.History,
-                    contentDescription = "سجل مقاطع المشهد السابقة",
+                    contentDescription = tr("سجل مقاطع المشهد السابقة", "Previous clips of the scene"),
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.primary)
-                Text("مقاطع سابقة (${history.size})",
+                Text(tr("مقاطع سابقة (${history.size})", "Previous clips (${history.size})"),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -1070,14 +1083,14 @@ fun ClipQualityPanel(
                             onProjectChange(logGenImported(
                                 projectWith(restoreHistoryClip(scene, entry)),
                                 listOf(scene.id)))
-                            onMessage("استُعيد المقطع السابق وصار " +
+                            onMessage(tr("استُعيد المقطع السابق وصار ", "The previous clip was restored and the scene is now ") +
                                 "«مقطع مستورد» للفحص")
                         }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Default.Restore,
-                            contentDescription = "استعادة المقطع السابق",
+                            contentDescription = tr("استعادة المقطع السابق", "Restore the previous clip"),
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("استعادة")
+                        Text(tr("استعادة", "Restore"))
                     }
                 }
             }
@@ -1087,15 +1100,15 @@ fun ClipQualityPanel(
         AlertDialog(
             onDismissRequest = { detailsOpen = false },
             icon = { Icon(Icons.Default.FactCheck,
-                contentDescription = "تفاصيل جودة المقطع") },
-            title = { Text("تفاصيل جودة المقطع: " +
+                contentDescription = tr("تفاصيل جودة المقطع", "Clip quality details")) },
+            title = { Text(tr("تفاصيل جودة المقطع: ", "Clip quality details: ") +
                 clipQualityLabel(quality.verdict)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(clipQualitySummary(quality),
                         fontWeight = FontWeight.Bold)
-                    Text("عينات إطارات: ${quality.sampledFrames} — " +
+                    Text(tr("عينات إطارات: ${quality.sampledFrames} — ", "Sampled frames: ${quality.sampledFrames} - ") +
                         "سوداء ${String.format(Locale.US, "%.0f",
                             quality.blackRatio * 100)}٪ — " +
                         "مجمّدة ${String.format(Locale.US, "%.0f",
@@ -1104,13 +1117,13 @@ fun ClipQualityPanel(
                             quality.motionScore)}",
                         style = MaterialTheme.typography.bodySmall)
                     if (quality.issues.isEmpty()) Text(
-                        "لا ملاحظات؛ المقطع ضمن حدود الفحص.",
+                        tr("لا ملاحظات؛ المقطع ضمن حدود الفحص.", "No notes; the clip is within the check limits."),
                         style = MaterialTheme.typography.bodySmall)
                     quality.issues.forEach { issue ->
                         Text("• $issue",
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    Text("حدود الفحص الصريحة: حتى 8 إطارات مصغّرة " +
+                    Text(tr("حدود الفحص الصريحة: حتى 8 إطارات مصغّرة ", "Explicit check limits: up to 8 thumbnail frames ") +
                         "موزعة على المقطع؛ إطار أسود = سطوع متوسط " +
                         "أقل من 16، ومجمّد = فرق سطوع أقل من 0.35. " +
                         "بان بطيء جدًا قد يبدو ثابتًا وتلاشٍ للأسود " +
@@ -1122,7 +1135,7 @@ fun ClipQualityPanel(
             confirmButton = {
                 TextButton(onClick = { detailsOpen = false },
                     modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("حسنًا") }
+                    Text(tr("حسنًا", "OK")) }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -1132,9 +1145,9 @@ fun ClipQualityPanel(
                                 quality.issues.firstOrNull() ?: "")),
                             scene.id, "rejected",
                             quality.issues.firstOrNull() ?: ""))
-                        onMessage("عُلّم المشهد «يحتاج إعادة» بسبب الجودة")
+                        onMessage(tr("عُلّم المشهد «يحتاج إعادة» بسبب الجودة", "The scene was marked 'needs redo' because of its quality"))
                     }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("يحتاج إعادة") }
+                    Text(tr("يحتاج إعادة", "Needs redo")) }
             })
     }
 }
